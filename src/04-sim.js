@@ -666,8 +666,9 @@
     var cl = I.util.clone(s);
     if (a.wound && !cl.pawl) cl.crank.momentum = 1;
     var bk = a.wound ? t + '|w' : t;
-    var before = cache.base[bk];
-    if (before === undefined) before = cache.base[bk] = sim.rate(cl, t);
+    /* Always measured on this very clone: a baseline reused from an earlier frame is stale by a few steps of
+       growth, which showed up as flickering +0.1% on purchases that change nothing. */
+    var before = sim.rate(cl, t);
     var zero = before.m === 0;
     if (zero && a.k !== 'pawl') return 0;
     var cost = I.costOf(s, a);
