@@ -1,0 +1,3 @@
+const path=require('path');const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();const c=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,isMobile:true});const p=await c.newPage();const e=[];p.on('pageerror',x=>e.push(x.message));
+await p.goto('file://'+path.resolve('dist/idol.html'));await p.waitForTimeout(600);await p.evaluate(()=>{const I=IDOL,s=I.S;s.pawl=true;I.sim.addRes(s,'ticks',I.BN.from(6.28e7));I.ui.go('workshop');});await p.waitForTimeout(1200);
+await p.screenshot({path:'tools/shots/final/sealed.png',clip:{x:0,y:480,width:390,height:320}});console.log('errors',e);await b.close();})();

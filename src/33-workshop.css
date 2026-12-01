@@ -365,3 +365,8 @@
 .ws-auto.ws-flash { animation: ws-flash 1.4s ease-out 1; border-radius: var(--r-lg, 16px); }
 @keyframes ws-flash { 0%, 30% { box-shadow: 0 0 0 2px rgba(63, 184, 166, 0.75), 0 0 26px rgba(63, 184, 166, 0.35); } 100% { box-shadow: 0 0 0 2px rgba(63, 184, 166, 0), 0 0 26px rgba(63, 184, 166, 0); } }
 body.reduced-motion .ws-auto.ws-flash { animation: none; }
+
+/* labelled decades under the logarithmic Rewind bar */
+.ws-scale { position: relative; height: 20px; margin-top: 2px; }
+.ws-scale span { position: absolute; top: 0; transform: translateX(-50%); padding-top: 7px; font-size: 11px; line-height: 1; letter-spacing: .04em; color: rgba(243,233,210,.55); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ws-scale span::before { content: ''; position: absolute; left: 50%; top: 0; width: 1px; height: 5px; background: rgba(243,233,210,.4); }

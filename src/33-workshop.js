@@ -289,7 +289,7 @@
       '</div>' +
       '<div class="ws-req">' +
         '<div class="ws-req-row"><span class="ws-req-k">Ticks this run</span><span class="ws-req-v num"></span></div>' +
-        '<div class="ws-bar"><i></i></div>' +
+        '<div class="ws-bar"><i></i></div>' + barScale() +
       '</div>' +
       '<button type="button" class="ws-rewind"><span class="ws-rw-ico">' + REWIND_ICON + '</span><span class="ws-rw-main">Rewind</span><span class="ws-rw-sub num"></span></button>' +
       '<div class="ws-timing">' +
@@ -408,12 +408,18 @@
     n.innerHTML = sealedArt() +
       '<h2 class="ws-sealed-title">The Workshop is sealed</h2>' +
       '<div class="ws-sealed-req"><span class="ws-sealed-ico res-ticks">' + uiIcon('ticks') + '</span><span class="ws-sealed-need">Earn <b class="num">' + esc(fmt(B.REWIND_AT)) + '</b> Ticks in a single run</span></div>' +
-      '<div class="ws-req"><div class="ws-req-row"><span class="ws-req-k">Ticks this run</span><span class="ws-req-v num"></span></div><div class="ws-bar"><i></i></div></div>' +
+      '<div class="ws-req"><div class="ws-req-row"><span class="ws-req-k">Ticks this run</span><span class="ws-req-v num"></span></div><div class="ws-bar"><i></i></div>' + barScale() + '</div>' +
       '<p class="ws-sealed-text">Behind the door hang ' + esc(plural(B.WORKSHOP ? B.WORKSHOP.length : 12, 'drawer')) + ' of tools, paid for in Cogs. Your first Rewind strikes the key.</p>';
     R.sealed = n;
     R.sBar = n.querySelector('.ws-bar i');
     R.sV = n.querySelector('.ws-req-v');
     return n;
+  }
+  /* The bar is logarithmic (each third is a thousandfold), so it carries a labelled scale. */
+  function barScale() {
+    var needE = Math.log10(B.REWIND_AT), h = '<div class="ws-scale" aria-hidden="true">';
+    for (var k = 3; k < needE - 0.5; k += 3) h += '<span style="left:' + (k / needE * 100).toFixed(2) + '%">' + esc(String(fmt(Math.pow(10, k))).replace('.00', '')) + '</span>';
+    return h + '</div>';
   }
   function updateSealed(s) {
     var T = s.tot.ticksRewind, f = 0;
