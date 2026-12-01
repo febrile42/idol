@@ -522,12 +522,15 @@
       if (room <= 0) max = true;
     }
     var p = gearParams(def, g.temper, M);
-    var n = 0, cost = null;
+    var n = 0, cost = null, next = null;
     if (!max) {
-      if (!locked) n = afford(p, g.lvl, s.res[res], levelsWanted(want, room));
+      var wanted = levelsWanted(want, room);
+      if (!locked) n = afford(p, g.lvl, s.res[res], wanted);
       cost = n > 0 ? sumCost(p, g.lvl, n) : costAt(p, g.lvl);
+      /* price of the one further level this buy mode wants but the purse cannot reach yet (UI progress) */
+      if (n > 0 && n < wanted) next = costAt(p, g.lvl + n);
     }
-    return { n: n, max: max, locked: locked, res: res, cost: cost };
+    return { n: n, max: max, locked: locked, res: res, cost: cost, next: next };
   }
   sim.plan = function (s, t, i, want) { return gearPlan(s, t, i, want === undefined ? s.buyMode : want); };
 
@@ -541,8 +544,10 @@
     else if (id === 'oil' && M.noOil) locked = 'Dry bearings on this Journey';
     var L = s.globals[id] || 0;
     var p = { c0: BN.from(def.base), r: def.growth, lr: Math.log10(def.growth) };
-    var n = locked ? 0 : afford(p, L, s.res.ticks, levelsWanted(want, Infinity));
-    return { n: n, max: false, locked: locked, res: 'ticks', cost: n > 0 ? sumCost(p, L, n) : costAt(p, L) };
+    var wanted = levelsWanted(want, Infinity);
+    var n = locked ? 0 : afford(p, L, s.res.ticks, wanted);
+    return { n: n, max: false, locked: locked, res: 'ticks', cost: n > 0 ? sumCost(p, L, n) : costAt(p, L),
+             next: n > 0 && n < wanted ? costAt(p, L + n) : null };
   }
   sim.globalPlan = function (s, id, want) { return globalPlan(s, id, want === undefined ? s.buyMode : want); };
 

@@ -444,6 +444,20 @@
       /* second line */
       if (state === 'locked') desc = info.locked;
       else desc = typeof o.desc === 'function' ? o.desc(s) : o.desc;
+      /* In x10 / Max mode the button buys what the purse reaches; show how close the NEXT level is, so the
+         player can tell whether waiting a moment buys one more. */
+      var nextFrac = -1;
+      if (state === 'afford' && I.sim && (a.k === 'gear' || a.k === 'global') && cost && cost.amt != null) {
+        try {
+          var pl = a.k === 'gear' ? I.sim.plan(s, a.t || 'main', a.i, a.n) : I.sim.globalPlan(s, a.id, a.n);
+          if (pl && pl.next && s.res[cost.res]) {
+            nextFrac = s.res[cost.res].sub(cost.amt).div(pl.next).toNumber();
+            if (!(nextFrac >= 0)) nextFrac = 0;
+            if (nextFrac > 0.999) nextFrac = 0.999;
+          }
+        } catch (e5) { nextFrac = -1; }
+      }
+      if (nextFrac >= 0 && desc != null) desc = String(desc) + ' · next ' + Math.floor(nextFrac * 100) + '%';
       setText(nDesc, desc == null ? '' : String(desc));
 
       /* exact "+x% Ticks/s", throttled to ~4 Hz per button */
@@ -481,9 +495,10 @@
           }
         } catch (e4) { frac = 0; }
       }
+      if (nextFrac >= 0) frac = nextFrac;
       frac = Math.round(frac * 200) / 200;
       if (nBar._f !== frac) { nBar._f = frac; nBar.style.transform = 'scaleX(' + frac + ')'; }
-      setCls(b, 'has-sliver', frac > 0);
+      setCls(b, 'has-sliver', frac > 0 || nextFrac >= 0);
     }
 
     function partRes(t) {
