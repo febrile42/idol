@@ -532,5 +532,21 @@ section('robustness');
   ok(u.buffs.length === 0 && Number.isFinite(u.golden.next), 'long run is sane');
 }
 
+section('a Dream\'s own rules never strip the keeps its entry reset applies');
+if (realLayers) {
+  for (const id of ['d1', 'd8']) {
+    const s = fresh();
+    s.counts.awakens = 3; s.counts.overhauls = 40; s.built = 7;
+    s.creatures = { owl: true, fox: true }; s.chambers = [5, 4, 3, 2];
+    B.MIND.forEach(d => { s.mind[d.id] = true; });
+    I.dirty(s);
+    ok(I.act(s, { k: 'dream', id }), `${id} starts`);
+    ok(Object.keys(s.mind).length === B.MIND.length && s.chambers.join() === '5,4,3,2' && s.counts.overhauls === 40,
+      `${id}: Owl and Fox keep the Mind, Chambers and Vertebrae through the entry reset`);
+    I.act(s, { k: 'leave' });
+    ok(Object.keys(s.mind).length === B.MIND.length && s.counts.overhauls === 40, `${id}: and through leaving`);
+  }
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

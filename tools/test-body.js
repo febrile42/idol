@@ -173,13 +173,14 @@ section('chamber cost curve and effect on mods');
   ok(ev.length === 1 && ev[0].k === 'chamber' && ev[0].i === 0, 'buy event for the chamber');
   ok(s.chambers[0] === 1, 'level 1 owned');
   near(s.res.pulse.toNumber(), 1105, 1e-9, 'level 1 paid 10');
-  ok(I.mods(s).tick.eq(4), 'one level of Chamber of Ticks: tick x4 (cache invalidated by dirty)');
+  const chE = (i, n) => BN.from(B.CHAMBERS[i].eff[0][1](n));
+  ok(I.mods(s).tick.eq(chE(0, 1)), 'one level of Chamber of Ticks multiplies Ticks (cache invalidated by dirty)');
   ok(act(s, { k: 'chamber', i: 0 }), 'buy chamber level 2');
   near(s.res.pulse.toNumber(), 1005, 1e-9, 'level 2 paid 100');
-  ok(I.mods(s).tick.eq(16), 'two levels: tick x16');
+  ok(I.mods(s).tick.eq(chE(0, 2)) && chE(0, 2).gt(chE(0, 1)), 'two levels: a bigger multiplier');
   ok(act(s, { k: 'chamber', i: 0 }), 'buy chamber level 3');
   near(s.res.pulse.toNumber(), 5, 1e-9, 'level 3 paid 1000');
-  ok(I.mods(s).tick.eq(64), 'three levels: tick x64');
+  ok(I.mods(s).tick.eq(chE(0, 3)) && chE(0, 3).gt(chE(0, 2)), 'three levels: bigger still');
   ok(!act(s, { k: 'chamber', i: 0 }) && s.chambers[0] === 3, 'cannot afford level 4');
 
   /* each chamber maps to its own mod */
@@ -188,7 +189,8 @@ section('chamber cost curve and effect on mods');
   t.res.pulse = BN.from(1e30);
   [0, 1, 2, 3].forEach(i => ok(act(t, { k: 'chamber', i }), 'buy chamber ' + i));
   const M = I.mods(t);
-  ok(M.tick.eq(4) && M.speed.eq(2) && M.gain.eq(3) && M.cogs.eq(5), 'chambers: tick x4, speed x2, gain x3, cogs x5');
+  const c1 = (i) => BN.from(B.CHAMBERS[i].eff[0][1](1));
+  ok(M.tick.eq(c1(0)) && M.speed.eq(c1(1)) && M.gain.eq(c1(2)) && M.cogs.eq(c1(3)) && [0, 1, 2, 3].every(i => c1(i).gt(1)), 'chambers: one level each of tick, speed, gain, cogs');
   ok(!I.info(t, { k: 'chamber', i: 0 }).max, 'chambers have no max');
   ok(!I.can(t, { k: 'chamber', i: 9 }) && !act(t, { k: 'chamber', i: 9 }), 'no such chamber');
 
@@ -394,7 +396,7 @@ section('mind prerequisites');
   const ev = events('buy', () => ok(act(s, { k: 'mind', id: 'm1' }), 'buy m1'));
   ok(ev.length === 1 && ev[0].k === 'mind' && ev[0].id === 'm1', 'buy event for the node');
   ok(s.mind.m1 === true && s.res.thought.eq(BN.from(1e30).sub(10)), 'owned and paid');
-  ok(I.mods(s).tick.eq(1000), 'Cogito: tick x1000 (needs the Head)');
+  ok(I.mods(s).tick.eq(B.MIND.find(m => m.id === 'm1').eff[0][1](1, s)) && I.mods(s).tick.gt(1), 'Cogito multiplies Ticks (needs the Head)');
   ok(I.info(s, { k: 'mind', id: 'm1' }).max === true && !I.can(s, { k: 'mind', id: 'm1' }), 'owned node reads as maxed');
   ok(!act(s, { k: 'mind', id: 'm1' }), 'cannot buy twice');
   ok(I.costOf(s, { k: 'mind', id: 'm1' }) === null, 'no cost once owned');

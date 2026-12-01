@@ -98,18 +98,20 @@
 
   /* hero motif: two meshed wheels turning against each other (periods keep the tooth ratio, so they stay meshed) */
   function heroCogs() {
+    /* each wheel is its own <svg>, rotated as an element: a CSS transform on an SVG child is not composited in
+       Chromium and forces a layout every frame, a transform on the <svg> box is */
     var big = wheelD(46, 54, 36, 30, 14, 5, 6.500), small = wheelD(94, 30, 22, 17.500, 8, 4, 4);
-    return '<svg class="ws-cogs" viewBox="0 0 130 100" aria-hidden="true" focusable="false">' +
-      '<defs>' +
-      '<linearGradient id="ws-brass-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4d27a"/><stop offset=".45" stop-color="#b8832f"/><stop offset="1" stop-color="#6e4612"/></linearGradient>' +
-      '<linearGradient id="ws-brass-b" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb08a"/><stop offset=".5" stop-color="#d17c35"/><stop offset="1" stop-color="#7a3a14"/></linearGradient>' +
-      '<radialGradient id="ws-hub" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#fff4cf"/><stop offset=".5" stop-color="#d9a441"/><stop offset="1" stop-color="#6e4612"/></radialGradient>' +
-      '</defs>' +
-      '<g class="ws-spin-a" style="transform-origin:46px 54px"><path d="' + big + '" fill="url(#ws-brass-a)" fill-rule="evenodd" stroke="#2a1a0a" stroke-width="1"/>' +
-      '<circle cx="46" cy="54" r="11" fill="url(#ws-hub)" stroke="#2a1a0a" stroke-width="1"/><circle cx="46" cy="54" r="3.600" fill="#2a1a0a"/></g>' +
-      '<g transform="rotate(-20 94 30)"><g class="ws-spin-b" style="transform-origin:94px 30px"><path d="' + small + '" fill="url(#ws-brass-b)" fill-rule="evenodd" stroke="#2a1a0a" stroke-width="1"/>' +
-      '<circle cx="94" cy="30" r="7" fill="url(#ws-hub)" stroke="#2a1a0a" stroke-width="1"/><circle cx="94" cy="30" r="2.400" fill="#2a1a0a"/></g></g>' +
-      '</svg>';
+    function hub(id) { return '<radialGradient id="' + id + '" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#fff4cf"/><stop offset=".5" stop-color="#d9a441"/><stop offset="1" stop-color="#6e4612"/></radialGradient>'; }
+    return '<div class="ws-cogs" aria-hidden="true">' +
+      '<svg class="ws-spin-a" viewBox="9 17 74 74" focusable="false" style="left:' + (9 / 1.3) + '%;top:17%;width:' + (74 / 1.3) + '%;height:74%">' +
+      '<defs><linearGradient id="ws-brass-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4d27a"/><stop offset=".45" stop-color="#b8832f"/><stop offset="1" stop-color="#6e4612"/></linearGradient>' + hub('ws-hub-a') + '</defs>' +
+      '<path d="' + big + '" fill="url(#ws-brass-a)" fill-rule="evenodd" stroke="#2a1a0a" stroke-width="1"/>' +
+      '<circle cx="46" cy="54" r="11" fill="url(#ws-hub-a)" stroke="#2a1a0a" stroke-width="1"/><circle cx="46" cy="54" r="3.600" fill="#2a1a0a"/></svg>' +
+      '<svg class="ws-spin-b" viewBox="71 7 46 46" focusable="false" style="left:' + (71 / 1.3) + '%;top:7%;width:' + (46 / 1.3) + '%;height:46%">' +
+      '<defs><linearGradient id="ws-brass-b" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb08a"/><stop offset=".5" stop-color="#d17c35"/><stop offset="1" stop-color="#7a3a14"/></linearGradient>' + hub('ws-hub-b') + '</defs>' +
+      '<g transform="rotate(-20 94 30)"><path d="' + small + '" fill="url(#ws-brass-b)" fill-rule="evenodd" stroke="#2a1a0a" stroke-width="1"/>' +
+      '<circle cx="94" cy="30" r="7" fill="url(#ws-hub-b)" stroke="#2a1a0a" stroke-width="1"/><circle cx="94" cy="30" r="2.400" fill="#2a1a0a"/></g></svg>' +
+      '</div>';
   }
 
   /* the sealed workshop: an arched door, banded and padlocked, light leaking from the seam, wheels turning in the dark */
@@ -389,10 +391,10 @@
         setText(R.peak, 'measuring…'); setHtml(R.trend, '');
       } else {
         var past = peak.v > 0 && rate < peak.v * 0.92;
-        setText(R.peak, 'peak ' + fmtRate(peak.v));
+        setText(R.peak, (past ? 'below peak ' : 'peak ') + fmtRate(peak.v));
         setHtml(R.trend, past ? CHEV_DOWN : CHEV_UP);
         setCls(R.trend, 'is-down', past);
-        setAttr(R.trend, 'title', past ? 'Below this run’s peak' : 'At or near this run’s peak');
+        setAttr(R.trend, 'aria-label', past ? 'Below this run’s peak' : 'At or near this run’s peak');
       }
       setText(R.rwSub, '+' + fmt(gain, { int: true }) + ' Cogs');
     }
@@ -562,7 +564,7 @@
     if (c.ico !== ico) { c.ico = ico; c.costIco.innerHTML = ico ? uiIcon(ico) : ''; c.costIco.className = 'ws-cost-ico' + (ico ? ' res-' + (ico === 'check' ? 'check' : ico) : ''); }
     setText(c.cost, amt);
 
-    /* exact +x% Ticks/s, throttled; shown for income upgrades always and for anything else whenever it is non-zero */
+    /* exact +x% Ticks/s, throttled; always shown while the item can be bought */
     var wantPct = state === 'afford' || state === 'poor';
     var pctShown = false;
     if (wantPct && I.econ && I.econ.pct) {
@@ -572,7 +574,7 @@
         try { c.pctVal = I.econ.pct(s, a); } catch (e3) { errOnce('pct', e3); c.pctVal = null; }
       }
       var p = c.pctVal;
-      if (p != null && (c.income || Math.abs(p) > 1e-9) && I.fmtPct) {
+      if (p != null && I.fmtPct) {          // every buyable shows its exact figure, +0% included (CONTRACT §6)
         pctShown = true;
         setText(c.pctB, I.fmtPct(p));
         setCls(c.pct, 'is-zero', !p);
@@ -621,6 +623,11 @@
     var r = { def: def, node: n, title: n.querySelector('.ws-arow-title'), sub: n.querySelector('.ws-arow-sub'), tog: n.querySelector('.ws-tog') };
     r.title.textContent = def.title;
     r.tog.setAttribute('aria-label', def.title);
+    /* the whole row label is the control, not just the 52 px switch */
+    n.querySelector('.ws-arow-main').addEventListener('click', function (e) {
+      if (e.target && e.target.closest && e.target.closest('.ws-tog')) return;
+      r.tog.click();
+    });
     r.tog.addEventListener('click', function () {
       var s = cur();
       if (!s || !s.auto || !s.auto[def.key]) return;

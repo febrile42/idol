@@ -56,13 +56,13 @@
 .mg-why { order: 4; }
 /* when ready, the lever comes up beside the heading so it is never below the fold */
 .mg-awaken.is-ready .mg-awaken-btn, .mg-awaken.is-ready .mg-why { order: 1; }
-.mg-emblem { flex: 0 0 66px; width: 66px; height: 66px; filter: drop-shadow(0 0 10px rgba(217, 200, 255, 0.4)); }
-.mg-emblem svg { display: block; width: 100%; height: 100%; }
-.mg-em-rays { transform-origin: 32px 32px; animation: mg-spin 80s linear infinite; }
+.mg-emblem { position: relative; flex: 0 0 66px; width: 66px; height: 66px; filter: drop-shadow(0 0 10px rgba(217, 200, 255, 0.4)); }
+.mg-emblem svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; transform-origin: 50% 50%; }
+.mg-em-rays { animation: mg-spin 80s linear infinite; will-change: transform; }
 .mg-awaken.is-ready .mg-em-rays { animation-duration: 16s; }
-.mg-em-star { transform-origin: 32px 32px; }
-.mg-awaken.is-ready .mg-em-star { animation: mg-breathe 2.4s ease-in-out infinite; }
-@keyframes mg-breathe { 50% { transform: scale(1.1); filter: drop-shadow(0 0 5px rgba(255, 244, 207, 0.9)); } }
+.mg-em-star { filter: drop-shadow(0 0 3px rgba(255, 244, 207, 0.6)); }
+.mg-awaken.is-ready .mg-em-star { animation: mg-breathe 2.4s ease-in-out infinite; will-change: transform; }
+@keyframes mg-breathe { 50% { transform: scale(1.1); } }
 .mg-aw-titles { min-width: 0; }
 .mg-aw-titles .mg-h { font-size: 26px; }
 

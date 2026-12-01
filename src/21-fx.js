@@ -118,13 +118,17 @@
   (function () {
     for (var i = 0; i < MAXP; i++) P.push({ on: false, type: 0, add: true, x: 0, y: 0, vx: 0, vy: 0, g: 0, drag: 0, life: 1, age: 0, size: 1, size1: 1, r: 0, vr: 0, a0: 1, c: null, pull: 0, tx: 0, ty: 0, lw: 2, v: 0 });
   })();
+  var DUMMY = { on: false };
   function alloc() {
+    if (live >= MAXP * Q()) return null;            // the cap follows quality: a struggling device is not handed 1400 sparks
+    live++;                                          // kept current between steps so one burst cannot overshoot the cap
     for (var k = 0; k < 40; k++) { pPtr = (pPtr + 1) % MAXP; if (!P[pPtr].on) return P[pPtr]; }
     pPtr = (pPtr + 1) % MAXP;
     return P[pPtr];
   }
   function mk(type, x, y, vx, vy, life, size, c) {
     var p = alloc();
+    if (!p) { DUMMY.on = false; return DUMMY; }      // callers may set fields on it: harmless, never drawn
     p.on = true; p.type = type; p.x = x; p.y = y; p.vx = vx; p.vy = vy; p.life = life; p.age = 0;
     p.size = size; p.size1 = size; p.c = col(c); p.g = 0; p.drag = 0; p.r = 0; p.vr = 0; p.a0 = 1;
     p.pull = 0; p.tx = 0; p.ty = 0; p.lw = 2; p.v = 0;
@@ -285,6 +289,11 @@
       popStamp.push(t0);
     }
     var p = null, i;
+    if (big) {                                       // engraved popups: at most three at once, never a stack
+      var nb = 0;
+      for (i = 0; i < MAXPOP; i++) if (POP[i].on && POP[i].k === KIND.gold) nb++;
+      if (nb >= 3) return null;
+    }
     for (i = 0; i < MAXPOP; i++) if (!POP[i].on) { p = POP[i]; break; }
     if (!p) { p = POP[0]; for (i = 1; i < MAXPOP; i++) if (POP[i].age > p.age) p = POP[i]; }
     // nudge away from a popup spawned moments ago near the same spot
@@ -296,6 +305,7 @@
     p.on = true; p.x = nx; p.y = ny; p.txt = String(text); p.k = k; p.age = 0; p.life = k.life;
     p.dir = rnd() < 0.5 ? -1 : 1; p.arc = rr(10, 22); p.sz = k.size;
     p.minY = typeof minY === 'number' ? minY : -1e9;   // fades out before rising past this line (the stage's top edge)
+    return p;
   }
   function stepPopups(dt) {
     var n = 0;
@@ -351,7 +361,12 @@
   function gearAnchor(t, i) {
     var r = stageRect(), gp = null;
     try { if (I.render && I.render.gearPos) gp = I.render.gearPos(t, i); } catch (err) { gp = null; }
-    if (r && r.width > 0 && gp && isFinite(gp.x) && isFinite(gp.y)) return { x: r.left + gp.x, y: r.top + gp.y, r: gp.r || 30 };
+    if (r && r.width > 0 && gp && isFinite(gp.x) && isFinite(gp.y)) {
+      var vx = isFinite(gp.ax) ? gp.ax : gp.x, vy = isFinite(gp.ay) ? gp.ay : gp.y;   // the visible part of a cropped gear
+      var gr = gp.r || 30;
+      if (gp.vis != null && gp.vis < 0.999) gr = Math.max(14, gr * Math.max(0.35, gp.vis));
+      return { x: r.left + vx, y: r.top + vy, r: gr };
+    }
     if (r && r.width > 0) return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: 30 };
     return { x: W / 2, y: H * 0.28, r: 30 };
   }
@@ -1463,6 +1478,14 @@
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   }
 
+  var sabC = { t: -9, v: 0 };
+  function safeBottom() {                            // the home-indicator band, read from the tab bar's resolved padding
+    if (clock - sabC.t > 1) {
+      sabC.t = clock; sabC.v = 0;
+      try { var tb = hasDoc() && document.getElementById('tabbar'); if (tb) sabC.v = parseFloat(getComputedStyle(tb).paddingBottom) || 0; } catch (e) { sabC.v = 0; }
+    }
+    return sabC.v;
+  }
   function drawCine(c) {
     var t = c.t, TL = c.TL, g = ctx, i;
     cineState(c);
@@ -1541,11 +1564,11 @@
     if (t >= TL.blurb) drawBlurb(g, c, t, outA);
     // skip hint
     if (t > 1 && !c.skipped) {
-      var ha = sm((t - 1) / 0.7) * 0.4 * outA * (1 - sm((t - (TL.fade - 0.3)) / 0.3));
+      var ha = sm((t - 1) / 0.7) * 0.72 * outA * (1 - sm((t - (TL.fade - 0.3)) / 0.3));
       g.globalAlpha = ha; g.fillStyle = '#f3e9d2'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-      g.font = '600 11px system-ui, sans-serif';
+      g.font = '600 13px system-ui, sans-serif';
       if ('letterSpacing' in g) g.letterSpacing = '3px';
-      g.fillText('TAP TO CONTINUE', W / 2, H - 28);
+      g.fillText('TAP TO CONTINUE', W / 2, H - 28 - safeBottom());
       if ('letterSpacing' in g) g.letterSpacing = '0px';
     }
     g.restore();
@@ -1721,8 +1744,22 @@
       if (s.t >= s.dur) SC.splice(i, 1);
     }
   }
+  var appRc = { t: -9, r: null };
+  function appRect() {
+    if (clock - appRc.t > 0.5) {
+      if (!appEl && hasDoc()) appEl = document.getElementById('app');
+      appRc.r = appEl ? appEl.getBoundingClientRect() : null; appRc.t = clock;
+    }
+    return appRc.r;
+  }
   function drawScenes(layer) {
-    for (var i = 0; i < SC.length; i++) if (SC[i].layer === layer) SC[i].draw(ctx, SC[i].t);
+    var any = false, i;
+    for (i = 0; i < SC.length; i++) if (SC[i].layer === layer) { any = true; break; }
+    if (!any) return;
+    var ar = appRect(), clip = ar && ar.width > 40 && ar.width < W - 2;   // desktop: keep resets inside the phone column
+    if (clip) { ctx.save(); ctx.beginPath(); ctx.rect(ar.left, ar.top, ar.width, ar.height); ctx.clip(); }
+    for (i = 0; i < SC.length; i++) if (SC[i].layer === layer) SC[i].draw(ctx, SC[i].t);
+    if (clip) ctx.restore();
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
 
@@ -1867,9 +1904,17 @@
     });
   }
 
+  var lastReset = {}, RESET_GAP = { rewind: 1.6, overhaul: 2.2, awaken: 3 };
   function resetFx(tier) {
     if (!ctx) return;
     var a = heartAnchor(), r = rm();
+    /* repeats inside a scene's lifetime (auto-Rewind every second) get a ring, not another full scene */
+    if (clock - (lastReset[tier] == null ? -99 : lastReset[tier]) < (RESET_GAP[tier] || 2)) {
+      ring(a.x, a.y, a.r * 0.5, a.r * 3, 0.6, tier === 'rewind' ? '#f0b25a' : (tier === 'overhaul' ? '#4aa8ff' : '#e2d4ff'), 2.5, 0.8);
+      return;
+    }
+    lastReset[tier] = clock;
+    while (SC.length >= 3) SC.shift();
     if (tier === 'rewind') sceneRewind(a, r);
     else if (tier === 'overhaul') sceneOverhaul(a, r);
     else if (tier === 'awaken') sceneAwaken(a, r);
@@ -1950,16 +1995,29 @@
     ['#f4d27a', '#d9a441', '#fff1c4'], ['#e8f2ff', '#a9c9ea', '#ffffff'], ['#4aa8ff', '#7ff0ff', '#cfe8ff'],
     ['#b58cff', '#46e0c8', '#f0e4ff'], ['#fff1c4', '#ffffff', '#9fb6ff']
   ];
+  var tw = { t: -9, n: 0, p: null, tier: 0 };
   function onTemper(d) {
     if (skip() || !d) return;
     var tier = d.tier | 0, set = metalSet(tier), a = gearAnchor('main', d.i | 0);
+    var sr = stageRect(), top = sr ? sr.top : -1e9;
+    if (clock - tw.t < 0.4) {
+      /* auto-Temper fires several gears in one pass: one burst each (lite), one shared engraved popup */
+      tw.n++; tw.t = clock;
+      burst(a.x, a.y, { n: 14, color: set, speed: 260, life: 0.7, gravity: 300, glints: 2, shavings: 2 });
+      ring(a.x, a.y, a.r * 0.4, a.r * 2, 0.5, set[0], 2.5, 0.8);
+      if (tier > tw.tier) tw.tier = tier;
+      var nm = (bal().METALS || [])[tw.tier];
+      if (tw.p && tw.p.on) { tw.p.txt = 'TEMPERED ×' + tw.n + (nm ? ' · ' + nm.toUpperCase() : ''); tw.p.age = Math.min(tw.p.age, 0.2); }
+      return;
+    }
+    tw.t = clock; tw.n = 1; tw.tier = tier; tw.p = null;
     flash(set[0], 420, a.x, a.y);
     burst(a.x, a.y, { n: 62, color: set, speed: 340, life: 0.95, gravity: 300, glints: 8, shavings: tier ? 6 : 10 });
     ring(a.x, a.y, a.r * 0.5, a.r * 2.8, 0.7, set[0], 3.5, 0.95);
     ring(a.x, a.y, a.r * 0.3, a.r * 1.7, 0.5, '#ffffff', 2, 0.7);
     shake(0.26 + 0.06 * tier);
     var names = bal().METALS || [];
-    if (names[tier]) popup(a.x, a.y - a.r - 6, names[tier].toUpperCase(), 'gold');
+    if (names[tier]) tw.p = popup(a.x, Math.max(a.y - a.r - 6, top + 22), names[tier].toUpperCase(), 'gold', top);
   }
   function onGearUnlock(d) {
     if (skip() || !d) return;
@@ -2012,6 +2070,9 @@
   }
   function onReset(d) {
     if (skip() || !d) return;
+    /* the old run's Tick popups are stale: fade them now, and drop the pending Heart sum */
+    hr.sum = null;
+    for (var q = 0; q < MAXPOP; q++) { var pp = POP[q]; if (pp.on && pp.k === KIND.tick && pp.age < pp.life * 0.62) pp.age = pp.life * 0.62; }
     resetFx(d.tier);
     if (isZero(d.gain)) return;
     var kind = d.tier === 'rewind' ? 'cog' : (d.tier === 'overhaul' ? 'blue' : 'spark');
@@ -2135,6 +2196,9 @@
   api.aura = { set: auraSet, clear: auraClear };
   api.skipCinematic = function () { if (cine) { cine.t = Math.max(cine.t, 1); cinSkip(); } };
   api.cinematicActive = function () { return !!cine; };
+  /* true while the cinematic's backdrop fully covers the screen (from its fade-in until its fade-out): callers
+     can skip drawing what is hidden under it */
+  api.cinematicOpaque = function () { return !!cine && cine.t >= cine.TL.bg && cine.t < cine.fadeAt; };
   api.goldenActive = function () { return !!gold; };
   api.stats = function () { return { particles: live, popups: popLive, quality: Q(), cinematic: !!cine, golden: !!gold }; };
 

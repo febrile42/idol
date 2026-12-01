@@ -1098,6 +1098,7 @@
     eng.raf = requestAnimationFrame(frame);
     var dtms = ts - eng.last;
     if (dtms < 24) return;
+    if (I.fx && I.fx.cinematicOpaque && I.fx.cinematicOpaque()) return;          // hidden under the cinematic
     eng.last = ts;
     var dt = Math.min(dtms / 1000, 0.1), i, it;
     eng.now = nowSec();
@@ -1143,10 +1144,12 @@
       a = i * TAU / 16;
       rays += '<line x1="' + r2(32 + cos(a) * 23.5) + '" y1="' + r2(32 + sin(a) * 23.5) + '" x2="' + r2(32 + cos(a) * (i % 2 ? 27 : 30.5)) + '" y2="' + r2(32 + sin(a) * (i % 2 ? 27 : 30.5)) + '"/>';
     }
-    return '<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><radialGradient id="mgEm" cx="50%" cy="38%" r="65%"><stop offset="0" stop-color="#fffbe8"/><stop offset=".45" stop-color="#e2d4ff"/><stop offset="1" stop-color="#7a5be0"/></radialGradient></defs>' +
-      '<g class="mg-em-rays" stroke="#d9a441" stroke-width="1.5" stroke-linecap="round">' + rays + '</g>' +
-      '<circle cx="32" cy="32" r="21" fill="#120c06" stroke="#d9a441" stroke-width="1.6"/><circle cx="32" cy="32" r="18.5" fill="none" stroke="rgba(244,210,122,.35)" stroke-width=".8"/>' +
-      '<path class="mg-em-star" d="M32 11.5 35.8 28.2 52.5 32 35.8 35.8 32 52.5 28.2 35.8 11.5 32 28.2 28.2Z" fill="url(#mgEm)" stroke="#fff4cf" stroke-width=".6"/>' +
+    /* three stacked <svg> layers, so the turning rays and the breathing star animate as elements (composited),
+       not as SVG children (which force a layout every frame) */
+    return '<svg class="mg-em-rays" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><g stroke="#d9a441" stroke-width="1.5" stroke-linecap="round">' + rays + '</g></svg>' +
+      '<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle cx="32" cy="32" r="21" fill="#120c06" stroke="#d9a441" stroke-width="1.6"/><circle cx="32" cy="32" r="18.5" fill="none" stroke="rgba(244,210,122,.35)" stroke-width=".8"/></svg>' +
+      '<svg class="mg-em-star" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><radialGradient id="mgEm" cx="50%" cy="38%" r="65%"><stop offset="0" stop-color="#fffbe8"/><stop offset=".45" stop-color="#e2d4ff"/><stop offset="1" stop-color="#7a5be0"/></radialGradient></defs>' +
+      '<path d="M32 11.5 35.8 28.2 52.5 32 35.8 35.8 32 52.5 28.2 35.8 11.5 32 28.2 28.2Z" fill="url(#mgEm)" stroke="#fff4cf" stroke-width=".6"/>' +
       '<circle cx="32" cy="32" r="3" fill="#fff"/></svg>';
   }
   function moonSvg(i, n) {
@@ -1243,7 +1246,7 @@
       action: function () { return { k: 'creature', id: def.id }; },
       title: 'Wake the ' + def.name,
       desc: function (s) { return 'You hold ' + fmt(s.res.sparks, { int: true }) + ' Sparks'; },
-      showPct: false
+      showPct: true
     }) : null;
     cs.buy = bb;
     if (bb) a.querySelector('.mg-cact').appendChild(bb);
@@ -1278,7 +1281,7 @@
         '<dl class="mg-dfacts"><div><dt>Goal</dt><dd class="mg-goal"></dd></div><div><dt>Reward</dt><dd class="mg-reward"></dd></div></dl>' +
         '<div class="mg-dact"><div class="mg-dbar"><div class="progress"><i></i></div><b class="num"></b></div><p class="mg-dwhy"></p>' +
         '<div class="mg-dbtns"><button type="button" class="btn primary mg-start">Start</button><button type="button" class="btn ghost mg-leave">Leave</button></div>' +
-        '<div class="mg-cleared">' + icon('check') + '<span>Cleared</span></div></div></div>';
+        '<div class="mg-cleared">' + icon('check') + '<span>Reward earned</span></div></div></div>';
       var o = { node: d, def: def, k: k, state: null };
       o.name = d.querySelector('.mg-dname'); o.stateN = d.querySelector('.mg-dstate'); o.rule = d.querySelector('.mg-drule');
       o.goal = d.querySelector('.mg-goal'); o.reward = d.querySelector('.mg-reward'); o.bar = d.querySelector('.progress > i'); o.pct = d.querySelector('.mg-dbar b');

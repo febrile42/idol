@@ -89,7 +89,14 @@
     if (x instanceof BN) return x;
     if (typeof x === 'number') return fromNum(x);
     if (typeof x === 'string') return fromStr(x);
-    if (x && typeof x === 'object' && typeof x.m === 'number' && typeof x.e === 'number') return mk(x.m, x.e);
+    if (x && typeof x === 'object' && typeof x.m === 'number' && typeof x.e === 'number') {
+      if (!isFinite(x.m) || !isFinite(x.e)) return x.m > 0 && x.e === Infinity ? MAX : ZERO;
+      if (x.e !== Math.floor(x.e)) {                 // crafted/foreign input: fold the fractional exponent into m
+        var fe = Math.floor(x.e);
+        return x.m > 0 ? mk(x.m * Math.pow(10, x.e - fe), fe) : ZERO;
+      }
+      return mk(x.m, x.e);
+    }
     if (typeof x === 'boolean') return x ? ONE : ZERO;
     return ZERO;
   }

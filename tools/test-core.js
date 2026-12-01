@@ -239,7 +239,9 @@ section('mods fold order and rules');
   ok(I.mods(s) === M, 'still cached before dirty');
   I.dirty(s);
   M = I.mods(s);
-  ok(M.tick.eq(8) && M.speed.eq(2.25), 'workshop folds mul');
+  const wsEff = (id, n) => BN.from(B.WORKSHOP.find(w => w.id === id).eff[0][1](n, s));
+  const MS3 = wsEff('mainspring', 3), FO2 = wsEff('fineoil', 2);
+  ok(M.tick.eq(MS3) && M.speed.eq(FO2), 'workshop folds mul');
   s.workshop.hand = 1; s.workshop.annealing = 1; s.workshop.startTicksFake = 0; s.workshop.wound = 2;
   I.dirty(s); M = I.mods(s);
   ok(M.autoGears === 1 && M.capAdd === 5 && M.startTicks === 1e5, 'flag / add / max');
@@ -256,14 +258,17 @@ section('mods fold order and rules');
   ok(M.noWorkshop === 1 && M.noChambers === 1, 'Dream of Fog');
   s.dreams.active = null;
   /* gated sources */
-  s.chambers[0] = 2; s.mind.m1 = true; s.counts.overhauls = 6; I.dirty(s); M = I.mods(s);
-  ok(M.tick.eq(8), 'chambers / mind / vertebrae gated by s.built');
+  /* the first Vertebra that multiplies Ticks, and every Vertebra up to it */
+  const vTick = B.VERTEBRAE.find(v => v.eff[0][0] === 'tick');
+  const CH2 = BN.from(B.CHAMBERS[0].eff[0][1](2, s)), VT = BN.from(vTick.eff[0][1](1, s)), M1 = BN.from(B.MIND.find(m => m.id === 'm1').eff[0][1](1, s));
+  s.chambers[0] = 2; s.mind.m1 = true; s.counts.overhauls = vTick.at; I.dirty(s); M = I.mods(s);
+  ok(M.tick.eq(MS3), 'chambers / mind / vertebrae gated by s.built');
   s.built = 1; I.dirty(s); M = I.mods(s);
-  ok(M.tick.eq(8 * 16), 'chamber needs built >= 1');
+  nearBN(M.tick, MS3.mul(CH2), 1e-12, 'chamber needs built >= 1');
   s.built = 6; I.dirty(s); M = I.mods(s);
-  ok(M.tick.eq(8 * 16 * 100), 'vertebra at 6 needs built >= 6');
+  nearBN(M.tick, MS3.mul(CH2).mul(VT), 1e-12, 'vertebra at ' + vTick.at + ' needs built >= 6');
   s.built = 7; I.dirty(s); M = I.mods(s);
-  ok(M.tick.eq(8 * 16 * 100 * 1000), 'mind needs built >= 7');
+  nearBN(M.tick, MS3.mul(CH2).mul(VT).mul(M1), 1e-12, 'mind needs built >= 7');
   s.journeys.done.j1 = true; s.journeys.done.j2 = true; s.dreams.done.d1 = true; s.dreams.done.d3 = true; s.creatures.hare = true;
   I.dirty(s); M = I.mods(s);
   ok(M.bell.eq(10) && M.sparks.eq(4) && M.gameSpeed === 2 * 3 * 1 && M.speed.gte(3), 'journey / dream / creature rewards');
@@ -276,10 +281,12 @@ section('mods fold order and rules');
   s.buffs = [{ id: 'frenzy', t: 10 }, { id: 'surge', t: 0 }, { id: 'windfall', t: 5 }];
   const before = I.mods(s); I.dirty(s); const after = I.mods(s);
   ok(after.tick.eq(before.tick.mul(7)), 'live buff applies, expired and instant buffs do not');
-  /* the Whale overflows a Number: must saturate, never zero out or NaN the multiplier */
-  const wh = I.newState(0); wh.creatures.whale = true; wh.tot.sparks = BN.from('1e400'); I.dirty(wh);
-  const wm = I.mods(wh);
-  ok(wm.tick.gt('1e1000') && wm.tick.m === wm.tick.m, 'Whale: 10^(sqrt(sparks)*3) beyond Number saturates high');
+  /* the Whale: (1 + all-time Sparks)^WHALE_POW — grows with every Spark, stays a sane BN even past a Number */
+  const whaleTick = (sp) => { const w = I.newState(0); w.creatures.whale = true; w.tot.sparks = BN.from(sp); I.dirty(w); return I.mods(w); };
+  const wm = whaleTick('1e400');
+  nearBN(wm.tick, BN.from('1e400').add(1).pow(B.WHALE_POW), 1e-9, 'Whale: (1 + sparks)^WHALE_POW past a Number stays finite BN');
+  ok(wm.tick.m === wm.tick.m && wm.tick.log10() < 1e4, 'Whale is bounded (no 10^(sqrt) blow-up)');
+  ok(whaleTick(0).tick.eq(1) && whaleTick(10).tick.gt(whaleTick(9).tick) && whaleTick(1000).tick.gt(whaleTick(100).tick), 'Whale rises with every Spark, from x1');
   ok(wm.sparks.eq(5), 'Whale sparks');
   /* time-based refresh */
   const t0 = I.newState(0); const m0 = I.mods(t0);
@@ -391,7 +398,8 @@ section('gear purchases: cost, geometric sums, cap, unlocks');
     ok(inf.n === 0 && !inf.max && !inf.locked, 'nothing affordable: info.n = 0');
     ok(!I.can(s, { k: 'gear', t: 'main', i: 0, n: 'max' }), 'nothing affordable: can false');
     nearBN(I.costOf(s, { k: 'gear', t: 'main', i: 0, n: 'max' }).amt, B.GEARS[0].baseCost * B.GEARS[0].growth, 1e-12, 'nothing affordable: costOf = next level');
-    s.res.ticks = BN.from(100); I.dirty(s);
+    { let ten = 0; for (let k = 1; k <= 10; k++) ten += B.GEARS[0].baseCost * Math.pow(B.GEARS[0].growth, k); s.res.ticks = BN.from(ten / 2); }   // half the price of ten levels
+    I.dirty(s);
     const i10 = I.info(s, { k: 'gear', t: 'main', i: 0, n: 10 });
     ok(i10.n > 0 && i10.n < 10, 'n=10 buys as many as affordable: ' + i10.n);
     ok(I.can(s, { k: 'gear', t: 'main', i: 0, n: 10 }), 'n=10 can with partial affordability');
@@ -487,7 +495,7 @@ section('Pawl and globals');
   const g = I.newState(0); rich(g, 'ticks', '1e14');
   ['bell', 'ratchet', 'oil', 'esc'].forEach(id => {
     const def = B.GLOBALS[id];
-    g.res.ticks = BN.from('1e14'); I.dirty(g);
+    g.res.ticks = BN.from(def.base).mul(BN.from(def.growth).pow(10)).mul(2); I.dirty(g);     // ten levels are affordable
     nearBN(I.costOf(g, { k: 'global', id, n: 1 }).amt, def.base, 1e-12, id + ' first level cost');
     const c10 = I.costOf(g, { k: 'global', id, n: 10 }).amt;
     let sum = BN.ZERO; for (let k = 0; k < 10; k++) sum = sum.add(def.base * Math.pow(def.growth, k));
@@ -517,6 +525,8 @@ section('Pawl and globals');
 section('cascade engine: formulas');
 {
   const s = I.newState(0);
+  const wE = (id, n) => +B.WORKSHOP.find(w => w.id === id).eff[0][1](n, s);
+  const FO2 = wE('fineoil', 2), JW1 = wE('jewels', 1), MS2 = wE('mainspring', 2);
   s.pawl = true;
   s.trains.main[0].lvl = 4;
   s.trains.main[1].lvl = 3; s.trains.main[1].teeth = BN.from(80); s.trains.main[1].mult = BN.from(2);
@@ -526,32 +536,32 @@ section('cascade engine: formulas');
   near(I.sim.speed(s, 'main', 1).toNumber(), 0.5 * 3 * Math.pow(81, B.TEETH_EXP), 1e-12, 'gear speed with teeth');
   ok(I.sim.speed(s, 'main', 2).isZero(), 'unowned gear has no speed');
   s.globals.oil = 3; s.workshop.fineoil = 2; I.dirty(s);
-  near(I.sim.speed(s, 'main', 0).toNumber(), 4 * Math.pow(B.GLOBALS.oil.per, 3) * 2.25, 1e-12, 'oil and Fine Oil');
+  near(I.sim.speed(s, 'main', 0).toNumber(), 4 * Math.pow(B.GLOBALS.oil.per, 3) * FO2, 1e-12, 'oil and Fine Oil');
   s.journeys.active = 'j4'; I.dirty(s);
-  near(I.sim.speed(s, 'main', 0).toNumber(), 4 * 2.25, 1e-12, 'Dry Bearings: no Oil');
+  near(I.sim.speed(s, 'main', 0).toNumber(), 4 * FO2, 1e-12, 'Dry Bearings: no Oil');
   s.journeys.active = 'j2'; I.dirty(s);
-  near(I.sim.speed(s, 'main', 0).toNumber(), 4 * Math.pow(B.GLOBALS.oil.per, 3) * 2.25 * 0.5, 1e-12, 'The Long Climb halves speed');
+  near(I.sim.speed(s, 'main', 0).toNumber(), 4 * Math.pow(B.GLOBALS.oil.per, 3) * FO2 * 0.5, 1e-12, 'The Long Climb halves speed');
   s.journeys.active = null; s.dreams.active = 'd2'; I.dirty(s);
-  near(I.sim.speed(s, 'main', 0).toNumber(), 4 * 2.25, 1e-12, 'Dream of Silence: no Oil');
+  near(I.sim.speed(s, 'main', 0).toNumber(), 4 * FO2, 1e-12, 'Dream of Silence: no Oil');
   s.dreams.active = null; I.dirty(s);
   /* gearMult, gain, payout */
   const lm = Math.pow(B.LVL_MULT, 3);
   near(I.sim.gearMult(s, 'main', 1).toNumber(), 2 * lm, 1e-12, 'gearMult = mult * LVL_MULT^lvl');
   ok(I.sim.gearMult(s, 'main', 2).eq(1), 'unowned gearMult = 1');
   s.globals.ratchet = 2; s.workshop.jewels = 1; I.dirty(s);
-  near(I.sim.gain(s, 'main', 1).toNumber(), B.GEARS[1].baseGain * Math.pow(B.GLOBALS.ratchet.per, 2) * 3, 1e-12, 'gain with Ratchet and Jewel Bearings');
+  near(I.sim.gain(s, 'main', 1).toNumber(), B.GEARS[1].baseGain * Math.pow(B.GLOBALS.ratchet.per, 2) * JW1, 1e-12, 'gain with Ratchet and Jewel Bearings');
   s.globals.bell = 5; s.globals.esc = 2; s.workshop.mainspring = 2; I.dirty(s);
   const heart = Math.pow(B.LVL_MULT, 4), bellT = 1 + 5 * B.GLOBALS.bell.per;
-  const want = bellT * heart * (2 * lm) * Math.pow(B.GLOBALS.esc.per, 2) * 4;
+  const want = bellT * heart * (2 * lm) * Math.pow(B.GLOBALS.esc.per, 2) * MS2;
   near(I.sim.payout(s, 'main').toNumber(), want, 1e-11, 'payout formula');
   const rate = I.sim.speed(s, 'main', 0).toNumber() * want;
   near(I.sim.rate(s, 'main').toNumber(), rate, 1e-11, 'rate = speed * payout');
   s.dreams.active = 'd1'; I.dirty(s);
   near(I.sim.payout(s, 'main').toNumber(), Math.pow(want, 0.75), 1e-9, 'tickPow applies to the whole payout');
   s.dreams.active = 'd2'; I.dirty(s);
-  near(I.sim.payout(s, 'main').toNumber(), heart * (2 * lm) * 4 * 1, 1e-11, 'Dream of Silence drops Bell / Escapement');
+  near(I.sim.payout(s, 'main').toNumber(), heart * (2 * lm) * MS2 * 1, 1e-11, 'Dream of Silence drops Bell / Escapement');
   s.dreams.active = null; s.journeys.active = 'j1'; I.dirty(s);
-  near(I.sim.payout(s, 'main').toNumber(), heart * (2 * lm) * Math.pow(B.GLOBALS.esc.per, 2) * 4, 1e-11, 'Silent Road drops the Bell');
+  near(I.sim.payout(s, 'main').toNumber(), heart * (2 * lm) * Math.pow(B.GLOBALS.esc.per, 2) * MS2, 1e-11, 'Silent Road drops the Bell');
   s.journeys.active = null; I.dirty(s);
   /* timeMul */
   ok(I.sim.timeMul(s, 'main') === 1, 'timeMul base');
@@ -586,7 +596,9 @@ section('cascade engine: stepping');
   const r1 = B.GEARS[1].baseSpeed * 5 * Math.pow(1 + t1, B.TEETH_EXP) * dt;
   const t0 = r1 * B.TEETH_PER_REV;
   const r0 = B.GEARS[0].baseSpeed * 10 * Math.pow(1 + t0, B.TEETH_EXP) * dt;
-  const m2 = 1 + r2 * B.GEARS[2].baseGain, m1 = 1 + r1 * B.GEARS[1].baseGain, m0 = 1 + r0 * B.GEARS[0].baseGain;
+  /* every revolution adds to the gear's own multiplier, with diminishing returns: mult^q += q * gain * revs */
+  const QP = B.MULT_POW, acc = (r, g) => Math.pow(1 + QP * r * g, 1 / QP);
+  const m2 = acc(r2, B.GEARS[2].baseGain), m1 = acc(r1, B.GEARS[1].baseGain), m0 = acc(r0, B.GEARS[0].baseGain);
   const pay = m0 * Math.pow(B.LVL_MULT, 10) * m1 * Math.pow(B.LVL_MULT, 5) * m2 * Math.pow(B.LVL_MULT, 2);
   I.sim.step(s, dt);
   near(g2.revs.toNumber(), r2, 1e-12, 'outer gear revs');
@@ -594,8 +606,17 @@ section('cascade engine: stepping');
   near(g1.revs.toNumber(), r1, 1e-12, 'middle gear revs use the new teeth (outermost first)');
   near(g0.teeth.toNumber(), t0, 1e-12, 'teeth cascade');
   near(g0.revs.toNumber(), r0, 1e-12, 'Heart revs');
-  near(g2.mult.toNumber(), m2, 1e-12, 'mult += r * gain (outer)');
-  near(g0.mult.toNumber(), m0, 1e-12, 'mult += r * gain (heart)');
+  near(g2.mult.toNumber(), m2, 1e-12, 'mult^q += q * r * gain (outer)');
+  near(g0.mult.toNumber(), m0, 1e-12, 'mult^q += q * r * gain (heart)');
+  /* the accumulation law itself: strictly rising, sub-linear, exactly additive across steps */
+  {
+    const A = I.sim.accMult, one = BN.ONE, d = BN.from(0.37), e = BN.from(5.2);
+    ok(A(one, d).gt(one) && A(A(one, d), d).gt(A(one, d)), 'every revolution raises the multiplier');
+    nearBN(A(A(one, d), e), A(one, d.add(e)), 1e-12, 'accumulation is additive across steps');
+    ok(A(one, d.mul(2)).sub(1).lt(A(one, d).sub(1).mul(2)) || B.MULT_POW <= 1, 'diminishing returns per revolution');
+    nearBN(A(BN.from(10), BN.from('1e30')), BN.from(Math.pow(1000 + B.MULT_POW * 1e30, 1 / B.MULT_POW)), 1e-9, 'closed form at scale');
+    ok(A(BN.from(7), BN.ZERO).eq(7), 'no revolutions, no change');
+  }
   near(s.res.ticks.toNumber(), r0 * pay, 1e-10, 'Ticks = heart revs * payout');
   near(s.tot.ticks.toNumber(), s.res.ticks.toNumber(), 1e-14, 'tot.ticks');
   ok(s.tot.ticksRewind.eq(s.res.ticks) && s.tot.ticksOverhaul.eq(s.res.ticks) && s.tot.ticksAwaken.eq(s.res.ticks), 'all four tot.ticks* credited');
@@ -620,7 +641,7 @@ section('cascade engine: stepping');
   ok(b.res.pulse.gt(0) && b.trains.heart[1].revs.gt(0) && b.trains.heart[0].teeth.gt(0), 'built heart runs and credits Pulse');
   near(b.res.pulse.toNumber(), b.trains.heart[0].revs.toNumber() * (b.trains.heart[0].mult.toNumber() * Math.pow(B.LVL_MULT, 3) * b.trains.heart[1].mult.toNumber() * Math.pow(B.LVL_MULT, 2)), 1e-9, 'body payout = revs * PROD gearMult');
   b.workshop = {}; b.mind.m1 = true; b.built = 7; I.dirty(b);
-  ok(I.mods(b).tick.eq(1000), 'sanity');
+  ok(I.mods(b).tick.eq(B.MIND.find(m => m.id === 'm1').eff[0][1](1, b)), 'sanity: the Mind folds its Ticks multiplier');
   /* lungs ignore warp, others do not */
   const w = I.newState(0); w.built = 2; w.trains.lungs[0].lvl = 1; w.trains.heart[0].lvl = 1; w.trains.main[0].lvl = 1; w.pawl = true;
   const w2 = I.util.clone(w); w2.warp.on = true; w2.warp.factor = 5; I.dirty(w2);
@@ -704,7 +725,7 @@ section('crank and Overwind');
   near(o.overwind.active, B.OVERWIND.dur - 0.2, 0.12, 'active timer starts at dur');
   near(I.sim.speed(o, 'main', 0).toNumber(), B.OVERWIND.mult, 1e-12, 'Overwind multiplies speed');
   o.workshop.twinbarrel = 1; I.dirty(o);
-  near(I.sim.speed(o, 'main', 0).toNumber(), B.OVERWIND.mult * 2.5, 1e-12, 'Twin Barrel strengthens it');
+  near(I.sim.speed(o, 'main', 0).toNumber(), B.OVERWIND.mult * B.WORKSHOP.find(w => w.id === 'twinbarrel').eff[0][1](1, o), 1e-12, 'Twin Barrel strengthens it');
   o.workshop.twinbarrel = 0; I.dirty(o);
   const rev0 = o.trains.main[0].revs.toNumber(), left = o.overwind.active;
   I.sim.advance(o, 5, 100);
@@ -739,7 +760,8 @@ section('Ticks cap');
   const cap = BN.pow10(B.CAP_E);
   I.sim.addRes(s, 'ticks', '1e300');
   I.sim.addRes(s, 'ticks', '1e309');
-  ok(s.res.ticks.eq(cap) && s.tot.ticks.eq(cap) && s.tot.ticksRewind.eq(cap) && s.tot.ticksOverhaul.eq(cap) && s.tot.ticksAwaken.eq(cap), 'Ticks and every tot clamp at 10^CAP_E');
+  ok(s.res.ticks.eq(cap) && s.tot.ticks.eq(cap), 'Ticks and all-time Ticks clamp at 10^CAP_E');
+  ok(s.tot.ticksRewind.gt(cap) && s.tot.ticksOverhaul.gt(cap) && s.tot.ticksAwaken.gt(cap) && s.tot.ticksOverhaul.log10() > 308.9, 'per-tier totals keep counting past the cap (gains stay live)');
   near(s.stats.maxTicksE, B.CAP_E, 1e-9, 'maxTicksE');
   s.lucid = true;
   I.sim.addRes(s, 'ticks', '1e400');
@@ -748,7 +770,7 @@ section('Ticks cap');
     const keep = B.CAP_E; B.CAP_E = 50;
     const c = I.newState(0);
     I.sim.addRes(c, 'ticks', '1e60');
-    ok(c.res.ticks.eq(BN.pow10(50)) && c.tot.ticksAwaken.eq(BN.pow10(50)), 'cap follows B.CAP_E (50), not a hard-coded 308');
+    ok(c.res.ticks.eq(BN.pow10(50)) && c.tot.ticks.eq(BN.pow10(50)) && c.tot.ticksAwaken.gt(BN.pow10(50)), 'cap follows B.CAP_E (50), not a hard-coded 308');
     I.sim.addRes(c, 'ticks', '1e45');
     ok(c.res.ticks.eq(BN.pow10(50)), 'stays at the lowered cap');
     B.CAP_E = 400;
@@ -858,9 +880,9 @@ section('scripted five-minute play');
   const total = 300, h = B.STEP, nsteps = Math.round(total / h);
   for (let k = 0; k < nsteps; k++) {
     const t = k * h;
-    I.sim.setHold(s, t < 20);                                   // crank for 20 s
+    I.sim.setHold(s, !s.pawl);                                  // crank until the Pawl is bought
     if (t >= 5 && !s.pawl && I.can(s, { k: 'pawl' })) I.act(s, { k: 'pawl' });
-    if (k % 5 === 0) {                                          // greedy: every 0.25 s buy what the best-looking button offers
+    if (k % 5 === 0 && s.pawl) {                                // greedy: every 0.25 s buy what the best-looking button offers
       if (I.can(s, { k: 'temper', i: 0 })) I.act(s, { k: 'temper', i: 0 });
       for (let i = B.GEARS.length - 1; i >= 0; i--) if (I.can(s, { k: 'gear', t: 'main', i, n: 1 })) { I.act(s, { k: 'gear', t: 'main', i, n: 1 }); break; }
       ['bell', 'oil', 'ratchet', 'esc'].forEach(id => { if (s.globals[id] < 6 && I.can(s, { k: 'global', id, n: 1 })) I.act(s, { k: 'global', id, n: 1 }); });
@@ -916,6 +938,15 @@ section('performance');
   for (let k = 0; k < 1e6; k++) x = x.mul(1.0000001).add(0.5);
   ms = Number(process.hrtime.bigint() - t0) / 1e6;
   ok(ms < 3000 && x.gt(1), '1M BN mul+add in ' + ms.toFixed(0) + ' ms');
+}
+
+section('BN.from repairs a fractional exponent from a crafted save');
+{
+  const x = BN.from({ m: 5, e: 2.5 });
+  ok(x.e === Math.floor(x.e) && x.m >= 1 && x.m < 10, 'normalised: integer exponent, mantissa in [1,10)');
+  ok(Math.abs(x.log10() - (Math.log10(5) + 2.5)) < 1e-12, 'value kept (log10 5e2.5)');
+  ok(Number.isFinite(x.toNumber()) && x.add(1).gt(x), 'arithmetic works on it');
+  ok(BN.from({ m: NaN, e: 3 }).isZero() && BN.from({ m: 2, e: NaN }).isZero(), 'non-finite parts -> ZERO');
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -534,16 +534,19 @@
   function buildGhost(N, R) {
     var mm = 2 * R / N, Ro = R + ADDEN * mm, size = Math.ceil(Ro + 4) * 2, c = size / 2, cv = mk(size, size), g = cv.getContext('2d');
     g.translate(c, c);
-    var pts = toothPoints(N, R), lw = Math.max(1, R / 40);
-    g.beginPath(); g.moveTo(pts[0], pts[1]); for (var q = 2; q < pts.length; q += 2) g.lineTo(pts[q], pts[q + 1]); g.closePath();
-    g.setLineDash([R * 0.16, R * 0.1]); g.lineJoin = 'round';
-    g.strokeStyle = 'rgba(217,164,65,0.9)'; g.lineWidth = lw; g.stroke();
-    g.setLineDash([lw * 1.5, lw * 4]); g.strokeStyle = 'rgba(217,164,65,0.55)';
-    g.beginPath(); g.arc(0, 0, R * 0.7, 0, TAU); g.stroke();
-    g.setLineDash([]); g.strokeStyle = 'rgba(217,164,65,0.5)'; g.beginPath(); g.arc(0, 0, R * 0.2, 0, TAU); g.stroke();
-    var gr = g.createRadialGradient(0, 0, 0, 0, 0, Ro);
-    gr.addColorStop(0, 'rgba(217,164,65,0.07)'); gr.addColorStop(1, 'rgba(217,164,65,0.015)');
-    g.fillStyle = gr; g.beginPath(); g.arc(0, 0, Ro, 0, TAU); g.fill();
+    /* a draughtsman's outline etched into the plate: the whole tooth profile in one fine line, a faint wash inside
+       it, the rim and the hub. Whole shapes (not dashes) so the chain of growing gears reads at a glance. */
+    var pts = toothPoints(N, R), lw = Math.max(1, R / 70), Rr = R - DEDEN * mm, q;
+    function tr() { g.beginPath(); g.moveTo(pts[0], pts[1]); for (q = 2; q < pts.length; q += 2) g.lineTo(pts[q], pts[q + 1]); g.closePath(); }
+    var gr = g.createRadialGradient(0, 0, R * 0.2, 0, 0, Ro);
+    gr.addColorStop(0, 'rgba(217,164,65,0.03)'); gr.addColorStop(0.75, 'rgba(217,164,65,0.07)'); gr.addColorStop(1, 'rgba(217,164,65,0.11)');
+    tr(); g.fillStyle = gr; g.fill();
+    g.lineJoin = 'round';
+    tr(); g.translate(0.6, 1); g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = lw * 1.6; g.stroke(); g.translate(-0.6, -1);
+    tr(); g.strokeStyle = 'rgba(232,186,104,0.85)'; g.lineWidth = lw; g.stroke();
+    g.setLineDash([lw * 2, lw * 3.5]); g.strokeStyle = 'rgba(232,186,104,0.45)';
+    g.beginPath(); g.arc(0, 0, Rr - Math.max(R * 0.1, 2.4), 0, TAU); g.stroke();
+    g.setLineDash([]); g.strokeStyle = 'rgba(232,186,104,0.5)'; g.beginPath(); g.arc(0, 0, R * 0.2, 0, TAU); g.stroke();
     return { base: cv, size: size, c: c, px: size * size, ghost: true };
   }
 
@@ -650,9 +653,97 @@
     }
     return out;
   }
+  /* ---------------------------------------------------------------- the main spiral
+     Eight gears on a deterministic outward spiral. The Heart sits exactly at the stage centre, which is also
+     the pole of the spiral: gear k stands a fixed angle further round the Heart than gear k-1 and meshes it
+     (centre distance = sum of pitch radii), so the chain winds outward like a nautilus. Tooth counts grow by a
+     steady ratio (about 1.19) and share one circular pitch, so every neighbour interlocks.
+     The orientation is chosen once, for the whole range of phone stages (SPIRAL.reps), and never changes with
+     the stage size, so every gear has the same place on every device and through every resize. The figure is
+     scaled to fit the stage; when that would shrink the Heart below SPIRAL.heart CSS px (portrait phones: the
+     stage is wide and short), the scale is held there and the outermost gears run off the stage edge instead. */
+  var SPIRAL = {
+    n0: 16, q: 1.19, advMax: 58, advMin: 50, heart: 34, pad: 7, gap: 1.0,
+    reps: [[360, 240], [360, 280], [390, 260], [390, 320], [430, 300], [430, 360], [480, 300], [480, 350]]
+  };
+  function mainTeeth(n) {
+    var out = [], k;
+    for (k = 0; k < n; k++) { var v = Math.round(SPIRAL.n0 * Math.pow(SPIRAL.q, k)); if (k > 0 && v < out[k - 1] + 2) v = out[k - 1] + 2; out.push(v); }
+    return out;
+  }
+  /* polar chain about the Heart, in pitch units (module 1). null when a gear would foul one it does not mesh. */
+  function spiralChain(rad, adv) {
+    var n = rad.length, xs = [0], ys = [0], rho = [0], th = 0, i, j, clr = 2 * ADDEN + SPIRAL.gap;
+    if (n > 1) { rho[1] = rad[0] + rad[1]; xs[1] = rho[1]; ys[1] = 0; }
+    for (i = 2; i < n; i++) {
+      var d = rad[i - 1] + rad[i], p = rho[i - 1], disc = d * d - p * p * Math.sin(adv) * Math.sin(adv);
+      if (disc < 0) return null;
+      rho[i] = p * Math.cos(adv) + Math.sqrt(disc); th += adv;
+      xs[i] = rho[i] * Math.cos(th); ys[i] = rho[i] * Math.sin(th);
+      for (j = 0; j < i - 1; j++) {
+        var dx = xs[i] - xs[j], dy = ys[i] - ys[j], need = rad[i] + rad[j] + clr;
+        if (dx * dx + dy * dy < need * need) return null;
+      }
+    }
+    /* one more, virtual step: where the spiral would carry on, for the engraved guide line */
+    var dn = rad[n - 1] * (1 + SPIRAL.q), pn = rho[n - 1], dsc = dn * dn - pn * pn * Math.sin(adv) * Math.sin(adv);
+    var rn = dsc > 0 ? pn * Math.cos(adv) + Math.sqrt(dsc) : pn * 1.3;
+    return { xs: xs, ys: ys, ex: rn * Math.cos(th + adv), ey: rn * Math.sin(th + adv) };
+  }
+  function spiralFit(rad, pl, W, H) {   // largest scale that keeps every gear inside, the Heart pinned at the centre
+    var sc = 1e9, cx = W / 2, cy = H / 2, pad = SPIRAL.pad, q;
+    for (q = 0; q < rad.length; q++) {
+      var ro = rad[q] + ADDEN, x = pl.px[q], y = pl.py[q];
+      sc = Math.min(sc, (cx - pad) / Math.max(1e-6, ro - x), (W - cx - pad) / Math.max(1e-6, ro + x),
+        (cy - pad) / Math.max(1e-6, ro - y), (H - cy - pad) / Math.max(1e-6, ro + y));
+    }
+    return sc;
+  }
+  var DISC = (function () { var o = [], ga = PI * (3 - Math.sqrt(5)), k; for (k = 0; k < 40; k++) { var r = Math.sqrt((k + 0.5) / 40); o.push(Math.cos(k * ga) * r, Math.sin(k * ga) * r); } return o; })();
+  function spiralLayout(N) {
+    var rad = N.map(function (v) { return v / 2; }), n = N.length, pad = SPIRAL.pad, i;
+    var floorSc = SPIRAL.heart / (rad[0] + ADDEN), area = 0;
+    for (i = 0; i < n; i++) area += rad[i] * rad[i];
+    function place(ch, rot, mir) {
+      var c = Math.cos(rot), s = Math.sin(rot), px = [], py = [];
+      for (var q = 0; q < n; q++) { px.push(ch.xs[q] * c - mir * ch.ys[q] * s); py.push(ch.xs[q] * s + mir * ch.ys[q] * c); }
+      return { px: px, py: py, ex: ch.ex * c - mir * ch.ey * s, ey: ch.ex * s + mir * ch.ey * c };
+    }
+    function visScore(pl, W, H) {   // consecutive inner gears wholly on stage first, then visible gear area
+      var sc = Math.max(floorSc, spiralFit(rad, pl, W, H)), cx = W / 2, cy = H / 2, full = 0, run = true, va = 0;
+      for (var q = 0; q < n; q++) {
+        var ro = (rad[q] + ADDEN) * sc, x = cx + pl.px[q] * sc, y = cy + pl.py[q] * sc, inside = 0;
+        for (var m = 0; m < DISC.length; m += 2) {
+          var sx = x + DISC[m] * ro, sy = y + DISC[m + 1] * ro;
+          if (sx >= pad && sx <= W - pad && sy >= pad && sy <= H - pad) inside++;
+        }
+        var f = inside / (DISC.length / 2);
+        if (run && f > 0.999) full++; else run = false;
+        va += f * rad[q] * rad[q];
+      }
+      return full * 10 + 4 * va / area;
+    }
+    /* the tightest valid winding, and the orientation that does best across the representative stages: the
+       weakest stage counts double, so no common phone is sacrificed for the others */
+    var best = null, adv, rd, mi, tried = 0, k;
+    for (adv = SPIRAL.advMax; adv >= SPIRAL.advMin && tried < 2; adv -= 2) {
+      var ch = spiralChain(rad, adv * PI / 180);
+      if (!ch) continue;
+      tried++;
+      for (rd = 0; rd < 360; rd += 3) for (mi = -1; mi <= 1; mi += 2) {
+        var pl = place(ch, rd * PI / 180, mi), tot = 0, worst = 1e9;
+        for (k = 0; k < SPIRAL.reps.length; k++) { var v = visScore(pl, SPIRAL.reps[k][0], SPIRAL.reps[k][1]); tot += v; if (v < worst) worst = v; }
+        var score = tot + worst;
+        if (!best || score > best.score + 1e-9) best = { score: score, pl: pl, adv: adv, rot: rd, mir: mi };
+      }
+    }
+    return best;
+  }
+
   function computeLayout(tid) {
     var list = trainList(tid), W = S.W, H = S.H;
     if (!list || !list.length || W < 20 || H < 20) return null;
+    if (tid === 'main') return computeMain(list, W, H);
     var fam = FAM[tid] || FAM.main, N = drawnTeeth(tid, list), n = N.length, ADD = ADDEN;
     var rad = N.map(function (v) { return v / 2; });
     var pad = Math.max(12, Math.min(W, H) * 0.055);
@@ -730,24 +821,72 @@
       var cxm = 0, cym = 0; for (i = 0; i < n; i++) { cxm += best.xs[i]; cym += best.ys[i]; } cxm /= n; cym /= n;
       best.hx = W / 2 - cxm * sc3; best.hy = H / 2 - cym * sc3;
     }
-    var gears = [], oPrev = 0;
+    /* gear 0 is the one a new train starts with: keep it well clear of the stage edge (and of the faded rims) */
+    var want = Math.max(18, Math.min(W, H) * 0.1), x0 = best.hx + best.xs[0] * sc3, y0 = best.hy + best.ys[0] * sc3, ro0 = (rad[0] + ADD) * sc3;
+    var m0 = Math.min(x0 - ro0, W - x0 - ro0, y0 - ro0, H - y0 - ro0);
+    if (m0 < want) {   // shrink the whole train about the stage centre until it is
+      var dxc = x0 - W / 2, dyc = y0 - H / 2, f = 1, lo2 = 0.6, hi2 = 1, it2;
+      for (it2 = 0; it2 < 18; it2++) {
+        f = (lo2 + hi2) / 2;
+        var xx = W / 2 + dxc * f, yy = H / 2 + dyc * f, rr = ro0 * f;
+        if (Math.min(xx - rr, W - xx - rr, yy - rr, H - yy - rr) >= want) lo2 = f; else hi2 = f;
+      }
+      f = lo2;
+      best.hx = W / 2 + (best.hx - W / 2) * f; best.hy = H / 2 + (best.hy - H / 2) * f; sc3 *= f;
+    }
+    var gx = [], gy = [];
+    for (i = 0; i < n; i++) { gx.push(best.hx + best.xs[i] * sc3); gy.push(best.hy + best.ys[i] * sc3); }
+    return makeLayout(tid, N, rad, gx, gy, best.ph, sc3, W, H);
+  }
+  function makeLayout(tid, N, rad, gxs, gys, ph, sc3, W, H) {
+    var gears = [], oPrev = 0, n = N.length, i;
     var lx = W * 0.5 - W * 0.62, ly = H * 0.5 - H * 0.8, ld = Math.sqrt(W * W + H * H);
     for (i = 0; i < n; i++) {
       var o;
       if (i === 0) o = -PI / 2;
       else {   // rest pose: with every phase at 0 all neighbours interlock
-        var al = best.ph[i], uA = frac((al - oPrev) * N[i - 1] / TAU);
+        var al = ph[i], uA = frac((al - oPrev) * N[i - 1] / TAU);
         o = al + PI - (0.5 - uA) * TAU / N[i];
       }
       oPrev = o;
-      var gx = best.hx + best.xs[i] * sc3, gy = best.hy + best.ys[i] * sc3;
+      var gx = gxs[i], gy = gys[i];
       var dl = Math.sqrt((lx - gx) * (lx - gx) + (ly - gy) * (ly - gy));
       gears.push({
-        x: gx, y: gy, r: rad[i] * sc3, ro: (rad[i] + ADD) * sc3, N: N[i], o: o, dir: (i % 2 === 0) ? 1 : -1,
+        x: gx, y: gy, r: rad[i] * sc3, ro: (rad[i] + ADDEN) * sc3, N: N[i], o: o, dir: (i % 2 === 0) ? 1 : -1,
         la: Math.atan2(ly - gy, lx - gx), li: clamp(1.12 - dl / (ld * 1.9), 0.62, 1.05), style: styleFor(tid, i), mm: sc3
       });
+      visAnchor(gears[i], W, H);
     }
     return { gears: gears, scale: sc3, W: W, H: H };
+  }
+  /* how much of a gear is on the stage, and the centre of that visible part (an on-screen anchor for effects) */
+  function visAnchor(g, W, H) {
+    var m = 4, inside = 0, sx = 0, sy = 0, k;
+    for (k = 0; k < DISC.length; k += 2) {
+      var x = g.x + DISC[k] * g.ro, y = g.y + DISC[k + 1] * g.ro;
+      if (x >= m && x <= W - m && y >= m && y <= H - m) { inside++; sx += x; sy += y; }
+    }
+    g.vis = inside / (DISC.length / 2);
+    if (g.vis > 0.999 || !inside) { g.ax = clamp(g.x, m, W - m); g.ay = clamp(g.y, m, H - m); }
+    else { g.ax = sx / inside; g.ay = sy / inside; }
+  }
+  function computeMain(list, W, H) {
+    var N = mainTeeth(list.length), rad = N.map(function (v) { return v / 2; }), n = N.length, i;
+    var best = S.spiral && S.spiral.n === n ? S.spiral.best : null;
+    if (!best) { best = spiralLayout(N); S.spiral = { n: n, best: best }; }
+    if (!best) return null;
+    var sc = Math.max(SPIRAL.heart / (rad[0] + ADDEN), spiralFit(rad, best.pl, W, H));   // the scale is refit to every stage
+    var gx = [], gy = [], ph = [0];
+    for (i = 0; i < n; i++) { gx.push(W / 2 + best.pl.px[i] * sc); gy.push(H / 2 + best.pl.py[i] * sc); }
+    for (i = 1; i < n; i++) ph.push(Math.atan2(gy[i] - gy[i - 1], gx[i] - gx[i - 1]));
+    var L = makeLayout('main', N, rad, gx, gy, ph, sc, W, H);
+    /* the engraved spiral the gears stand on: a smooth curve through every arbor, carried one step past the last */
+    var gp = [];
+    for (i = 0; i < n; i++) gp.push([gx[i], gy[i]]);
+    gp.push([W / 2 + best.pl.ex * sc, H / 2 + best.pl.ey * sc]);
+    L.guide = gp;
+    L.adv = best.adv;
+    return L;
   }
   function layoutOf(tid) {
     var L = S.layouts[tid];
@@ -803,8 +942,19 @@
     if (sc === 1) main.drawImage(src, 0, 0, n, n, px, py, n, n); else main.drawImage(src, 0, 0, n, n, px, py, s, s);
     main.globalAlpha = 1;
   }
-  function composeCrisp(en, pal, ang, la, li, now, gi, flash) {
+  /* the part of a sprite blitted at (x, y) that lands on the canvas, in sprite pixels; null when all of it does.
+     Outer spiral gears run off the stage, so their per-frame compositing is clipped to what can be seen. */
+  function visRect(n, x, y, sc) {
+    if (sc !== 1 || !S.canvas) return null;
+    var d = S.dpr, px = Math.round(x * d - n / 2), py = Math.round(y * d - n / 2), cw = S.canvas.width, chh = S.canvas.height;
+    var x0 = Math.max(0, -px - 1), y0 = Math.max(0, -py - 1), x1 = Math.min(n, cw - px + 1), y1 = Math.min(n, chh - py + 1);
+    if (x0 <= 0 && y0 <= 0 && x1 >= n && y1 >= n) return null;
+    return [x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)];
+  }
+  function clipTo(g, vr) { g.save(); if (vr) { g.beginPath(); g.rect(vr[0], vr[1], vr[2], vr[3]); g.clip(); } }
+  function composeCrisp(en, pal, ang, la, li, now, gi, flash, vr) {
     var n = en.size, c = en.c, g = S.scratch.getContext('2d'), ge = S.scratchE.getContext('2d');
+    clipTo(g, vr); clipTo(ge, vr);
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, n, n);
     g.save(); g.translate(c, c); g.rotate(ang); g.drawImage(en.base, -c, -c); g.restore();
     g.globalCompositeOperation = 'source-atop'; g.globalAlpha = li;
@@ -820,6 +970,7 @@
     g.globalCompositeOperation = 'lighter'; g.globalAlpha = pal.edge * li;
     g.drawImage(S.scratchE, 0, 0, n, n, 0, 0, n, n);
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    g.restore(); ge.restore();
   }
   function drawStars(g, n, now, gi) {
     getStars();
@@ -830,8 +981,9 @@
     g.save(); g.globalAlpha = 0.35 + 0.35 * Math.sin(t * 1.7 + gi); g.translate(-oy * 0.6 + 40, ox * 0.5 + 17); g.fillStyle = S.starPat; g.fillRect(oy * 0.6 - 40, -ox * 0.5 - 17, n, n);
     g.restore();
   }
-  function composeBlur(en, pal, la, li, pa, now, gi, intensity, flash) {
+  function composeBlur(en, pal, la, li, pa, now, gi, intensity, flash, vr) {
     var n = en.size, c = en.c, g = S.scratch.getContext('2d');
+    clipTo(g, vr);
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, n, n);
     g.drawImage(en.blur, 0, 0);
     g.globalCompositeOperation = 'source-atop'; g.globalAlpha = li * 1.08;
@@ -844,7 +996,7 @@
     g.save(); g.translate(c, c); g.rotate(-pa * 0.57 + 2.1); g.scale(0.82, 0.82); g.drawImage(st, -c, -c, n, n); g.restore();
     if (flash > 0.01) { g.globalAlpha = flash * 0.4; g.fillStyle = 'rgb(' + pal.rim.map(Math.round).join(',') + ')'; g.fillRect(0, 0, n, n); }
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
-    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    g.restore();
   }
 
   function lockGlyph(ctx, x, y, u, a, t) {
@@ -904,7 +1056,10 @@
       ctx.globalAlpha = 0.5 * gs.vis; ctx.drawImage(sh0, Math.round((Gp.x + ox) * d - sh0.width / 2), Math.round((Gp.y + oy) * d - sh0.height / 2));
       ctx.globalAlpha = gs.vis; ctx.translate(Math.round(Gp.x * d), Math.round(Gp.y * d)); ctx.rotate(Gp.o); ctx.drawImage(en.base, -en.c, -en.c);
       ctx.restore();
-      ctx.save(); ctx.setTransform(d, 0, 0, d, 0, 0); lockGlyph(ctx, Gp.x, Gp.y, Math.max(5, Gp.r * 0.3), 0.85 * gs.vis, now); ctx.restore();
+      /* the lock sits on the hub, or on the middle of what shows when the stage edge crops the gear */
+      var lu = Math.max(5, Math.min(Gp.r * 0.3, 16)), lx2 = Gp.vis < 0.999 ? Gp.ax : Gp.x, ly2 = Gp.vis < 0.999 ? Gp.ay : Gp.y;
+      lx2 = clamp(lx2, lu + 4, S.W - lu - 4); ly2 = clamp(ly2, lu + 4, S.H - lu - 4);
+      ctx.save(); ctx.setTransform(d, 0, 0, d, 0, 0); lockGlyph(ctx, lx2, ly2, lu, 0.85 * gs.vis, now); ctx.restore();
       return;
     }
     // owned
@@ -932,10 +1087,11 @@
     ctx.restore();
 
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (b < 0.995) composeBlitCrisp(ctx, en, pal, ang, Gp, now, i, sc, (1 - b), gs.flash);
+    var vr = visRect(en.size, Gp.x, Gp.y, sc);
+    if (b < 0.995) composeBlitCrisp(ctx, en, pal, ang, Gp, now, i, sc, (1 - b), gs.flash, vr);
     if (b > 0.005) {
       if (!en.blur) { en.blur = buildBlur(en); en.px += en.size * en.size; S.cachePx += en.size * en.size; }
-      composeBlur(en, pal, Gp.la, Gp.li, gs.pa, now, i, clamp(0.5 + 0.5 * Math.min(om / 5, 1), 0, 1), gs.flash);
+      composeBlur(en, pal, Gp.la, Gp.li, gs.pa, now, i, clamp(0.5 + 0.5 * Math.min(om / 5, 1), 0, 1), gs.flash, vr);
       blit(ctx, S.scratch, en.size, Gp.x, Gp.y, sc, b);
     }
     ctx.restore();
@@ -954,9 +1110,32 @@
     }
     drawPips(ctx, g, s, tid, i, Gp, g ? g.lvl : 0, capN, now, 1 - 0.55 * b);
   }
-  function composeBlitCrisp(ctx, en, pal, ang, Gp, now, gi, sc, alpha, flash) {
-    composeCrisp(en, pal, ang, Gp.la, Gp.li, now, gi, flash);
-    blit(ctx, S.scratch, en.size, Gp.x, Gp.y, sc, alpha);
+  /* A slow gear (rim moving under half a device pixel a frame) keeps its own lit composite and re-composes only once
+     its rim has moved half a pixel: in the early and mid game most outer gears barely turn, and the four-pass
+     compose is the bulk of the fill cost. Star-iron (moving starfield) and flashing gears always re-compose. */
+  function composeBlitCrisp(ctx, en, pal, ang, Gp, now, gi, sc, alpha, flash, vr) {
+    var n = en.size, cc = Gp._cc, vk = vr ? vr.join(',') : '';
+    var still = pal.kind !== 'star' && !(flash > 0.01);
+    var step = cc && cc.last != null ? Math.abs(wrapHalf((ang - cc.last) / TAU)) * TAU * en.c : 1e9;
+    if (cc) cc.last = ang;
+    if (still && cc && cc.ok && cc.en === en && cc.li === Gp.li && cc.vk === vk && Math.abs(wrapHalf((ang - cc.ang) / TAU)) * TAU * en.c < 0.5) {
+      blit(ctx, cc.cv, n, Gp.x, Gp.y, sc, alpha);
+      return;
+    }
+    composeCrisp(en, pal, ang, Gp.la, Gp.li, now, gi, flash, vr);
+    if (still && step < 0.5) {
+      if (!cc || !cc.cv || cc.cv.width < n) { if (cc && cc.cv) kill(cc.cv); cc = Gp._cc = { cv: mk(n, n), last: ang }; }
+      var g2 = cc.cv.getContext('2d');
+      g2.globalAlpha = 1; g2.globalCompositeOperation = 'copy';
+      g2.drawImage(S.scratch, 0, 0, n, n, 0, 0, n, n);
+      g2.globalCompositeOperation = 'source-over';
+      cc.ok = true; cc.en = en; cc.li = Gp.li; cc.vk = vk; cc.ang = ang;
+      blit(ctx, cc.cv, n, Gp.x, Gp.y, sc, alpha);
+      return;
+    }
+    if (!cc) Gp._cc = { cv: null, last: ang, ok: false };
+    else cc.ok = false;
+    blit(ctx, S.scratch, n, Gp.x, Gp.y, sc, alpha);
   }
 
   /* ------------------------------------------------------------------ Heart extras */
@@ -1057,6 +1236,36 @@
     ctx.restore();
   }
 
+  /* the spiral engraved into the plate, through every arbor: the promise of the gears still to come */
+  function guidePath(ctx, P, from, to) {
+    ctx.moveTo(P[from][0], P[from][1]);
+    for (var k = from; k < to; k++) {   // Catmull-Rom through the arbors, as cubic Beziers
+      var p0 = P[Math.max(0, k - 1)], p1 = P[k], p2 = P[k + 1], p3 = P[Math.min(P.length - 1, k + 2)];
+      ctx.bezierCurveTo(p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6, p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6, p2[0], p2[1]);
+    }
+  }
+  function drawGuide(ctx, L, firstLocked) {
+    var P = L.guide, d = S.dpr, n = P.length - 1, k, strong = firstLocked >= 0 ? 1 : 0.55;
+    ctx.save(); ctx.setTransform(d, 0, 0, d, 0, 0); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); guidePath(ctx, P, 0, n);
+    ctx.strokeStyle = 'rgba(0,0,0,' + (0.42 * strong).toFixed(3) + ')'; ctx.lineWidth = 3.2; ctx.stroke();
+    ctx.translate(0, 0.9); ctx.strokeStyle = 'rgba(232,186,104,' + (0.2 * strong).toFixed(3) + ')'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.translate(0, -0.9);
+    /* beyond the last gear the groove fades out */
+    var a = P[n - 1], b = P[n], fg = ctx.createLinearGradient(a[0], a[1], b[0], b[1]);
+    fg.addColorStop(0, 'rgba(232,186,104,' + (0.2 * strong).toFixed(3) + ')'); fg.addColorStop(1, 'rgba(232,186,104,0)');
+    ctx.beginPath(); guidePath(ctx, P, n - 1, n); ctx.setLineDash([2, 5]); ctx.strokeStyle = fg; ctx.lineWidth = 1.2; ctx.stroke(); ctx.setLineDash([]);
+    /* arbor posts where the locked gears will stand */
+    for (k = Math.max(1, firstLocked); firstLocked >= 0 && k < n; k++) {
+      var g = L.gears[k], rr = Math.max(3, g.r * 0.09);
+      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(g.x + 0.6, g.y + 0.9, rr + 1.4, 0, TAU); ctx.fill();
+      var pg = ctx.createRadialGradient(g.x - rr * 0.35, g.y - rr * 0.4, 0, g.x, g.y, rr);
+      pg.addColorStop(0, 'rgba(255,230,170,0.75)'); pg.addColorStop(0.6, 'rgba(190,140,60,0.6)'); pg.addColorStop(1, 'rgba(90,60,20,0.6)');
+      ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(g.x, g.y, rr, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+
   /* ------------------------------------------------------------------ frame */
   function updateGearState(s, tid, i, gs, dt, reduced) {
     var arr = s.trains && s.trains[tid], g = arr && arr[i], active = gearTrainActive(s, tid);
@@ -1090,6 +1299,7 @@
     if (!S.bg) rebuild();
     var reduced = !!(s.settings && s.settings.reducedMotion), d = S.dpr;
     var tid = (view && view.train) || 'main';
+    if (tid !== 'main' && !trainList(tid)) tid = 'main';   // a part without a train (the Spine) keeps the mechanism on stage
     S.train = tid;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     ctx.drawImage(S.bg, 0, 0);
@@ -1118,12 +1328,13 @@
 
     var owActive = tid === 'main' && s.overwind && s.overwind.active > 0;
     if (owActive) drawOverwindFx(ctx, s, Hp, now, reduced);
+    if (L.guide) drawGuide(ctx, L, firstLocked);
 
     for (i = n - 1; i >= 0; i--) {
       var Gp = L.gears[i], gs = getGS(tid, i);
       var g = s.trains && s.trains[tid] && s.trains[tid][i];
       if (palBase) pal = palBase; else pal = PAL[MAIN_PAL[clamp(g ? g.temper : 0, 0, MAIN_PAL.length - 1)]];
-      Gp.ghostA = firstLocked < 0 ? 0.4 : Math.max(0.22, 0.62 - 0.08 * (i - firstLocked));
+      Gp.ghostA = firstLocked < 0 ? 0.4 : Math.max(0.34, 0.72 - 0.06 * (i - firstLocked));
       if (i === 0) Gp.keyAng = Gp.o + Gp.dir * TAU * gs.disp;
       drawGear(ctx, s, tid, i, Gp, gs, pal, now, dt, reduced);
     }
@@ -1136,9 +1347,41 @@
     /* adaptive quality: when the CPU cost of drawing alone stays above budget (software-rasterised canvas), drop the
        backing-store resolution a step. Measured draw time only, never the caller's frame delta; sprite builds excluded. */
     if (t0 && S.builds === builds0) {
-      var cost = performance.now() - t0;
-      S.avg = S.avg ? S.avg + (cost - S.avg) * 0.05 : cost;
-      if (S.frame - S.lastGov > 240 && S.avg > 14 && S.q > 0.62) { S.q = Math.max(0.6, S.q * 0.8); S.lastGov = S.frame; S.avg = 0; resize(); }
+      var tn = performance.now(), cost = tn - t0;
+      S.avg = S.avg ? S.avg + (cost - S.avg) * 0.1 : cost;
+      if (!S.govT) S.govT = tn;
+      if (tn - S.govT >= 2000) {                       // judged on time (2 s windows), not frame counts
+        var nq = S.q, span = tn - S.govT;
+        S.govT = tn;
+        if (S.avg > 14 && S.q > 0.62) {
+          nq = clamp(S.q * Math.sqrt(10 / S.avg), 0.6, S.q * 0.9);   // straight to the quality that fits the budget
+          S.lowT = 0;
+        } else if (S.avg < 6 && S.q < 1) {
+          S.lowT = (S.lowT || 0) + span;
+          if (S.lowT >= 10000) { nq = Math.min(1, S.q * 1.15); S.lowT = 0; }   // recover once it has been cheap for 10 s
+        } else S.lowT = 0;
+        nq = Math.round(nq * 20) / 20;
+        if (nq !== S.q) { S.q = nq; S.lastGov = S.frame; S.avg = 0; resize(); return; }
+      }
+    }
+    if (tid === 'main' && t0 && S.builds === builds0 && performance.now() - t0 < 10) prewarm(s, L);
+  }
+
+  /* Tempering swaps a gear's metal, and a new metal is a new sprite (plus its 12-pass blur). Build the next metal of
+     a gear that is close to its cap ahead of time, one sprite per spare frame, so the Temper frame does not stall. */
+  function prewarm(s, L) {
+    var gears = s.trains && s.trains.main, MAXT = BAL.MAX_TEMPER || 4, d = S.dpr;
+    if (!gears) return;
+    for (var i = 0; i < gears.length && i < L.gears.length; i++) {
+      var g = gears[i];
+      if (!g || !(g.lvl > 0) || g.temper >= MAXT || g.temper + 1 >= MAIN_PAL.length) continue;
+      var capN = 0;
+      try { capN = I.sim && I.sim.cap ? numOf(I.sim.cap(s, i)) : 0; } catch (e) { capN = 0; }
+      if (!capN || g.lvl < capN - 3) continue;
+      var Gp = L.gears[i], spec = { kind: 'crisp', N: Gp.N, R: Math.max(6, Math.round(Gp.r * d)), pal: PAL[MAIN_PAL[g.temper + 1]], style: Gp.style, seed: hashStr('main' + i) };
+      var en = S.cache[spriteKey(spec)];
+      if (!en) { getSprite(spec); return; }
+      if (!en.blur && getGS('main', i).blur > 0.005) { en.blur = buildBlur(en); en.px += en.size * en.size; S.cachePx += en.size * en.size; return; }
     }
   }
 
@@ -1179,7 +1422,9 @@
   }
   function gearPos(t, i) {
     var L = layoutOf(t || 'main'); if (!L || !L.gears[i]) return null;
-    var g = L.gears[i]; return { x: g.x, y: g.y, r: g.ro };
+    /* x, y, r: the gear's true centre and tip radius (a cropped outer gear's centre can lie off the stage).
+       ax, ay: the middle of the part that is on the stage; vis: the fraction of the gear that is on the stage. */
+    var g = L.gears[i]; return { x: g.x, y: g.y, r: g.ro, ax: g.ax, ay: g.ay, vis: g.vis };
   }
   function hit(x, y) {
     var tid = S.train || (I.view && I.view.train) || 'main', L = layoutOf(tid), best = null, bd = 1e9;

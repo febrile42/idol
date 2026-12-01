@@ -393,7 +393,8 @@
         sv('rect', { x: r1(-w / 2), y: r1(-h / 2), width: r1(w), height: r1(h), rx: r1(h * 0.42), fill: 'url(#' + id + 'lit)' }, lit);
         sv('path', { 'class': 'pp-vb-shine', d: 'M' + r1(-w / 2 + h * 0.45) + ' ' + r1(-h / 2 + 1.6) + 'H' + r1(w / 2 - h * 0.45) }, lit);
         sv('circle', { 'class': 'pp-stud', r: r1(Math.max(1.5, h * 0.2)) }, g);
-        sv('rect', { 'class': 'pp-vhit', x: r1(-w / 2 - 8), y: -8, width: r1(w + 16), height: 16 }, g);
+        var hw = Math.max(w + 16, 46);                 // small top vertebrae still get a full-width target (rows below are the other path)
+        sv('rect', { 'class': 'pp-vhit', x: r1(-hw / 2), y: -11, width: r1(hw), height: 22 }, g);
         (function (idx) { g.addEventListener('click', function () { V.select(idx, true); }); })(i);
         V.vs.push(g);
       }
@@ -668,8 +669,8 @@
         setText(note, owned ? 'This thought is part of you now.' : (lockedMsg ? lockedMsg + '.' : (can ? '' : 'Not enough Thought yet.')));
         setHidden(note, listed || !(owned || lockedMsg || !can));
         var pv = 0;
-        if (!owned && can && I.econ && I.econ.pct) { try { pv = I.econ.pct(s, { k: 'mind', id: d.id }); } catch (e) { pv = 0; } }
-        if (pv > 0) { setText(pct, (I.fmtPct ? I.fmtPct(pv) : '+' + Math.round(pv * 100) + '%') + ' Ticks/s'); setHidden(pct, false); } else setHidden(pct, true);
+        if (!owned && I.econ && I.econ.pct) { try { pv = I.econ.pct(s, { k: 'mind', id: d.id }); } catch (e) { pv = 0; } }
+        if (!owned) { setText(pct, (I.fmtPct ? I.fmtPct(pv || 0) : '+' + Math.round((pv || 0) * 100) + '%') + ' Ticks/s'); setHidden(pct, false); } else setHidden(pct, true);
         setCls(orb, 'is-owned', owned);
         setCls(orb, 'is-locked', stt === 'locked');
       }

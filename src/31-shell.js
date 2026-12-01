@@ -433,6 +433,8 @@
       else if (state === 'locked') { ico = 'lock'; amt = ''; }
       else if (cost && cost.amt != null) {
         ico = cost.res; amt = fmt(cost.amt);
+        /* until the first Rewind nothing else on screen says that a stopwatch price is Ticks: spell it out */
+        if (cost.res === 'ticks' && s.counts && !s.counts.rewinds && !s.counts.overhauls && !s.counts.awakens) amt += ' Ticks';
         if (info.n > 1 || (a.n === 'max' && info.n > 0)) mult = '×' + fmt(info.n, { int: true });
       }
       if (st.ico !== ico) { st.ico = ico; nIco.innerHTML = ico ? icon(ico) : ''; nIco.className = 'buy-ico' + (ico ? ' res-' + ico : ''); }
@@ -627,6 +629,7 @@
   }
 
   var CURS = ['cogs', 'blueprints', 'sparks'];
+  var CUR_USE = { cogs: 'struck by Rewinds, spent in the Workshop', blueprints: 'drawn by Overhauls, spent on the body', sparks: 'struck by Awakening, spent in the Menagerie' };
   var curNodes = {};
   function updateCurrencies(s) {
     for (var i = 0; i < CURS.length; i++) {
@@ -634,13 +637,16 @@
       var earned = s.tot && s.tot[r] && !bnZero(s.tot[r]);
       if (!n) {
         if (!earned) continue;
-        n = curNodes[r] = el('span', 'cur res-' + r + ' fade-in');
+        n = curNodes[r] = el('button', 'cur res-' + r + ' fade-in');
+        n.type = 'button';
         n.innerHTML = icon(r) + '<b class="num"></b>';
         n._b = n.lastChild;
-        n.title = resName(r);
+        n.setAttribute('aria-label', resName(r));
+        n._r = r;
         D.cur.appendChild(n);
       }
       setText(n._b, fmt(s.res[r]));
+      n.setAttribute('data-tip', resName(r) + ': ' + fmt(s.res[r]) + (CUR_USE[r] ? ', ' + CUR_USE[r] : ''));
     }
     var any = false;
     for (var k in curNodes) { any = true; break; }
@@ -664,7 +670,10 @@
         n.innerHTML = '<span class="ring"><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-bg" cx="12" cy="12" r="10"/><circle class="ring-fg" cx="12" cy="12" r="10" stroke-dasharray="' + r2(RING) + '"/></svg><b class="num"></b></span><span class="hud-buff-name"></span>';
         n._fg = n.querySelector('.ring-fg'); n._n = n.querySelector('b'); n._nm = n.querySelector('.hud-buff-name');
         setText(n._nm, def ? def.name : id);
-        n.title = def ? def.name + ': ' + def.desc : id;
+        n.setAttribute('data-tip', def ? def.name + ': ' + def.desc : id);
+        n.setAttribute('role', 'button');
+        n.setAttribute('aria-label', def ? def.name + ': ' + def.desc : id);
+        if (def && def.desc) setText(n._nm, def.name + ' · ' + def.desc.replace(/^Ticks /, ''));
         D.chips.insertBefore(n, D.warp);
         buffMax[id] = b.t;
       }
@@ -799,6 +808,14 @@
     D.hint = byId('hint'); D.hintText = D.hint.querySelector('.hint-text'); D.hintFill = D.hint.querySelector('.hint-fill');
     D.toasts = byId('toasts'); D.modals = byId('modals');
     built = true;
+
+    /* nothing is hover-only: any control carrying data-tip says it on tap */
+    D.app.addEventListener('click', function (e) {
+      var tgt = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+      if (!tgt) return;
+      var tip = tgt.getAttribute('data-tip');
+      if (tip) { emitUi('tap'); ui.toast(tip); }
+    });
 
     /* warp chip lives at the end of the chip row */
     D.warp = el('button', 'hud-chip hud-warp');

@@ -296,7 +296,7 @@
       action: { k: 'pawl' },
       title: 'Fit the Pawl',
       desc: 'The Heart turns without your hand',
-      showPct: false
+      showPct: true
     });
     buy.classList.add('mech-pawl-buy');
     c.appendChild(buy);
@@ -352,7 +352,8 @@
     setText(ow._val, val);
     var fw = Math.round(f * 200) / 200;
     if (ow._f !== fw) { ow._f = fw; ow._fill.style.transform = 'scaleX(' + fw + ')'; }
-    setAttr(ow, 'title', st === 'ready' ? 'Hold the gears to Overwind' : st === 'sealed' ? 'No Overwind in this challenge' : 'Overwind');
+    setAttr(ow, 'data-tip', st === 'ready' ? 'Overwind is ready: press and hold the gears' : st === 'sealed' ? 'No Overwind in this challenge' :
+      st === 'active' ? 'Overwound: every gear turns faster for a few seconds' : 'Overwind is charging. When it is ready, hold the gears to wind it');
   }
 
   /* ---------- gear rows ---------- */

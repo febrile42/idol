@@ -30,7 +30,10 @@ function events(names, fn) {
   return log;
 }
 const SPINE = B.PARTS.findIndex(p => p.id === 'spine') + 1;
-function vert(s, overhauls) { s.built = Math.max(s.built, SPINE); s.counts.overhauls = overhauls; I.dirty(s); }
+/* tests name a Vertebra by its original threshold (1, 2, 3 ... 100); the tuned thresholds live in BAL */
+const VERT_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 18, 20, 25, 30, 35, 40, 50, 60, 70, 80, 90, 100];
+function vertAt(slot) { const k = VERT_SLOTS.indexOf(slot); if (k < 0) throw new Error('no Vertebra slot ' + slot); return B.VERTEBRAE[k].at; }
+function vert(s, slot) { s.built = Math.max(s.built, SPINE); s.counts.overhauls = vertAt(slot); I.dirty(s); }
 function levels(s) { return s.trains.main.map(g => g.lvl); }
 
 /* a mid-run main train: levels, multipliers, teeth, tempers */
@@ -73,9 +76,10 @@ section('Cog gain: floor(sqrt(T / 1e10))');
   const s = fresh();
   s.tot.ticksRewind = BN.from(1e12);
   s.workshop.compound = 3; I.dirty(s);
-  bnEq(L.cogGain(s), 10 * 8, 'Compound Interest x2 per level multiplies Cog gain');
+  const CI3 = B.WORKSHOP.find(w => w.id === 'compound').eff[0][1](3), BR2 = B.CHAMBERS[3].eff[0][1](2);
+  bnEq(L.cogGain(s), Math.floor(10 * CI3 + 1e-9), 'Compound Interest multiplies Cog gain');
   s.chambers[3] = 2; s.built = 1; I.dirty(s);
-  bnEq(L.cogGain(s), 10 * 8 * 25, 'Chamber of Brass x5 per level stacks');
+  bnEq(L.cogGain(s), Math.floor(10 * CI3 * BR2 + 1e-9), 'Chamber of Brass per level stacks');
   const big = fresh();
   big.tot.ticksRewind = BN.from('1e300'); I.dirty(big);
   bnEq(L.cogGain(big), '1e145', 'huge T: sqrt(1e300/1e10) = 1e145');
@@ -228,34 +232,36 @@ section('Workshop pricing, max and locks');
   ok(L.workshopCost(s, 'nope') === null, 'unknown id has no cost');
   ok(!I.can(s, { k: 'workshop', id: 'nope' }) && !I.act(s, { k: 'workshop', id: 'nope' }), 'unknown id cannot be bought');
 
-  // buy one at a time, watch the Cogs drain
+  // buy one at a time, watch the Cogs drain: a budget of four levels and half the fifth
+  const MS = defs.mainspring, msAt = (n) => MS.cost * Math.pow(MS.growth, n);
+  const S4 = msAt(0) + msAt(1) + msAt(2) + msAt(3), BUDGET = S4 + msAt(4) / 2;
   const s2 = fresh();
-  setRes(s2, 'cogs', 100);
+  setRes(s2, 'cogs', BUDGET);
   let spent = 0;
   for (let n = 0; n < 4; n++) {
-    const cost = Math.pow(3, n);
+    const cost = msAt(n);
     ok(I.can(s2, { k: 'workshop', id: 'mainspring' }), `can buy mainspring #${n + 1}`);
     ok(I.act(s2, { k: 'workshop', id: 'mainspring' }), `bought mainspring #${n + 1}`);
     spent += cost;
-    bnEq(s2.res.cogs, 100 - spent, 'Cogs drained by exactly the level cost');
+    bnEq(s2.res.cogs, BUDGET - spent, 'Cogs drained by exactly the level cost');
     eq(s2.workshop.mainspring, n + 1, 'level recorded');
   }
-  ok(!I.can(s2, { k: 'workshop', id: 'mainspring' }), 'cannot afford the 5th (81) with 60 left');
+  ok(!I.can(s2, { k: 'workshop', id: 'mainspring' }), 'cannot afford the 5th with half its price left');
   const inf = I.info(s2, { k: 'workshop', id: 'mainspring' });
   ok(inf.n === 0 && !inf.max && inf.locked === null, 'info: n 0, not maxed, not locked');
-  ok(!I.act(s2, { k: 'workshop', id: 'mainspring' }) && s2.workshop.mainspring === 4 && s2.res.cogs.eq(60), 'failed buy changes nothing');
-  ok(I.costOf(s2, { k: 'workshop', id: 'mainspring' }).amt.eq(81), 'costOf still shows the next level price');
+  ok(!I.act(s2, { k: 'workshop', id: 'mainspring' }) && s2.workshop.mainspring === 4 && Math.abs(s2.res.cogs.toNumber() - (BUDGET - S4)) < 1e-6, 'failed buy changes nothing');
+  ok(I.costOf(s2, { k: 'workshop', id: 'mainspring' }).amt.eq(msAt(4)), 'costOf still shows the next level price');
 
-  // max: 100 Cogs buys 4 levels (1+3+9+27 = 40), the 5th would make 121
-  const s3 = fresh(); setRes(s3, 'cogs', 100);
+  // max: the same budget buys exactly 4 levels (their geometric sum), the 5th would overshoot
+  const s3 = fresh(); setRes(s3, 'cogs', BUDGET);
   const im = I.info(s3, { k: 'workshop', id: 'mainspring', n: 'max' });
-  eq(im.n, 4, 'info reports 4 levels for max at 100 Cogs');
-  ok(I.costOf(s3, { k: 'workshop', id: 'mainspring', n: 'max' }).amt.eq(40), 'max cost is the geometric sum');
+  eq(im.n, 4, 'info reports 4 levels for max');
+  ok(I.costOf(s3, { k: 'workshop', id: 'mainspring', n: 'max' }).amt.eq(S4), 'max cost is the geometric sum');
   eq(I.act(s3, { k: 'workshop', id: 'mainspring', n: 'max' }), 4, 'max buys 4 levels');
   eq(s3.workshop.mainspring, 4, 'level 4');
-  bnEq(s3.res.cogs, 60, 'Cogs 60 left');
+  bnEq(s3.res.cogs, BUDGET - S4, 'half the 5th level left');
   eq(I.info(s3, { k: 'workshop', id: 'mainspring', n: 10 }).n, 0, 'n:10 unaffordable now');
-  setRes(s3, 'cogs', 1e6);
+  setRes(s3, 'cogs', 1e20);
   eq(I.info(s3, { k: 'workshop', id: 'mainspring', n: 3 }).n, 3, 'n:3 with plenty of Cogs');
   eq(I.act(s3, { k: 'workshop', id: 'mainspring', n: 3 }), 3, 'buys exactly 3');
   eq(s3.workshop.mainspring, 7, 'level 7');
@@ -294,13 +300,15 @@ section('Workshop pricing, max and locks');
 /* ====================================================================== */
 section('Overhaul gain and reset');
 {
-  const gainTable = [[40, 1], [45, 1], [59.99, 9], [60, 10], [80, 100], [100, 1000], [140, 1e5]];
+  const bp = (e) => Math.floor(Math.pow(10, (e - B.OVERHAUL_AT_E) / B.BP_DIV) * (1 + 1e-12));
+  const gainTable = [40, 45, 59.99, 60, 80, 100, 140, 200].map(e => [e, bp(e)]);
+  ok(bp(40) === 1 && bp(B.OVERHAUL_AT_E + B.BP_DIV) === 10 && bp(B.OVERHAUL_AT_E + B.BP_DIV - 0.01) === 9, 'one Blueprint at the threshold, ten one BP_DIV later');
   gainTable.forEach(([e, want]) => {
     const s = fresh(); s.tot.ticksOverhaul = BN.pow10(e); I.dirty(s);
     bnEq(L.bpGain(s), want, `Blueprints at 1e${e}`);
   });
   { const s = fresh(); s.tot.ticksOverhaul = BN.pow10(39.99); ok(!L.canOverhaul(s) && L.bpGain(s).isZero(), 'just under 1e40: nothing'); }
-  { const s = fresh(); s.tot.ticksOverhaul = BN.pow10(80); s.creatures.beetle = true; s.workshop.mainspring = 0; I.dirty(s); bnEq(L.bpGain(s), 100 * 10, 'Beetle x10 multiplies Blueprint gain'); }
+  { const s = fresh(); s.tot.ticksOverhaul = BN.pow10(80); s.creatures.beetle = true; s.workshop.mainspring = 0; I.dirty(s); bnEq(L.bpGain(s), Math.floor(Math.pow(10, 40 / B.BP_DIV) * B.CREATURES.find(c => c.id === 'beetle').eff[0][1]() * (1 + 1e-12)), 'Beetle multiplies Blueprint gain'); }
 
   const s = fresh();
   dirty(s);
@@ -319,10 +327,11 @@ section('Overhaul gain and reset');
   I.dirty(s);
   const log = events(['reset', 'vertebra'], () => { ok(I.act(s, { k: 'overhaul' }), 'overhaul action succeeds'); });
   const rs = log.filter(e => e[0] === 'reset')[0][1];
-  ok(rs.tier === 'overhaul' && rs.gain.eq(10), 'reset event: 10 Blueprints');
+  const G60 = bp(60);
+  ok(rs.tier === 'overhaul' && rs.gain.eq(G60), 'reset event: ' + G60 + ' Blueprints');
   ok(!log.some(e => e[0] === 'vertebra'), 'no Vertebra events without the Spine');
-  bnEq(s.res.blueprints, 15, 'Blueprints paid');
-  bnEq(s.tot.blueprints, 15, 'tot.blueprints follows');
+  bnEq(s.res.blueprints, 5 + G60, 'Blueprints paid');
+  bnEq(s.tot.blueprints, 5 + G60, 'tot.blueprints follows');
   ok(s.res.ticks.isZero() && s.tot.ticksRewind.isZero() && s.tot.ticksOverhaul.isZero(), 'Ticks and both tier totals reset');
   ok(s.tot.ticksAwaken.eq(BN.pow10(60)), 'tot.ticksAwaken kept');
   ok(s.res.cogs.isZero(), 'Cogs reset to M.startCogs (0)');
@@ -351,18 +360,19 @@ section('Overhaul gain and reset');
   ok(k.globals.bell === 0 && k.trains.main[2].temper === 0, 'no Rewind keeps on an Overhaul');
   ok(k.trains.main.every(g => g.lvl === B.UNLOCK_LVL) && k.res.ticks.eq(B.WORKSHOP.find(w => w.id === 'wound').eff[0][1](1)),
     'but startGears 8 and the Wound Tight start Ticks still apply');
-  eq(k.counts.overhauls, 71, 'lifetime Overhaul counter');
+  eq(k.counts.overhauls, vertAt(70) + 1, 'lifetime Overhaul counter');
 
   // Vertebra events: crossing 1 and 2 when the Spine is built
-  const v = fresh(); v.built = SPINE; v.counts.overhauls = 0; v.tot.ticksOverhaul = BN.pow10(40); I.dirty(v);
+  const V1 = B.VERTEBRAE[0].at, V2 = B.VERTEBRAE[1].at, V9 = B.VERTEBRAE[8].at;
+  const v = fresh(); v.built = SPINE; v.counts.overhauls = V1 - 1; v.tot.ticksOverhaul = BN.pow10(40); I.dirty(v);
   let vlog = events(['vertebra'], () => I.act(v, { k: 'overhaul' }));
-  ok(vlog.length === 1 && vlog[0][1].at === 1 && vlog[0][1].n === 1, 'first Overhaul crosses Vertebra 1');
-  v.tot.ticksOverhaul = BN.pow10(40); I.dirty(v);
+  ok(vlog.length === 1 && vlog[0][1].at === V1 && vlog[0][1].n === 1, 'reaching the first threshold crosses Vertebra 1');
+  v.counts.overhauls = V2 - 1; v.tot.ticksOverhaul = BN.pow10(40); I.dirty(v);
   vlog = events(['vertebra'], () => I.act(v, { k: 'overhaul' }));
-  ok(vlog.length === 1 && vlog[0][1].at === 2, 'second crosses Vertebra 2');
-  v.counts.overhauls = 9; v.tot.ticksOverhaul = BN.pow10(40); I.dirty(v);
+  ok(vlog.length === 1 && vlog[0][1].at === V2 && vlog[0][1].n === 2, 'the next threshold crosses Vertebra 2');
+  v.counts.overhauls = V9 - 1; v.tot.ticksOverhaul = BN.pow10(40); I.dirty(v);
   vlog = events(['vertebra'], () => I.act(v, { k: 'overhaul' }));
-  ok(vlog.length === 1 && vlog[0][1].at === 10, '9 -> 10 crosses the vertebra at 10');
+  ok(vlog.length === 1 && vlog[0][1].at === V9 && vlog[0][1].n === 9, (V9 - 1) + ' -> ' + V9 + ' crosses the ninth Vertebra');
   v.counts.overhauls = 29; v.tot.ticksOverhaul = BN.pow10(40); I.dirty(v);
   vlog = events(['vertebra'], () => L.reset(v, 'overhaul', { noGain: true }));
   ok(vlog.length === 0 && v.counts.overhauls === 29, 'noGain resets cross nothing and bump nothing');
@@ -412,7 +422,7 @@ section('Awaken gain and reset');
   s.tot.steam = BN.from(88);
   s.workshop = { mainspring: 3, hand: 1 };
   s.chambers = [3, 2, 1, 1]; s.mind = { m1: true, m2: true };
-  s.counts.overhauls = 17; s.counts.rewinds = 9;
+  s.counts.overhauls = vertAt(16) + 1; s.counts.rewinds = 9;          // past the "all eight gears at level 10" Vertebra
   s.warp.on = true; s.warp.factor = 5;
   s.journeys.done = { j1: true }; s.dreams.done = { d1: true }; s.creatures.moth = true; s.lucid = false;
   s.stats.bestRateE = 44; s.stats.maxTicksE = 308; s.settings.notation = 'sci';
@@ -437,8 +447,8 @@ section('Awaken gain and reset');
   ok(Object.keys(s.mind).length === 0, 'Mind reset (no Owl)');
   eq(s.counts.overhauls, 0, 'Overhaul count reset (no Owl)');
   ok(!s.warp.on, 'warp off');
-  ok(s.trains.main.every(g => g.lvl === B.UNLOCK_LVL && g.mult.eq(1) && g.teeth.isZero() && g.temper === 0) && s.globals.oil === 0,
-    'main train reset (Vertebra startGears 8 still lifts every gear to 10)');
+  ok(s.trains.main.every((g, i) => g.lvl === (i === 0 ? 1 : 0) && g.mult.eq(1) && g.teeth.isZero() && g.temper === 0) && s.globals.oil === 0,
+    'main train reset (no Owl: the Vertebrae are wiped, so their startGears no longer seed the new run)');
   ok(s.journeys.done.j1 && s.dreams.done.d1 && s.creatures.moth && s.lucid === false, 'Journeys, Dreams, creatures survive');
   ok(s.stats.bestRateE === 44 && s.stats.maxTicksE === 308 && s.settings.notation === 'sci', 'stats and settings survive');
   ok(s.buffs.length === 1 && s.pawl, 'buffs and Pawl survive');
@@ -540,7 +550,7 @@ section('automation: gears, globals, Temper');
   ok(B.GLOBAL_ORDER.every(id => s.globals[id] === 1), 'globals toggle off');
 
   // innermost first: with Ticks for exactly two things, the cheaper inner gear comes first
-  s = fresh(); s.workshop.hand = 1; s.trains.main[0].lvl = 10; give(s, 20); I.dirty(s);
+  s = fresh(); s.workshop.hand = 1; s.trains.main[0].lvl = 10; give(s, B.GEARS[0].baseCost * Math.pow(B.GEARS[0].growth, 10) * 1.01); I.dirty(s);   // one Heart level, not the Second Wheel too
   run(s, B.AUTO_INTERVAL * 1.1);
   ok(s.trains.main[0].lvl === 11 && s.trains.main[1].lvl === 0, 'innermost gear is served first when Ticks run short');
 
@@ -656,13 +666,14 @@ section('automation: Rewind / Overhaul');
   run(s, 2);
   eq(s.counts.overhauls, 1, 'auto-Overhaul fires');
   bnEq(s.res.blueprints, 1, '1 Blueprint');
-  s.tot.ticksOverhaul = BN.pow10(50); s.time.overhaul = 5; I.dirty(s);     // gain 3 (10^0.5 = 3.16) vs 2 x 1
+  const eFor = (g) => B.OVERHAUL_AT_E + B.BP_DIV * Math.log10(g);           // the Ticks exponent that pays g Blueprints
+  s.tot.ticksOverhaul = BN.pow10(eFor(3.2)); s.time.overhaul = 5; I.dirty(s);     // gain 3 vs 2 x 1
   run(s, 2);
   eq(s.counts.overhauls, 2, 'gain 3 >= max(1, 2 x 1): fires again');
-  s.tot.ticksOverhaul = BN.pow10(60); s.time.overhaul = 5; I.dirty(s);     // gain 10 vs 2 x 4 = 8
+  s.tot.ticksOverhaul = BN.pow10(eFor(10.01)); s.time.overhaul = 5; I.dirty(s);     // gain 10 vs 2 x 4 = 8
   run(s, 2);
   eq(s.counts.overhauls, 3, 'gain 10 >= 2 x 4');
-  s.tot.ticksOverhaul = BN.pow10(60); s.time.overhaul = 5; I.dirty(s);     // gain 10 vs 2 x 14 = 28
+  s.tot.ticksOverhaul = BN.pow10(eFor(10.01)); s.time.overhaul = 5; I.dirty(s);     // gain 10 vs 2 x 14 = 28
   run(s, 2);
   eq(s.counts.overhauls, 3, 'gain 10 < 2 x 14: waits');
   // not mid-Journey

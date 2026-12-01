@@ -171,38 +171,78 @@
     void P; void id; void i; void t;
   }
 
-  /* anchors in figure units for leader dots and resource glows */
-  var DOT = { head: [-0.04, 0.105], lungs: [-0.075, 0.335], heart: [0.022, 0.35], spine: [0.0, 0.5], larm: [-0.245, 0.48], rarm: [0.245, 0.48], legs: [-0.075, 0.78] };
+  /* anchors in figure units (x from the centre line, y from the crest: see I.fx.drawAutomaton) for leader dots
+     and resource glows */
+  var DOT = { head: [0.05, 0.1], heart: [0.018, 0.348], lungs: [-0.085, 0.338], spine: [0, 0.5], larm: [-0.198, 0.565], rarm: [0.198, 0.565], legs: [-0.075, 0.8] };
   var GLOW = {
-    head: [[0, 0.115, 0.1]], heart: [[0, 0.343, 0.085]], lungs: [[-0.075, 0.335, 0.09], [0.075, 0.335, 0.09]],
-    larm: [[-0.235, 0.42, 0.11]], rarm: [[0.235, 0.42, 0.11]], legs: [[-0.07, 0.78, 0.13], [0.07, 0.78, 0.13]], spine: [[0, 0.46, 0.08]]
+    head: [[0, 0.115, 0.11]], heart: [[0, 0.343, 0.09]], lungs: [[-0.075, 0.335, 0.095], [0.075, 0.335, 0.095]],
+    larm: [[-0.2, 0.47, 0.13]], rarm: [[0.2, 0.47, 0.13]], legs: [[-0.07, 0.78, 0.14], [0.07, 0.78, 0.14]], spine: [[0, 0.46, 0.09]]
   };
 
   /* ====================================================================
-     hub layout: seven callouts in four stacks around the figure
+     hub layout: two tidy columns of callouts flanking the figure. Each callout sits level with its part, on
+     the part's own side; where plates would collide, the colliding run is spread evenly about the mean of
+     its parts' heights, so no one callout drifts far from its part, the leaders stay short and none cross.
+     Left: Lungs (chest), Spine (mid-torso), Left Arm (wrist), Legs. Right: Head (crown), Heart (chest),
+     Right Arm (wrist) and, level with the feet, the "n / 7 built" engraving.
      ==================================================================== */
-  var CH_N = 46, CH_X = 58, GAP = 5, EDGE = 2, CH_MAX = 128;
-  var ZONES = [
-    { side: 'L', ids: ['head', 'lungs'], row: 0, inner: { head: function (cx, fh) { return cx - fh * 0.075 - 14; }, lungs: function (cx, fh) { return cx - fh * 0.178; } } },
-    { side: 'R', ids: ['heart', 'plate'], row: 0, inner: { heart: function (cx, fh) { return cx + fh * 0.075 + 14; }, plate: function (cx, fh) { return cx + fh * 0.178; } } },
-    { side: 'L', ids: ['larm', 'legs'], row: 1, inner: { larm: function (cx, fh) { return cx - fh * 0.15 - 8; }, legs: function (cx, fh) { return cx - fh * 0.15 - 8; } } },
-    { side: 'R', ids: ['spine', 'rarm'], row: 1, inner: { spine: function (cx, fh) { return cx + fh * 0.15 + 8; }, rarm: function (cx, fh) { return cx + fh * 0.15 + 8; } } }
-  ];
+  var CH_N = 48, CH_X = 84, CH_P = 44, GAP = 6, EDGE = 2, FIG_HALF = 0.25, FIG_GAP = 8;
+  var COLS = {
+    L: [{ id: 'lungs' }, { id: 'spine' }, { id: 'larm' }, { id: 'legs' }],
+    R: [{ id: 'head', y: 0.02, top: true }, { id: 'heart' }, { id: 'rarm' }, { id: 'plate', y: 0.93 }]
+  };
+  /* 1-D placement: items (in order) want their centres at .a; returns tops with no overlaps inside [lo, hi] */
+  function spreadColumn(items, lo, hi) {
+    var blocks = [], k, j;
+    function place(bl) {   // least squares: top = mean(anchor - offset of the item inside the block)
+      var sum = 0, off = 0, T = 0;
+      for (j = 0; j < bl.items.length; j++) { var it = bl.items[j]; sum += it.a - (off + it.h / 2); off += it.h + GAP; }
+      T = off - GAP;
+      bl.T = T;
+      bl.top = clamp(sum / bl.items.length, lo, Math.max(lo, hi - T));
+    }
+    for (k = 0; k < items.length; k++) {
+      var nb = { items: [items[k]] };
+      place(nb);
+      blocks.push(nb);
+      while (blocks.length > 1) {
+        var b1 = blocks[blocks.length - 2], b2 = blocks[blocks.length - 1];
+        if (b2.top >= b1.top + b1.T + GAP) break;
+        b1.items = b1.items.concat(b2.items); blocks.pop(); place(b1);
+      }
+    }
+    blocks.forEach(function (bl) { var y = bl.top; bl.items.forEach(function (it) { it.y = y; y += it.h + GAP; }); });
+  }
   function computeLayout(W, kinds) {
-    var fh = clamp(W * 1.2, 380, 470), top = 12, cx = W / 2;
-    var out = { W: W, fh: fh, top: top, cx: cx, H: Math.round(top + fh + 18), rects: {} };
-    ZONES.forEach(function (z) {
-      var y = z.row === 0 ? 0 : top + fh * 0.665;
-      z.ids.forEach(function (id) {
-        var h = kinds[id] === 'next' ? CH_X : CH_N;
-        var inner = z.inner[id](cx, fh);
-        var w = Math.min(z.side === 'L' ? inner - EDGE : W - EDGE - inner, CH_MAX);
-        var x = z.side === 'L' ? EDGE : W - EDGE - w;
-        out.rects[id] = { x: x, y: y, w: w, h: h, side: z.side };
-        y += h + GAP;
+    var cw = Math.round(clamp(W * 0.27, 90, 132));
+    var fh = Math.round(clamp((W - 2 * EDGE - 2 * cw - 2 * FIG_GAP) / (2 * FIG_HALF), 250, 470));
+    var top = 10, cx = W / 2, bottom = top + fh;
+    var out = { W: W, fh: fh, top: top, cx: cx, cw: cw, rects: {}, anchors: {} }, maxY = 0;
+    ['L', 'R'].forEach(function (side) {
+      var col = COLS[side], items = [], k;
+      for (k = 0; k < col.length; k++) {
+        var id = col[k].id, h = id === 'plate' ? CH_P : (kinds[id] === 'next' ? CH_X : CH_N);
+        var ay = top + fh * (col[k].y != null ? col[k].y : DOT[id][1]);
+        if (col[k].top) ay += h / 2;   /* the head plate lines up with the crown, not the eyes */
+        items.push({ id: id, h: h, a: ay, y: 0 });
+        out.anchors[id] = ay;
+      }
+      spreadColumn(items, 0, bottom + 6);
+      items.forEach(function (it) {
+        var x = side === 'L' ? EDGE : W - EDGE - cw;
+        out.rects[it.id] = { x: x, y: Math.round(it.y), w: cw, h: it.h, side: side };
+        maxY = Math.max(maxY, it.y + it.h);
       });
     });
+    out.H = Math.round(Math.max(bottom + 16, maxY + 8));
     return out;
+  }
+  /* the leader for a callout: from the plate's inner edge, a short level stub, then straight to the part */
+  function leaderOf(L, id) {
+    var r = L.rects[id], d = DOT[id];
+    if (!r || !d) return null;
+    var dir = r.side === 'L' ? 1 : -1, x0 = r.side === 'L' ? r.x + r.w : r.x, y0 = r.y + r.h / 2;
+    return [x0, y0, x0 + dir * 7, y0, L.cx + d[0] * L.fh, L.top + d[1] * L.fh];
   }
 
   /* ====================================================================
@@ -346,7 +386,7 @@
       toast('Needs ' + fmt(need) + ' more Blueprint' + (need.eq && need.eq(1) ? '' : 's') + '.', 'warn');
       return;
     }
-    var first = !(s.seen && s.seen['cine:' + p.id]);
+    var first = true;                                  // a manual build always gets its cinematic (Beetle auto-builds get a flash)
     P.busy = true;
     var ok = false;
     try { ok = !!I.act(s, { k: 'build' }); } catch (e) { errOnce('build', e); }
@@ -413,7 +453,8 @@
       return name + '<span class="am-chip-val">' + ic + '<b class="num am-chip-amt"></b></span>';
     }
     if (kind === 'next') {
-      return name + '<span class="am-chip-build"><span class="am-chip-bt">Build</span><span class="am-chip-cost"><span class="res-blueprints">' + icon('blueprints') + '</span><b class="num am-chip-amt"></b></span></span>';
+      return name + '<span class="am-chip-val am-chip-cost"><span class="am-chip-pct num"></span><span class="res-blueprints">' + icon('blueprints') + '</span><b class="num am-chip-amt"></b></span>' +
+        '<span class="am-chip-build"><span class="am-chip-bt">Build</span></span>';
     }
     return name + '<span class="am-chip-val"><span class="am-chip-lock">' + icon('lock') + '</span><b class="num am-chip-amt"></b></span>';
   }
@@ -429,6 +470,7 @@
         b.innerHTML = chipMarkup(p, kind, afford);
         b._amt = b.querySelector('.am-chip-amt');
         b._amt._t = null;
+        b._pct = b.querySelector('.am-chip-pct');
         b.classList.toggle('is-built', kind === 'built');
         b.classList.toggle('is-next', kind === 'next');
         b.classList.toggle('is-lock', kind === 'lock');
@@ -441,7 +483,15 @@
         if (p.res) txt = fmt(s.res[p.res]);
         else txt = (I.body && I.body.vertebrae ? I.body.vertebrae(s) : 0) + ' / ' + (BAL.VERTEBRAE ? BAL.VERTEBRAE.length : 0);
       } else txt = fmt(I.body && I.body.partCost ? I.body.partCost(i) : p.cost);
+      if (b._pct) {
+        var pv = 0;
+        try { pv = I.econ && I.econ.pct ? I.econ.pct(s, { k: 'build' }) : 0; } catch (e2) { pv = 0; }
+        setText(b._pct, I.fmtPct ? I.fmtPct(pv || 0) : '+0%');
+        b._pct.setAttribute('aria-label', (I.fmtPct ? I.fmtPct(pv || 0) : '+0%') + ' Ticks per second');
+      }
       setText(b._amt, txt);
+      setCls(b, 'is-long', txt.length > 6);
+      setCls(b, 'is-xlong', txt.length > 7);
     });
     setText(H.plate._n, String(Math.min(s.built, PARTS.length)));
     setCls(H.plate, 'is-done', s.built >= PARTS.length);
@@ -463,7 +513,8 @@
       try {
         var x = gain.add(1).div(M.blueprints).log10();
         var te = Math.max(goalE, goalE + BAL.BP_DIV * x);
-        next = 'Gain now +' + fmt(gain) + ' Blueprint' + (gain.eq(1) ? '' : 's') + '. The next one comes at ' + fmt(pow10(te)) + ' Ticks.';
+        if (gain.log10() < 6) next = 'Gain now +' + fmt(gain) + ' Blueprint' + (gain.eq(1) ? '' : 's') + '. The next one comes at ' + fmt(pow10(te)) + ' Ticks.';
+        else next = 'Gain now +' + fmt(gain) + ' Blueprints. It grows ×10 each time Ticks rise ×' + fmt(pow10(BAL.BP_DIV), { notation: 'sci' }) + '.';   // one Blueprint more is below the precision of the Tick count
       } catch (e) { next = ''; }
     }
     setText(O.next, next);
@@ -491,7 +542,9 @@
     H.raf = 0;
     if (!P.shown || P.view !== 'hub' || !P.visible) return;
     var s = I.S;
-    if (s && !(typeof document !== 'undefined' && document.hidden)) {
+    var covered = !!(I.fx && I.fx.cinematicOpaque && I.fx.cinematicOpaque());   // hidden under the cinematic
+    if (covered) H.needDraw = true;                                             // redraw as soon as it fades
+    if (s && !covered && !(typeof document !== 'undefined' && document.hidden)) {
       var rm = reduced(s);
       if (!H.t0) H.t0 = now;
       if (rm) {
@@ -558,7 +611,7 @@
       for (j = 0; j < spots.length; j++) {
         var sx = cx + spots[j][0] * fh, sy = top + spots[j][1] * fh + (an ? br * 0.4 : 0), rad = spots[j][2] * fh;
         var gg = c.createRadialGradient(sx, sy, 0, sx, sy, rad);
-        gg.addColorStop(0, 'rgba(' + rgb + ',' + (0.2 * pul) + ')'); gg.addColorStop(1, 'rgba(' + rgb + ',0)');
+        gg.addColorStop(0, 'rgba(' + rgb + ',' + (0.34 * pul).toFixed(3) + ')'); gg.addColorStop(0.45, 'rgba(' + rgb + ',' + (0.14 * pul).toFixed(3) + ')'); gg.addColorStop(1, 'rgba(' + rgb + ',0)');
         c.fillStyle = gg; c.fillRect(sx - rad, sy - rad, rad * 2, rad * 2);
       }
     });
@@ -566,22 +619,25 @@
 
     /* leader lines */
     PARTS.forEach(function (p, i) {
-      var r = L.rects[p.id], d = DOT[p.id];
-      if (!r || !d) return;
-      var dir = r.side === 'L' ? 1 : -1;
-      var x0 = r.side === 'L' ? r.x + r.w : r.x, y0 = r.y + r.h / 2;
-      var tx = cx + d[0] * fh, ty = top + d[1] * fh;
+      var ld = leaderOf(L, p.id);
+      if (!ld) return;
+      var tx = ld[4], ty = ld[5];
       var kind = i < s.built ? 'built' : (i === s.built ? 'next' : 'lock');
       var rgb = rgbOf(p);
       c.lineCap = 'round'; c.lineJoin = 'round';
-      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0 + dir * 10, y0); c.lineTo(tx, ty);
-      c.strokeStyle = 'rgba(0,0,0,0.55)'; c.lineWidth = 3; c.setLineDash([]); c.stroke();
-      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0 + dir * 10, y0); c.lineTo(tx, ty);
+      c.beginPath(); c.moveTo(ld[0], ld[1]); c.lineTo(ld[2], ld[3]); c.lineTo(tx, ty);
+      c.strokeStyle = 'rgba(0,0,0,0.55)'; c.lineWidth = kind === 'next' ? 3.6 : 3; c.setLineDash([]); c.stroke();
+      c.beginPath(); c.moveTo(ld[0], ld[1]); c.lineTo(ld[2], ld[3]); c.lineTo(tx, ty);
       if (kind === 'built') { c.strokeStyle = 'rgba(' + rgb + ',0.85)'; c.lineWidth = 1.1; }
-      else if (kind === 'next') { c.strokeStyle = 'rgba(244,210,122,' + (an ? 0.5 + 0.4 * Math.sin(T * 3.2) : 0.8) + ')'; c.lineWidth = 1.2; }
+      else if (kind === 'next') { c.strokeStyle = 'rgba(244,210,122,' + (an ? 0.62 + 0.33 * Math.sin(T * 3.2) : 0.85) + ')'; c.lineWidth = 1.6; }
       else { c.strokeStyle = 'rgba(160,140,100,0.38)'; c.lineWidth = 1; c.setLineDash([3, 3]); }
       c.stroke(); c.setLineDash([]);
-      c.beginPath(); c.arc(tx, ty, kind === 'next' ? 3.4 : 2.6, 0, 6.2832);
+      if (kind === 'next') {   /* the part waiting to be built: a slow beacon on the figure */
+        var bp = an ? (T * 0.7) % 1 : 0.35;
+        c.beginPath(); c.arc(tx, ty, 4 + bp * 14, 0, 6.2832);
+        c.strokeStyle = 'rgba(244,210,122,' + (0.55 * (1 - bp)).toFixed(3) + ')'; c.lineWidth = 1.4; c.stroke();
+      }
+      c.beginPath(); c.arc(tx, ty, kind === 'next' ? 3.6 : 2.6, 0, 6.2832);
       c.fillStyle = kind === 'built' ? 'rgb(' + rgb + ')' : (kind === 'next' ? '#f4d27a' : 'rgba(160,140,100,0.7)');
       c.fill();
       c.strokeStyle = 'rgba(0,0,0,0.75)'; c.lineWidth = 1; c.stroke();
@@ -839,7 +895,16 @@
   };
   ui.automaton = {
     open: function (id) { panel.go(id); },
-    hub: function () { panel.go('hub'); }
+    hub: function () { panel.go('hub'); },
+    /* the current hub geometry (stage px): callout rects and leader polylines [x0,y0, x1,y1, x2,y2], for tests */
+    geometry: function () {
+      var L = P.hub && P.hub.layout, out = { rects: {}, leaders: {} };
+      if (!L) return null;
+      Object.keys(L.rects).forEach(function (k) { var r = L.rects[k]; out.rects[k] = { x: r.x, y: r.y, w: r.w, h: r.h, side: r.side }; });
+      PARTS.forEach(function (p) { out.leaders[p.id] = leaderOf(L, p.id); });
+      out.fh = L.fh; out.cx = L.cx; out.top = L.top; out.W = L.W; out.H = L.H; out.anchors = L.anchors;
+      return out;
+    }
   };
 
   /* ====================================================================
@@ -908,14 +973,17 @@
         var eff = 1;
         try { eff = c.def.eff[0][1](lvl, s); } catch (e) { eff = 1; }
         var effKey = c.def.eff[0][0];
-        setText(c.now, lvl > 0 ? 'Now ×' + fmt(eff) : 'Not yet awakened');
+        var nxt = 1;
+        try { nxt = c.def.eff[0][1](lvl + 1, s); } catch (e0) { nxt = 1; }
+        setText(c.now, (lvl > 0 ? 'Now ×' + fmt(eff) : 'Not yet awakened') + (state !== 'locked' ? ' · next ×' + fmt(nxt) : ''));
         setText(c.cost, info.locked ? info.locked : (cost ? fmt(cost.amt) : ''));
         setCls(c.costBox, 'is-text', !!info.locked);
         var p = 0;
         if (state !== 'locked') { try { p = I.econ.pct(s, a); } catch (e1) { p = 0; } }
-        if (state !== 'locked' && p > 0) { setText(c.pctB, I.fmtPct(p)); setText(c.pctU, 'Ticks/s'); }
-        else if (state !== 'locked') { setText(c.pctB, '×' + fmt(c.def.eff[0][1](lvl + 1, s)) + ' next'); setText(c.pctU, effKey === 'cogs' ? 'Cogs' : effKey); }
+        void effKey;
+        if (state !== 'locked') { setText(c.pctB, I.fmtPct(p || 0)); setText(c.pctU, 'Ticks/s'); }
         else { setText(c.pctB, ''); setText(c.pctU, ''); }
+        setCls(c.pct, 'is-zero', !(p > 0));
       }
       void rate;
       setCls(this.card, 'is-beat', true);

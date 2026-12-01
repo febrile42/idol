@@ -146,7 +146,7 @@ speed(t,i)  [rev/s, BN] = def.baseSpeed * lvl * (1 + teeth)^TEETH_EXP * S_t
           overwindFactor = OVERWIND.mult * M.owPow while overwind.active > 0, else 1
           Heart Gear before the Pawl: speed is multiplied by crank.momentum (0 when not cranking)
    body:  S = M.trainSpeed
-gain(t,i)   [mult added per rev, BN] = def.baseGain * TEMPER_GAIN^temper * G_t
+gain(t,i)   [multiplier growth per rev, BN] = def.baseGain * TEMPER_GAIN^temper * G_t
    main:  G = M.gain * GLOBALS.ratchet.per^ratchet   (ratchet ignored when noGlobals)
    body:  G = 1
 gearMult(t,i) = mult * LVL_MULT^lvl            (1 for unowned / unusable gears)
@@ -163,18 +163,27 @@ cost(t,i, level L -> L+1) = (def.baseCost * def.growth^L * TEMPER_COST_MUL^tempe
 
 One step of `dt` seconds for an active train, outermost gear first:
 `r = speed * dt * timeMul` revolutions (BN, fractional). `revs += r`; `phase = frac(phase + r)` (keep
-phase as a Number; when r is huge just add `r mod 1`); `mult += r * gain`; gear `i-1`
-`teeth += r * TEETH_PER_REV * M.teeth` (nothing when `noTeeth`); for gear 0 the train's resource gains
-`r * payout`. No per-revolution loops anywhere: every quantity is closed-form in `dt`.
-Ticks earned add to `res.ticks` and all four `tot.ticks*`; while `!s.lucid` `res.ticks` and the `tot`s
-clamp at `10^CAP_E`. Steam also adds to `tot.steam` and is clamped to the tank (§7).
+phase as a Number; when r is huge just add `r mod 1`);
+`mult = (mult^MULT_POW + MULT_POW * r * gain)^(1/MULT_POW)` (`I.sim.accMult(mult, r*gain)`: every revolution
+still raises the gear's own multiplier, with diminishing returns; closed-form and exactly additive across steps;
+`MULT_POW = 1` is the plain `mult += r * gain`); gear `i-1` `teeth += r * TEETH_PER_REV * M.teeth` (nothing when
+`noTeeth`); for gear 0 the train's resource gains `r * payout`. No per-revolution loops anywhere: every quantity
+is closed-form in `dt`.
+Ticks earned add to `res.ticks` and all four `tot.ticks*`; while `!s.lucid` only `res.ticks` and `tot.ticks`
+clamp at `10^CAP_E`. The per-tier totals (`ticksRewind`, `ticksOverhaul`, `ticksAwaken`) keep counting past the
+cap, so Cog/Blueprint gains and challenge goals stay measurable on a pinned run (save sanitising clamps the same
+two fields only). Steam also adds to `tot.steam` and is clamped to the tank (§7).
+`I.sim.step` splits a step longer than `1.5 * STEP` at the moment the earliest buff or the time warp's Steam runs
+out (warp lasts `steam / ((factor-1) * WARP_DRAIN)` s), so a sliver of either never covers a whole long
+(offline / folded) step. Overwind already scales by the covered fraction of the step.
 
 Temper (main, `lvl >= cap`, `temper < MAX_TEMPER`): `lvl = TEMPER_DROP`, `temper++` (cap and gain follow
 from the formulas). `mult`, `teeth`, `revs` are kept.
 
 Crank and Overwind (`I.sim.setHold(s, bool)` is the only input): before the Pawl, holding ramps
 `crank.momentum` to 1 over `CRANK.spinUp` s and releasing decays it over `CRANK.spinDown` s; the Heart
-turns at `CRANK.speed * momentum` rev/s scaled by its normal factors. After the Pawl momentum is treated
+turns at `CRANK.speed * m̄` rev/s scaled by its normal factors, where `m̄` is the exact mean momentum over the
+step (a linear ramp until it reaches 0 or 1, flat after), so step length never changes the revolutions. After the Pawl momentum is treated
 as 1. Overwind exists only after the Pawl: `charge` fills 0→1 over `OVERWIND.cd` s while not active;
 when `charge >= 1` and held, `hold` accumulates; at `OVERWIND.hold` s → `active = OVERWIND.dur + M.owDur`,
 `charge = 0`, `hold = 0`, `counts.overwinds++`, emit `overwind {on:true}`. Releasing early resets `hold`.
@@ -213,7 +222,10 @@ Each module registers handlers: `I.actions[k] = fn(s, a)`, `I.costs[k]`, `I.cans
 instant after action `a`, e.g. 0.124. Generic implementation: `I.util.clone(s)`, `I.act(clone, a)` with
 events muted, compare `rate`. For a body-train gear pass `{res:true}` in the action to compare that train's
 own `rate(t)` instead. Results may be 0 (Ratchets, outer gears' cascade value) — that is deliberate: the
-game shows the instant number and never says which purchase is best. Must be cheap enough for ~40 calls
+game shows the instant number and never says which purchase is best. When Ticks/s is 0 the answer is 0, except
+for the Pawl, which turns a stopped Heart: `Infinity` (shown `×∞`). Every buyable control shows its number,
+`+0%` included and in a neutral colour (gears, globals, Temper, Pawl, Workshop, Chambers, Mind, creatures and
+the body-part Build chip); body-train gears show their own train's rate (`+x% Pulse/s`). Must be cheap enough for ~40 calls
 per UI refresh at 4 Hz (cache per state revision `s._rev`, bumped by `I.dirty`, plus a 250 ms time bucket).
 
 Other core API:
@@ -234,6 +246,10 @@ Layers API (05): `I.layers.cogGain(s)`, `bpGain(s)`, `sparkGain(s)` -> BN gain i
 `I.layers.canRewind(s)`, `canOverhaul(s)`, `canAwaken(s)`; `I.layers.reset(s, tier, opts)` with tier
 `'rewind'|'overhaul'|'awaken'` and `opts.noGain` for challenge starts/exits; `I.layers.workshopCost(s, id)`.
 Reset rules:
+- Keeps and start values: the keep flags (`keepGlobals keepTemper keepLvl keepWorkshop keepChambers keepMind
+  keepSpine`) are read from the mods **without** any Journey/Dream rules (starting the Dream of Waking, whose
+  `noMenagerie` hides the Owl and Fox, must not let its own reset wipe the Mind, Chambers and Vertebrae); the start
+  values (`startGears startTicks startCogs`) come from the mods in force when the lever is pulled, rules included.
 - **Rewind** (needs `tot.ticksRewind >= REWIND_AT`): gain Cogs; reset `res.ticks`, `tot.ticksRewind`, main
   train (lvl/teeth/mult/revs/temper), globals, crank/overwind, buffs untouched. Then apply keeps:
   `M.keepGlobals`, `M.keepTemper`, `M.keepLvl` (each gear keeps `min(lvl, keepLvl)`), `M.startGears`
@@ -247,6 +263,8 @@ Reset rules:
   Overhaul-style reset plus `res.blueprints`, `built = 0`, all body trains, `res.pulse/steam/grip/reach/
   miles/thought`, Chambers (unless `M.keepChambers`), Mind (unless `M.keepMind`), `counts.overhauls = 0`
   (unless `M.keepSpine`), Workshop always. Journeys done, Dreams done, creatures, `lucid`, stats, settings survive.
+  The new run is seeded only from what survives: `startTicks` (Workshop) is 0, and `startGears`/`startCogs`
+  (Vertebrae) apply only when `M.keepSpine` (the Owl) keeps the Vertebrae.
 - Each reset emits `reset {tier, gain}`, zeroes that tier's `time.*` clock, updates `stats.fast*`,
   bumps `counts`, and calls `I.dirty`.
 Automation hook (05): every `AUTO_INTERVAL * M.autoInt` s (never faster than one step): if `M.autoGears`
@@ -254,6 +272,8 @@ and `auto.gears.on`, buy gear levels on main, innermost first, 1 level per gear 
 `M.autoBulk`); same for globals in `GLOBAL_ORDER`; `M.autoTrains` buys body-train gears; `M.autoParts`
 builds parts; `M.autoTemper` Tempers any gear at cap; `M.autoRewind`/`M.autoOverhaul` fire by the
 player's `s.auto.rewind/overhaul` settings. Auto-Rewind/Overhaul never fire inside the first 0.5 s of a run.
+At most `MAX_PASSES` (20) passes per step; a reset ends its pass and the next pass buys. The first-time
+`unlock {what:'rewind'|'overhaul'|'awaken'}` is not consumed during offline catch-up: it fires on the first live step.
 
 Body API (06): `I.body.partCost(i)` -> BN; `I.body.nextPart(s)` -> PARTS entry or null;
 `I.body.steamCap(s)` -> BN; `I.body.chamberCost(s,i)`; `I.body.mindAvail(s,id)` (reqs met). Steam: the
@@ -264,7 +284,8 @@ emits `build {part}`.
 Endgame API (07): `I.challenge.active(s)` -> `{kind:'journey'|'dream', def}`|null;
 `I.challenge.unlocked(s, kind, id)`; `I.challenge.progress(s)` -> 0..1 (log scale to goal). Starting a
 Journey = Overhaul reset with `noGain`; a Dream = Awaken reset with `noGain` (Dreams need
-`counts.awakens >= 1`). Reaching `10^goalE` Ticks (`tot.ticksOverhaul` for Journeys, `tot.ticksAwaken`
+`counts.awakens >= 1`). Every Journey and Dream has its own `goalE` in BAL (Dreams 67–215, not the cap); after a
+Dream clears, the run continues to the cap for its Awaken. Whale: Ticks × `(1 + tot.sparks)^WHALE_POW`. Reaching `10^goalE` Ticks (`tot.ticksOverhaul` for Journeys, `tot.ticksAwaken`
 for Dreams) completes it: mark done, clear active, emit `challenge {type:'done', kind, id}`, and the run
 simply continues. When all 8 Dreams are done: `s.lucid = true`, emit `lucid`. Golden Cog: `golden.next`
 counts down real seconds (÷ `M.goldFreq`); at 0 set `golden.life = GOLDEN.life`, emit `golden
@@ -279,7 +300,11 @@ Save API (10): `I.save.serialize(s)` -> string, `I.save.parse(str)` -> state (de
 `I.save.wipe()`, `I.save.offline(s, nowMs)` -> summary `{secs, capped, before:{..}, gained:{ticks,
 cogs, ...}, rewinds, overhauls}` or null when away < 10 s: cap = `(OFFLINE_HOURS + M.offlineHrs)` h,
 runs `I.sim.advance(s, secs, OFFLINE_STEPS)` with `s._offline = true` (automation runs, golden does
-not). localStorage key `idol.save.v1`, plus a rolling `idol.save.bak`.
+not). `time.lastSeen` is a high-water mark: a clock that steps backwards never lowers it (so stepping it forward
+again is not credited twice; nothing is credited until real time passes it), except that a mark more than 7 days
+ahead is treated as a broken clock and repaired. `store` follows the same rule. `parse` revives `{m, e}` objects
+with a fractional exponent by folding the fraction into the mantissa (`BN.from` never yields a non-integer `e`).
+localStorage key `idol.save.v1`, plus a rolling `idol.save.bak`.
 
 ## 7. Events (`I.emit`) — audio, fx and UI subscribe; logic never calls them directly
 
@@ -319,8 +344,9 @@ particles cut to ~25%, gears still turn.
 
 Render (20) — `I.render`:
 `init(canvas)`; `resize()`; `draw(s, view, nowMs, dtMs)` where `view = { train: 'main'|partId }`
-(`I.view`); `gearPos(t, i)` -> `{x, y, r}` in CSS px relative to the canvas (for hit tests and fx
-anchors); `hit(x, y)` -> `{t, i}`|null. Main spiral: eight gears on fixed positions spiralling outward
+(`I.view`); `gearPos(t, i)` -> `{x, y, r, ax, ay, vis}` in CSS px relative to the canvas: true centre and tip
+radius, the middle of the part on stage, and the fraction on stage (outer spiral gears are cropped; fx anchors use
+`ax, ay`); `hit(x, y)` -> `{t, i}`|null. A view whose part has no train (the Spine) draws the main spiral. Main spiral: eight gears on fixed positions spiralling outward
 from the Heart at the centre, each visibly larger than the one inside it, adjacent gears visually meshed;
 locked gears are ghosted outlines, unlocked-but-unowned ones a dim silhouette with a lock glint.
 Rotation uses each gear's `phase` (alternate direction per gear). Above ~6 rev/s a gear must switch to a
@@ -333,7 +359,8 @@ Fx (21) — `I.fx`: `init(fxCanvas)`, `frame(nowMs, dtMs)`, `popup(x, y, text, k
 kinds `tick gold cog blue spark`), `burst(x, y, {n, color, speed, life})`, `shake(power 0..1)`
 (transform on `#app`), `flash(color, ms)`, `cinematic(partId)` -> Promise (full-screen, 4–6 s,
 skippable by tap after 1 s: the automaton silhouette in darkness, the new part forged in light and
-slotted in, its name engraved; unique flourish per part), `resetFx(tier)`, and it owns the Golden Cog
+slotted in, its name engraved; unique flourish per part), `resetFx(tier)`, `cinematicActive()`, `cinematicOpaque()` (true while the cinematic's backdrop covers the
+screen: main, the Automaton hub and the Menagerie skip their canvas drawing then), and it owns the Golden Cog
 element (a DOM button containing a small canvas, rolling and bouncing across the viewport for
 `golden.life` seconds; pointerdown -> `I.act(I.S, {k:'golden'})`). Fx subscribes to events itself.
 Audio (11) — `I.audio`: `init()` (lazy, resumes the AudioContext on the first user gesture),
@@ -362,7 +389,8 @@ Main (99): boot (`I.save.load` → offline summary modal "While you were away" �
 `requestAnimationFrame` loop: accumulate `realDt * s.dev.speed`, run fixed `BAL.STEP` steps (at most 8
 per frame; when further behind, fold the remainder into `I.sim.advance(s, rest, 8)`), then
 `render.draw`, `fx.frame`, `audio.frame`; UI update at 8 Hz; stats graph sample every 5 s of play;
-autosave every 10 s and on `visibilitychange`/`pagehide`; pointer input on `#stage` (press and hold
+autosave every 10 s and on `visibilitychange`/`pagehide`; a hidden spell shorter than 10 s is added to the step
+accumulator (longer ones go through the offline catch-up); pointer input on `#stage` (press and hold
 anywhere on the stage = `setHold(true)`; release/cancel/blur = false).
 
 ## 9. Lane rules

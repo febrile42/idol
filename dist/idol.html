@@ -1153,6 +1153,10 @@ body::before {
   border: 1px solid rgba(0, 0, 0, 0.6);
   font-size: 13px;
 }
+.cur { position: relative; font: inherit; font-size: 13px; cursor: pointer; touch-action: manipulation; }
+.cur::after { content: ""; position: absolute; left: -3px; right: -3px; top: 50%; height: 44px; transform: translateY(-50%); }
+.cur:active { filter: brightness(1.25); }
+.hud-buff { cursor: pointer; }
 .cur .ico { width: 15px; height: 15px; filter: drop-shadow(0 0 5px currentColor); }
 .cur b { font-weight: 700; color: var(--sh-ivory); letter-spacing: 0.01em; }
 
@@ -1297,7 +1301,9 @@ body::before {
 .tab.is-on { color: var(--sh-gold-hi); }
 .tab.is-on .tab-ic { transform: translateY(-2px) scale(1.06); filter: drop-shadow(0 0 8px rgba(244, 210, 122, 0.55)); }
 .tab.is-on .tab-ico .soft { fill-opacity: 0.2; }
-.tab.is-locked { color: #5d5444; }
+.tab.is-locked { color: #8a7f66; }
+.tab:active .tab-ic { transform: scale(0.9); }
+.tab:active { background: radial-gradient(60% 70% at 50% 40%, rgba(244, 210, 122, 0.1), rgba(244, 210, 122, 0)); }
 .tab.is-locked .tab-ico { opacity: 0.55; }
 .tab-lock { display: none; position: absolute; right: -6px; bottom: -4px; width: 14px; height: 14px; color: #a79c84; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.9)); }
 .tab-lock .ico { display: block; width: 14px; height: 14px; }
@@ -1537,7 +1543,7 @@ body::before {
 .buy-pct { flex: 0 0 auto; display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
 .buy-pct b { font-weight: 700; font-size: 12.5px; color: var(--sh-teal); }
 .buy-pct em { font-style: normal; font-size: 11px; opacity: 0.85; }
-.buy-pct.is-zero b { color: var(--sh-ivory-3); }
+.buy-pct.is-zero b { color: var(--sh-ivory-2); }
 .buy-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(0, 0, 0, 0.35); opacity: 0; transition: opacity 200ms; }
 .buy-bar i { display: block; height: 100%; transform-origin: 0 50%; transform: scaleX(0); background: linear-gradient(90deg, #6e4612, #d9a441); transition: transform 240ms linear; }
 .buy.has-sliver .buy-bar { opacity: 1; }
@@ -1606,7 +1612,12 @@ body::before {
   :root { --sh-tab-h: 56px; }
 }
 @media (max-width: 389px) {
-  .tab-lbl { font-size: 9.5px; letter-spacing: 0.02em; }
+  .tab-lbl { font-size: 11px; letter-spacing: 0; }
+}
+/* short phones (360x640 and the like): give the panel the room the first calls to action need */
+@media (max-height: 700px) {
+  #stage { flex: 0 1 clamp(180px, 32vh, 260px); flex-basis: clamp(180px, 32dvh, 260px); }
+  .hud-cur { margin-top: 5px; }
 }
 @media (max-width: 340px) {
   .hud-buff-name { display: none; }
@@ -1829,7 +1840,7 @@ body.reduced-motion .hint[data-k] { animation: none; }
   color: var(--ivory);
   text-shadow: 0 1px 0 rgba(0, 0, 0, 0.8);
 }
-.mech-tag { flex: 0 0 auto; font-size: 9.5px; line-height: 1.5; padding: 0 8px; }
+.mech-tag { flex: 0 0 auto; font-size: 11px; line-height: 1.5; padding: 0 8px; }
 
 .mech-lvrow { display: flex; align-items: center; gap: 9px; margin-top: 6px; }
 .mech-lv, .mech-tlv {
@@ -1876,8 +1887,11 @@ body.reduced-motion .hint[data-k] { animation: none; }
 }
 .mech-stat-l {
   display: block;
-  font-size: 9.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
   color: var(--ivory-3);
+}
+@media (max-height: 700px) {
+  .mech-head { padding-top: 5px; padding-bottom: 5px; margin-bottom: 8px; }
 }
 .mech-stat-v {
   display: block;
@@ -2129,7 +2143,8 @@ body.reduced-motion .mech-pawl-wheel { animation: none; }
   animation: ws-breathe 4.2s ease-in-out infinite;
 }
 .ws-hero-cogs { position: absolute; top: -6px; right: -6px; width: 128px; opacity: 0.96; pointer-events: none; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.55)); }
-.ws-cogs { display: block; width: 100%; height: auto; }
+.ws-cogs { position: relative; display: block; width: 100%; height: 0; padding-top: 76.923%; }   /* 130 x 100 */
+.ws-cogs > svg { position: absolute; display: block; overflow: visible; transform-origin: 50% 50%; will-change: transform; }
 .ws-spin-a { animation: ws-spin 28s linear infinite; }
 .ws-spin-b { animation: ws-spin 16s linear infinite reverse; }
 @keyframes ws-spin { to { transform: rotate(360deg); } }
@@ -2196,7 +2211,7 @@ body.reduced-motion .mech-pawl-wheel { animation: none; }
 
 /* the lever */
 .ws-rewind {
-  position: relative; isolation: isolate; display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 10px;
+  position: relative; isolation: isolate; display: grid; grid-template-columns: 28px auto minmax(0, 1fr); align-items: center; gap: 10px;
   width: 100%; min-height: 58px; margin-top: 12px; padding: 0 16px 0 14px; border-radius: 13px;
   border: 1px solid #2a0d05; text-align: left; color: #2a0d05;
   text-shadow: 0 1px 0 rgba(255, 200, 175, 0.45), 0 -1px 0 rgba(0, 0, 0, 0.2);
@@ -2218,7 +2233,8 @@ body.reduced-motion .mech-pawl-wheel { animation: none; }
 .ws-rw-ico { display: inline-flex; width: 28px; height: 28px; }
 .ws-rw-ico svg { width: 100%; height: 100%; display: block; }
 .ws-rw-main { font-family: var(--font-display); font-size: 21px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; line-height: 1; }
-.ws-rw-sub { font-size: 15px; font-weight: 800; letter-spacing: 0.02em; white-space: nowrap; }
+.ws-rw-sub { min-width: 0; justify-self: end; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 15px; font-weight: 800; letter-spacing: 0.02em; white-space: nowrap; }
+@media (max-width: 389px) { .ws-rw-main { letter-spacing: 0.04em; } .ws-rw-sub { font-size: 13px; letter-spacing: 0; } }
 .ws-rewind.is-pressed { transform: translateY(2px); filter: brightness(0.95); box-shadow: inset 0 3px 8px rgba(60, 14, 4, 0.75), 0 1px 0 #2a0d05; }
 .ws-rewind.is-off {
   color: var(--ivory-2); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.65); filter: saturate(0.3);
@@ -2316,8 +2332,8 @@ body.reduced-motion .mech-pawl-wheel { animation: none; }
 .ws-cost-amt { font-size: 14.5px; font-weight: 800; letter-spacing: 0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-pct { display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.1; white-space: nowrap; }
 .ws-pct b { font-size: 13px; font-weight: 800; color: var(--teal-300); }
-.ws-pct em { font-style: normal; font-size: 9.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ivory-3); }
-.ws-pct.is-zero b { color: var(--ivory-3); }
+.ws-pct em { font-style: normal; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ivory-3); }
+.ws-pct.is-zero b { color: var(--ivory-2); font-weight: 700; }   /* neutral: a zero is information, not a verdict */
 .ws-pct.is-neg b { color: var(--ember-300); }
 .ws-sliver { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(0, 0, 0, 0.4); pointer-events: none; }
 .ws-sliver u { display: block; height: 100%; text-decoration: none; transform-origin: 0 50%; transform: scaleX(0); background: linear-gradient(90deg, #6e4612, #d9a441); transition: transform 240ms linear; }
@@ -2361,7 +2377,7 @@ body.reduced-motion .mech-pawl-wheel { animation: none; }
 .ws-auto-note { padding: 12px 14px; font-size: 12.5px; color: var(--ivory-3); font-style: italic; }
 .ws-arow { padding: 10px 14px; }
 .ws-arow + .ws-arow { border-top: 1px solid rgba(217, 164, 65, 0.12); box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.4); }
-.ws-arow-main { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.ws-arow-main { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
 .ws-arow-txt { flex: 1 1 auto; min-width: 0; }
 .ws-arow-title { font-family: var(--font-display); font-size: 15px; font-weight: 600; color: var(--ivory); }
 .ws-arow-sub { margin-top: 1px; font-size: 11.5px; line-height: 1.3; color: var(--ivory-3); }
@@ -2491,14 +2507,14 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 .am-fig-title { font-family: var(--font-display); font-size: 12px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; color: var(--brass-100); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.9); }
 .am-fig-sub { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: var(--ivory-3); }
 .am-fig-foot { text-align: center; padding: 2px 14px 0; }
-.am-stage { position: relative; width: 100%; min-height: 380px; touch-action: pan-y; }
+.am-stage { position: relative; width: 100%; min-height: 260px; touch-action: pan-y; }
 .am-cv { position: absolute; left: 0; top: 0; display: block; pointer-events: none; }
 
 /* callout labels: engraved plates */
 .am-chip {
   position: absolute; z-index: 2; box-sizing: border-box;
   display: flex; flex-direction: column; justify-content: center; gap: 2px;
-  min-height: 44px; padding: 5px 9px 6px; border-radius: 10px; text-align: left; overflow: hidden;
+  min-height: 44px; padding: 5px 8px 6px; border-radius: 10px; text-align: left; overflow: hidden;
   border: 1px solid rgba(217, 164, 65, 0.3);
   background: linear-gradient(180deg, rgba(40, 29, 16, 0.94), rgba(14, 10, 6, 0.96));
   box-shadow: inset 0 1px 0 rgba(255, 236, 190, 0.1), inset 0 0 0 1px rgba(0, 0, 0, 0.35), 0 3px 8px rgba(0, 0, 0, 0.55);
@@ -2506,11 +2522,14 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 }
 .am-chip-name {
   display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  font-family: var(--font-display); font-size: 10.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; line-height: 1.1;
+  font-family: var(--font-display); font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; line-height: 1.1;
   color: var(--ivory-2); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.9);
 }
 .am-chip-val { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 14px; font-weight: 700; color: var(--ivory-3); line-height: 1.15; }
 .am-chip-val b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.am-chip.is-long .am-chip-val { font-size: 12px; gap: 3px; letter-spacing: -0.02em; }
+.am-chip.is-long .am-chip-ico, .am-chip.is-long .am-chip-ico .ico { width: 12px; height: 12px; }
+.am-chip.is-xlong .am-chip-val { font-size: 11px; }
 .am-chip-ico { display: inline-flex; flex: 0 0 auto; width: 14px; height: 14px; color: var(--rc); }
 .am-chip-ico .ico { width: 14px; height: 14px; display: block; filter: drop-shadow(0 0 5px var(--rc)); }
 .am-chip-ico.am-chip-vert { display: none; }
@@ -2527,21 +2546,34 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 .am-chip.is-lock .am-chip-name { color: var(--ivory-3); }
 .am-chip.is-lock .am-chip-val { color: #8a7f66; font-size: 13px; }
 
-.am-chip.is-next { border-color: rgba(244, 210, 122, 0.72); background: linear-gradient(180deg, rgba(70, 48, 20, 0.96), rgba(26, 17, 8, 0.98)); animation: am-nextpulse 2.2s ease-in-out infinite; justify-content: space-between; padding-bottom: 5px; }
-.am-chip.is-next .am-chip-name { color: #ffe9a8; }
-.am-chip-build {
-  display: flex; align-items: center; justify-content: space-between; gap: 4px; height: 28px; padding: 0 6px; border-radius: 8px;
-  color: #2a1906; font-weight: 800; border: 1px solid #1a1007;
-  background: linear-gradient(180deg, #d9d2c2, #a79c84 55%, #8a7f66);
-  box-shadow: inset 0 1px 0 rgba(255, 250, 225, 0.5), 0 1px 0 #1a1007;
-  filter: saturate(0.4);
+.am-chip[data-side="R"] { align-items: flex-end; text-align: right; }
+.am-chip[data-side="R"] .am-chip-name { max-width: 100%; }
+.am-chip[data-side="R"].is-built::after { right: auto; top: auto; left: 7px; bottom: 7px; }
+
+/* the next part to build: the hero of the figure */
+.am-chip.is-next {
+  z-index: 3; justify-content: space-between; gap: 3px; padding: 7px 7px 7px; border-width: 1.5px; border-color: rgba(244, 210, 122, 0.85);
+  background: linear-gradient(180deg, rgba(86, 58, 22, 0.97), rgba(30, 20, 9, 0.98));
+  animation: am-nextpulse 2.2s ease-in-out infinite;
 }
-.am-chip.is-afford .am-chip-build { background: linear-gradient(180deg, #fbe39a 0%, #e9b657 45%, #c88d33 58%, #e0ab4c 100%); filter: none; box-shadow: inset 0 1px 0 rgba(255, 250, 225, 0.8), 0 1px 0 #1a1007, 0 0 14px rgba(244, 210, 122, 0.55); }
-.am-chip-bt { font-family: var(--font-display); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; text-shadow: 0 1px 0 rgba(255, 236, 180, 0.5); }
-.am-chip-cost { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; min-width: 0; }
-.am-chip-cost .ico { width: 13px; height: 13px; display: block; color: #1d4f9a; }
-.am-chip-cost b { white-space: nowrap; }
-.am-chip.is-next .res-blueprints { color: #1d4f9a; }
+.am-chip.is-next .am-chip-name { color: #fff0bf; }
+.am-chip.is-next .am-chip-cost { color: #cfe4ff; font-size: 14px; padding: 0 2px; }
+.am-chip-cost .ico { width: 14px; height: 14px; display: block; color: rgb(90, 169, 255); filter: drop-shadow(0 0 5px rgba(90, 169, 255, 0.6)); }
+.am-chip-build {
+  display: flex; align-items: center; justify-content: center; align-self: stretch; height: 30px; border-radius: 8px;
+  color: #f4d27a; border: 1px solid rgba(244, 210, 122, 0.55);
+  background: linear-gradient(180deg, rgba(64, 44, 18, 0.9), rgba(28, 19, 8, 0.95));
+  box-shadow: inset 0 1px 0 rgba(255, 236, 190, 0.12), 0 1px 0 #0d0905;
+}
+.am-chip.is-afford .am-chip-build {
+  color: #2a1906; border-color: #1a1007;
+  background: linear-gradient(180deg, #fbe39a 0%, #e9b657 45%, #c88d33 58%, #e0ab4c 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 225, 0.8), 0 1px 0 #1a1007, 0 0 16px rgba(244, 210, 122, 0.6);
+}
+.am-chip-bt { font-family: var(--font-display); font-size: 13px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; }
+.am-chip.is-next .am-chip-cost { gap: 4px; }
+.am-chip-pct { margin-right: auto; font-size: 10.5px; font-weight: 700; letter-spacing: 0; white-space: nowrap; color: var(--ivory-2); }   /* instant Ticks/s change; the full unit is in its aria-label */
+.am-chip.is-afford .am-chip-bt { text-shadow: 0 1px 0 rgba(255, 236, 180, 0.55); }
 .am-chip.is-deny, .am-ch.is-deny, .am-bt.is-deny { animation: am-deny 300ms var(--ease); }
 .am-chip.am-pop { animation: am-popin 900ms var(--ease); }
 @keyframes am-nextpulse {
@@ -2553,13 +2585,13 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 
 /* x / 7 built engraving */
 .am-plate {
-  position: absolute; z-index: 2; box-sizing: border-box; display: flex; align-items: baseline; justify-content: center; gap: 4px; padding-top: 6px;
+  position: absolute; z-index: 2; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 6px; white-space: nowrap;
   border-radius: 10px; pointer-events: none;
   background: linear-gradient(180deg, #0a0704, #1c140b); box-shadow: var(--sh-well);
 }
 .am-plate b { font-family: var(--font-display); font-size: 26px; font-weight: 600; line-height: 1; color: var(--brass-100); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.9), 0 0 14px rgba(244, 210, 122, 0.3); }
 .am-plate-of { font-family: var(--font-display); font-size: 14px; color: var(--ivory-3); }
-.am-plate-l { font-size: 9.5px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ivory-3); margin-left: 2px; }
+.am-plate-l { font-size: 9.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ivory-3); margin-left: 3px; }
 .am-plate.is-done b { color: var(--teal-300); text-shadow: 0 0 14px rgba(63, 184, 166, 0.5); }
 
 /* ---------- Part screen ---------- */
@@ -2605,9 +2637,9 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 .am-gr-lv.is-zero { color: var(--ivory-3); font-weight: 600; font-size: 12px; }
 .am-gr-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 0 8px; }
 .am-gr-stats span { display: block; min-width: 0; padding: 5px 8px 6px; border-radius: 9px; background: linear-gradient(180deg, #0a0704, #1a120a); box-shadow: var(--sh-well); }
-.am-gr-stats i { display: block; font-style: normal; font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ivory-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.am-gr-stats i { display: block; font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ivory-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .am-gr-stats b { display: block; margin-top: 1px; font-size: 13px; font-weight: 700; color: var(--ivory); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.am-gr-tease { display: flex; align-items: center; gap: 12px; padding: 2px 4px; opacity: 0.85; }
+.am-gr-tease { display: flex; align-items: center; gap: 12px; padding: 2px 4px; }
 .am-gr.is-far .am-gr-tease { opacity: 0.45; }
 .am-gr-lock { flex: 0 0 auto; display: inline-flex; width: 36px; height: 36px; align-items: center; justify-content: center; border-radius: 50%; color: #8a7f66; background: radial-gradient(circle at 35% 30%, #2b2014, #120c07); box-shadow: var(--sh-well); }
 .am-gr-lock .ico { width: 16px; height: 16px; display: block; }
@@ -3406,13 +3438,13 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 .mg-why { order: 4; }
 /* when ready, the lever comes up beside the heading so it is never below the fold */
 .mg-awaken.is-ready .mg-awaken-btn, .mg-awaken.is-ready .mg-why { order: 1; }
-.mg-emblem { flex: 0 0 66px; width: 66px; height: 66px; filter: drop-shadow(0 0 10px rgba(217, 200, 255, 0.4)); }
-.mg-emblem svg { display: block; width: 100%; height: 100%; }
-.mg-em-rays { transform-origin: 32px 32px; animation: mg-spin 80s linear infinite; }
+.mg-emblem { position: relative; flex: 0 0 66px; width: 66px; height: 66px; filter: drop-shadow(0 0 10px rgba(217, 200, 255, 0.4)); }
+.mg-emblem svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; transform-origin: 50% 50%; }
+.mg-em-rays { animation: mg-spin 80s linear infinite; will-change: transform; }
 .mg-awaken.is-ready .mg-em-rays { animation-duration: 16s; }
-.mg-em-star { transform-origin: 32px 32px; }
-.mg-awaken.is-ready .mg-em-star { animation: mg-breathe 2.4s ease-in-out infinite; }
-@keyframes mg-breathe { 50% { transform: scale(1.1); filter: drop-shadow(0 0 5px rgba(255, 244, 207, 0.9)); } }
+.mg-em-star { filter: drop-shadow(0 0 3px rgba(255, 244, 207, 0.6)); }
+.mg-awaken.is-ready .mg-em-star { animation: mg-breathe 2.4s ease-in-out infinite; will-change: transform; }
+@keyframes mg-breathe { 50% { transform: scale(1.1); } }
 .mg-aw-titles { min-width: 0; }
 .mg-aw-titles .mg-h { font-size: 26px; }
 
@@ -4235,7 +4267,14 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     if (x instanceof BN) return x;
     if (typeof x === 'number') return fromNum(x);
     if (typeof x === 'string') return fromStr(x);
-    if (x && typeof x === 'object' && typeof x.m === 'number' && typeof x.e === 'number') return mk(x.m, x.e);
+    if (x && typeof x === 'object' && typeof x.m === 'number' && typeof x.e === 'number') {
+      if (!isFinite(x.m) || !isFinite(x.e)) return x.m > 0 && x.e === Infinity ? MAX : ZERO;
+      if (x.e !== Math.floor(x.e)) {                 // crafted/foreign input: fold the fractional exponent into m
+        var fe = Math.floor(x.e);
+        return x.m > 0 ? mk(x.m * Math.pow(10, x.e - fe), fe) : ZERO;
+      }
+      return mk(x.m, x.e);
+    }
     if (typeof x === 'boolean') return x ? ONE : ZERO;
     return ZERO;
   }
@@ -4593,41 +4632,45 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   B.OFFLINE_STEPS = 1200;     // max sim steps used for an offline catch-up
 
   /* ---------- cascade engine (shared by every train) ---------- */
-  B.LVL_MULT = 1.10;          // each gear level multiplies that gear's multiplier
-  B.TEETH_EXP = 0.8;          // speed factor from bonus teeth = (1 + teeth)^TEETH_EXP
-  B.TEETH_PER_REV = 1;        // teeth added to gear N-1 per revolution of gear N
+  /* Pacing note: every per-gear factor (gain, speed, level) appears once per gear in the payout product, and speed also
+     compounds down the cascade, so a x2 on gain is worth about x2^(8/MULT_POW) and a x2 on speed about x2^5.7 with all
+     eight gears. Keep per-level effects small next to cost growth or a run snowballs; see PACING.md. */
+  B.LVL_MULT = 1.01;          // each gear level multiplies that gear's multiplier
+  B.TEETH_EXP = 0.4;          // speed factor from bonus teeth = (1 + teeth)^TEETH_EXP
+  B.TEETH_PER_REV = 0.007;    // teeth added to gear N-1 per revolution of gear N (small: a new gear's cascade spins up over a minute, not a second)
+  B.MULT_POW = 3;             // every revolution adds to the gear's own multiplier, with diminishing returns: mult^MULT_POW += MULT_POW * gain * revs
   B.UNLOCK_LVL = 10;          // main: next gear unlocks when outermost owned gear reaches this
   B.TRAIN_UNLOCK_LVL = 3;     // body trains: gear k unlocks when gear k-1 reaches this
   B.BASE_CAP = 25;            // main gear level cap before Temper
   B.TEMPER_CAP_ADD = 10;
   B.TEMPER_DROP = 5;          // level after a Temper
   B.TEMPER_GAIN = 10;         // multiplier-gain factor per temper tier
-  B.TEMPER_COST_MUL = 30;     // gear cost multiplier per temper tier
+  B.TEMPER_COST_MUL = 200;    // gear cost multiplier per temper tier
   B.MAX_TEMPER = 4;
   B.METALS = ['Brass', 'Steel', 'Cobalt', 'Titanium', 'Star-Iron'];
 
   /* main spiral: index 0 is the Heart Gear. speed (rev/s) = baseSpeed * lvl * (1+teeth)^TEETH_EXP * mods */
   B.GEARS = [
-    { name: 'Heart Gear',    teeth: 12, baseSpeed: 1,      baseCost: 5,     growth: 1.15, baseGain: 0.010 },
-    { name: 'Second Wheel',  teeth: 16, baseSpeed: 0.5,    baseCost: 120,   growth: 1.16, baseGain: 0.025 },
-    { name: 'Third Wheel',   teeth: 20, baseSpeed: 0.25,   baseCost: 6e3,   growth: 1.17, baseGain: 0.06 },
-    { name: 'Centre Wheel',  teeth: 26, baseSpeed: 0.125,  baseCost: 8e5,   growth: 1.18, baseGain: 0.15 },
-    { name: 'Great Wheel',   teeth: 32, baseSpeed: 0.0625, baseCost: 3e8,   growth: 1.20, baseGain: 0.4 },
-    { name: 'Barrel Wheel',  teeth: 40, baseSpeed: 0.03,   baseCost: 1e13,  growth: 1.22, baseGain: 1 },
-    { name: 'Crown Wheel',   teeth: 50, baseSpeed: 0.015,  baseCost: 1e19,  growth: 1.24, baseGain: 2.5 },
-    { name: 'Sun Wheel',     teeth: 64, baseSpeed: 0.008,  baseCost: 1e26,  growth: 1.25, baseGain: 6 }
+    { name: 'Heart Gear',    teeth: 12, baseSpeed: 1,      baseCost: 10,    growth: 1.15, baseGain: 0.0006 },
+    { name: 'Second Wheel',  teeth: 16, baseSpeed: 0.5,    baseCost: 50,    growth: 1.21, baseGain: 0.00085 },
+    { name: 'Third Wheel',   teeth: 20, baseSpeed: 0.25,   baseCost: 8e3,   growth: 1.22, baseGain: 0.0014 },
+    { name: 'Centre Wheel',  teeth: 26, baseSpeed: 0.125,  baseCost: 6e7,   growth: 1.22, baseGain: 0.003 },
+    { name: 'Great Wheel',   teeth: 32, baseSpeed: 0.0625, baseCost: 2e12,  growth: 1.23, baseGain: 0.01 },
+    { name: 'Barrel Wheel',  teeth: 40, baseSpeed: 0.03,   baseCost: 2e20,  growth: 1.24, baseGain: 0.025 },
+    { name: 'Crown Wheel',   teeth: 50, baseSpeed: 0.015,  baseCost: 1e28,  growth: 1.25, baseGain: 0.06 },
+    { name: 'Sun Wheel',     teeth: 64, baseSpeed: 0.008,  baseCost: 1e36,  growth: 1.25, baseGain: 0.15 }
   ];
 
-  B.PAWL_COST = 15;
+  B.PAWL_COST = 21;
   B.CRANK = { speed: 1.0, spinUp: 0.6, spinDown: 1.2 };   // hand-crank: Heart rev/s at full momentum; seconds to spin up/down
-  B.OVERWIND = { hold: 2, mult: 10, dur: 20, cd: 60 };
+  B.OVERWIND = { hold: 2, mult: 3, dur: 10, cd: 60 };
 
   /* global upgrades (bought with Ticks, unlimited levels). cost = base * growth^level */
   B.GLOBALS = {
-    bell:    { name: 'Bell Cam',   desc: 'Bonus Ticks struck on every Heart revolution', base: 40,  growth: 1.6, per: 1 },     // base payout = 1 + level*per*M.bell
-    ratchet: { name: 'Ratchet',    desc: 'More multiplier gained per revolution',        base: 400, growth: 3.0, per: 1.3 },   // gain x per^level
-    oil:     { name: 'Oil',        desc: 'Every gear spins faster',                      base: 150, growth: 2.5, per: 1.12 },  // speed x (per+M.oilBase)^level
-    esc:     { name: 'Escapement', desc: 'A bigger payout from each revolution',         base: 1e3, growth: 6.0, per: 1.6 }    // payout x per^level
+    bell:    { name: 'Bell Cam',   desc: 'Bonus Ticks struck on every Heart revolution', base: 40,    growth: 2,    per: 1 },     // base payout = 1 + level*per*M.bell
+    ratchet: { name: 'Ratchet',    desc: 'More multiplier gained per revolution',        base: 400,   growth: 100,  per: 1.25 },  // gain x per^level
+    oil:     { name: 'Oil',        desc: 'Every gear spins faster',                      base: 400,   growth: 50,   per: 1.10 },  // speed x (per+M.oilBase)^level
+    esc:     { name: 'Escapement', desc: 'A bigger payout from each revolution',         base: 2.8e4, growth: 1000, per: 2 }      // payout x per^level
   };
   B.GLOBAL_ORDER = ['bell', 'ratchet', 'oil', 'esc'];
 
@@ -4635,32 +4678,32 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   B.REWIND_AT = 1e10;         // ticks earned this Rewind. cogs = floor( sqrt(earned / REWIND_AT) * M.cogs )
   /* cost(level n -> n+1) = cost * growth^n. max = level cap (1 = one-off). */
   B.WORKSHOP = [
-    { id: 'mainspring', name: 'Tempered Mainspring', desc: 'Ticks ×2 per level',                          cost: 1,   growth: 3,  max: 1e9, eff: [['tick', function (n) { return p(2, n); }]] },
-    { id: 'hand',       name: "Clockmaker's Hand",   desc: 'Auto-buyer: buys gear levels for you',        cost: 2,   growth: 1,  max: 1,   eff: [['autoGears', function () { return 1; }]] },
-    { id: 'wound',      name: 'Wound Tight',         desc: 'Start each Rewind with Ticks in the barrel',  cost: 3,   growth: 10, max: 6,   eff: [['startTicks', function (n) { return p(10, 1 + 2 * n); }]] },
-    { id: 'fineoil',    name: 'Fine Oil',            desc: 'All gears ×1.5 faster per level',             cost: 2,   growth: 4,  max: 12,  eff: [['speed', function (n) { return p(1.5, n); }]] },
-    { id: 'jewels',     name: 'Jewel Bearings',      desc: 'Multiplier gain ×3 per level',                cost: 5,   growth: 5,  max: 12,  eff: [['gain', function (n) { return p(3, n); }]] },
-    { id: 'finecut',    name: 'Fine-Cut Teeth',      desc: 'Cascade teeth ×2 per level',                  cost: 8,   growth: 6,  max: 12,  eff: [['teeth', function (n) { return p(2, n); }]] },
-    { id: 'apprentice', name: 'The Apprentice',      desc: 'Auto-buyer: buys global upgrades for you',    cost: 25,  growth: 1,  max: 1,   eff: [['autoGlobals', function () { return 1; }]] },
-    { id: 'twinbarrel', name: 'Twin Barrel',         desc: 'Overwind ×2.5 stronger and 10s longer',       cost: 40,  growth: 1,  max: 1,   eff: [['owPow', function () { return 2.5; }], ['owDur', function () { return 10; }]] },
-    { id: 'cogmemory',  name: 'Cog Memory',          desc: 'Unspent Cogs multiply Ticks',                 cost: 60,  growth: 1,  max: 1,   eff: [['tick', function (n, s) { var l = 1 + s.res.cogs.l1p(); return l * l; }]] },
-    { id: 'gilded',     name: 'Gilded Luck',         desc: 'Golden Cogs roll twice as often, buffs last twice as long', cost: 100, growth: 1, max: 1, eff: [['goldFreq', function () { return 2; }], ['goldDur', function () { return 2; }]] },
-    { id: 'annealing',  name: 'Annealing',           desc: 'Every gear level cap +5',                     cost: 250, growth: 1,  max: 1,   eff: [['capAdd', function () { return 5; }]] },
-    { id: 'compound',   name: 'Compound Interest',   desc: 'Cogs ×2 per level',                           cost: 10,  growth: 10, max: 12,  eff: [['cogs', function (n) { return p(2, n); }]] }
+    { id: 'mainspring', name: 'Tempered Mainspring', desc: 'Ticks ×1.5 per level',                        cost: 1,     growth: 25,  max: 40,  eff: [['tick', function (n) { return p(1.5, n); }]] },
+    { id: 'hand',       name: "Clockmaker's Hand",   desc: 'Auto-buyer: buys gear levels for you',        cost: 1,     growth: 1,   max: 1,   eff: [['autoGears', function () { return 1; }]] },
+    { id: 'wound',      name: 'Wound Tight',         desc: 'Start each Rewind with Ticks in the barrel',  cost: 6,     growth: 20,  max: 6,   eff: [['startTicks', function (n) { return p(10, 1 + 2 * n); }]] },
+    { id: 'fineoil',    name: 'Fine Oil',            desc: 'All gears ×1.1 faster per level',             cost: 3,     growth: 20,  max: 25,  eff: [['speed', function (n) { return p(1.1, n); }]] },
+    { id: 'jewels',     name: 'Jewel Bearings',      desc: 'Multiplier gain ×1.3 per level',              cost: 8,     growth: 15,  max: 25,  eff: [['gain', function (n) { return p(1.3, n); }]] },
+    { id: 'finecut',    name: 'Fine-Cut Teeth',      desc: 'Cascade teeth ×1.3 per level',                cost: 15,    growth: 6,   max: 20,  eff: [['teeth', function (n) { return p(1.3, n); }]] },
+    { id: 'apprentice', name: 'The Apprentice',      desc: 'Auto-buyer: buys global upgrades for you',    cost: 30,    growth: 1,   max: 1,   eff: [['autoGlobals', function () { return 1; }]] },
+    { id: 'twinbarrel', name: 'Twin Barrel',         desc: 'Overwind ×2 stronger and 5s longer',          cost: 60,    growth: 1,   max: 1,   eff: [['owPow', function () { return 2; }], ['owDur', function () { return 5; }]] },
+    { id: 'cogmemory',  name: 'Cog Memory',          desc: 'Unspent Cogs multiply Ticks',                 cost: 5e3,   growth: 1,   max: 1,   eff: [['tick', function (n, s) { var l = 1 + s.res.cogs.l1p(); return l * l; }]] },
+    { id: 'gilded',     name: 'Gilded Luck',         desc: 'Golden Cogs roll twice as often, buffs last twice as long', cost: 1e3,   growth: 1,   max: 1,   eff: [['goldFreq', function () { return 2; }], ['goldDur', function () { return 2; }]] },
+    { id: 'annealing',  name: 'Annealing',           desc: 'Every gear level cap +5',                     cost: 3e4,   growth: 1,   max: 1,   eff: [['capAdd', function () { return 5; }]] },
+    { id: 'compound',   name: 'Compound Interest',   desc: 'Cogs ×1.3 per level',                         cost: 50,    growth: 8,   max: 25,  eff: [['cogs', function (n) { return p(1.3, n); }]] }
   ];
-  B.AUTO_INTERVAL = 1.0;      // seconds between auto-buyer passes before Grip (x M.autoInt), floor = one sim step
+  B.AUTO_INTERVAL = 0.25;     // seconds between auto-buyer passes before Grip (x M.autoInt), floor = one sim step
 
   /* ---------- layer 2: Overhaul -> Blueprints -> body parts ---------- */
   B.OVERHAUL_AT_E = 40;       // log10 ticks earned this Overhaul. blueprints = floor( 10^((log10(T)-40)/BP_DIV) * M.blueprints )
-  B.BP_DIV = 20;
+  B.BP_DIV = 30;
   /* fixed build order. cost in Blueprints. train = gears of that part's cascade train (bought with Blueprints). */
   B.PARTS = [
     { id: 'heart', name: 'Heart',     cost: 1,   res: 'pulse',   resName: 'Pulse',   blurb: 'Four Chambers, each a permanent multiplier.' },
-    { id: 'lungs', name: 'Lungs',     cost: 4,   res: 'steam',   resName: 'Steam',   blurb: 'Bellows that breathe Steam for time warp, even while you are away.' },
-    { id: 'larm',  name: 'Left Arm',  cost: 20,  res: 'grip',    resName: 'Grip',    blurb: 'A steadier Grip works the auto-buyers faster.' },
-    { id: 'rarm',  name: 'Right Arm', cost: 150, res: 'reach',   resName: 'Reach',   blurb: 'Reach far enough and it Tempers, Rewinds and Overhauls for you.' },
-    { id: 'legs',  name: 'Legs',      cost: 2e3, res: 'miles',   resName: 'Miles',   blurb: 'Walk the Miles to six Journeys.' },
-    { id: 'spine', name: 'Spine',     cost: 5e4, res: null,      resName: null,      blurb: 'Twenty-four Vertebrae that remember through every reset.' },
+    { id: 'lungs', name: 'Lungs',     cost: 3,   res: 'steam',   resName: 'Steam',   blurb: 'Bellows that breathe Steam for time warp, even while you are away.' },
+    { id: 'larm',  name: 'Left Arm',  cost: 40,  res: 'grip',    resName: 'Grip',    blurb: 'A steadier Grip works the auto-buyers faster.' },
+    { id: 'rarm',  name: 'Right Arm', cost: 350, res: 'reach',   resName: 'Reach',   blurb: 'Reach far enough and it Tempers, Rewinds and Overhauls for you.' },
+    { id: 'legs',  name: 'Legs',      cost: 3e3, res: 'miles',   resName: 'Miles',   blurb: 'Walk the Miles to six Journeys.' },
+    { id: 'spine', name: 'Spine',     cost: 2e4, res: null,      resName: null,      blurb: 'Twenty-four Vertebrae that remember through every reset.' },
     { id: 'head',  name: 'Head',      cost: 2e6, res: 'thought', resName: 'Thought', blurb: 'Tiny, frantic gears that think. Feed the Mind.' }
   ];
   function train(names, speed0, speedStep, cost0, costStep, growth) {
@@ -4680,10 +4723,10 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 
   /* Heart: Chambers bought with Pulse. cost = base * growth^level */
   B.CHAMBERS = [
-    { name: 'Chamber of Ticks',  desc: 'Ticks ×4 per level',           base: 10,  growth: 10,  eff: [['tick',  function (n) { return p(4, n); }]] },
-    { name: 'Chamber of Motion', desc: 'Gear speed ×2 per level',      base: 100, growth: 30,  eff: [['speed', function (n) { return p(2, n); }]] },
-    { name: 'Chamber of Memory', desc: 'Multiplier gain ×3 per level', base: 1e3, growth: 100, eff: [['gain',  function (n) { return p(3, n); }]] },
-    { name: 'Chamber of Brass',  desc: 'Cogs ×5 per level',            base: 1e4, growth: 300, eff: [['cogs',  function (n) { return p(5, n); }]] }
+    { name: 'Chamber of Ticks',  desc: 'Ticks ×3 per level',             base: 10,  growth: 10,  eff: [['tick',  function (n) { return p(3, n); }]] },
+    { name: 'Chamber of Motion', desc: 'Gear speed ×1.5 per level',      base: 100, growth: 30,  eff: [['speed', function (n) { return p(1.5, n); }]] },
+    { name: 'Chamber of Memory', desc: 'Multiplier gain ×2 per level',   base: 1e3, growth: 100, eff: [['gain',  function (n) { return p(2, n); }]] },
+    { name: 'Chamber of Brass',  desc: 'Cogs ×3 per level',              base: 1e4, growth: 300, eff: [['cogs',  function (n) { return p(3, n); }]] }
   ];
 
   /* Lungs: Steam tank + time warp. Steam is capped at STEAM_CAP * M.steamCap. Warp factor f drains (f-1)*WARP_DRAIN Steam per real second. */
@@ -4702,50 +4745,50 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     { id: 'reachOverhaul', when: function (s) { return s.built >= 4 && s.res.reach.l1p() >= B.REACH_AT[2]; }, eff: [['autoOverhaul', function () { return 1; }]] },
     { id: 'milesMomentum', when: function (s) { return s.built >= 5; }, eff: [['speed', function (n, s) { return 1 + s.res.miles.l1p(); }]] }
   ];
-  B.REACH_AT = [2, 5, 9];     // log10 Reach needed for auto-Temper, auto-Rewind, auto-Overhaul
+  B.REACH_AT = [1, 2, 4];     // log10 Reach needed for auto-Temper, auto-Rewind, auto-Overhaul (early: the Right Arm is the casual player's relief)
   B.REACH_NAMES = ['Auto-Temper', 'Auto-Rewind', 'Auto-Overhaul'];
 
   /* Legs: Journeys. atE = log10 Miles to unlock. goalE = log10 Ticks to reach inside the run. rules = mod overrides while active. */
   B.JOURNEYS = [
-    { id: 'j1', name: 'The Silent Road',  rule: 'Bell Cams do nothing.',                 atE: 1,  goalE: 40, rules: [['noBell', 1]],                    reward: 'Bell Cams ring ×10 louder',            eff: [['bell', function () { return 10; }]] },
-    { id: 'j2', name: 'The Long Climb',   rule: 'Every gear turns at half speed.',       atE: 3,  goalE: 40, rules: [['speedRule', 0.5]],               reward: 'All gears ×3 faster',                  eff: [['speed', function () { return 3; }]] },
-    { id: 'j3', name: 'Four Wheels',      rule: 'Only the first 4 gears exist.',         atE: 6,  goalE: 30, rules: [['gearLimit', 4]],                 reward: 'Every gear level cap +5',              eff: [['capAdd', function () { return 5; }]] },
-    { id: 'j4', name: 'Dry Bearings',     rule: 'No Oil. No Overwind.',                  atE: 10, goalE: 45, rules: [['noOil', 1], ['noOverwind', 1]],  reward: 'Oil is 3% stronger per level; Overwind ×2', eff: [['oilBase', function () { return 0.03; }], ['owPow', function () { return 2; }]] },
-    { id: 'j5', name: 'Loose Teeth',      rule: 'Gears add no teeth to each other.',     atE: 15, goalE: 30, rules: [['noTeeth', 1]],                   reward: 'Cascade teeth ×10',                    eff: [['teeth', function () { return 10; }]] },
-    { id: 'j6', name: 'Barehanded',       rule: 'No Workshop. No auto-buyers.',          atE: 21, goalE: 40, rules: [['noWorkshop', 1], ['noAuto', 1]], reward: 'Cogs ×100; auto-buyers twice as fast', eff: [['cogs', function () { return 100; }], ['autoInt', function () { return 0.5; }]] }
+    { id: 'j1', name: 'The Silent Road',  rule: 'Bell Cams do nothing.',                 atE: 1,  goalE: 110, rules: [['noBell', 1]],                    reward: 'Bell Cams ring ×10 louder',            eff: [['bell', function () { return 10; }]] },
+    { id: 'j2', name: 'The Long Climb',   rule: 'Every gear turns at half speed.',       atE: 4,  goalE: 114, rules: [['speedRule', 0.5]],               reward: 'All gears ×3 faster',                  eff: [['speed', function () { return 3; }]] },
+    { id: 'j3', name: 'Four Wheels',      rule: 'Only the first 4 gears exist.',         atE: 5,  goalE: 74, rules: [['gearLimit', 4]],                 reward: 'Every gear level cap +5',              eff: [['capAdd', function () { return 5; }]] },
+    { id: 'j4', name: 'Dry Bearings',     rule: 'No Oil. No Overwind.',                  atE: 7, goalE: 130, rules: [['noOil', 1], ['noOverwind', 1]],  reward: 'Oil is 3% stronger per level; Overwind ×2', eff: [['oilBase', function () { return 0.03; }], ['owPow', function () { return 2; }]] },
+    { id: 'j5', name: 'Loose Teeth',      rule: 'Gears add no teeth to each other.',     atE: 9, goalE: 130, rules: [['noTeeth', 1]],                   reward: 'Cascade teeth ×10',                    eff: [['teeth', function () { return 10; }]] },
+    { id: 'j6', name: 'Barehanded',       rule: 'No Workshop. No auto-buyers.',          atE: 10, goalE: 121, rules: [['noWorkshop', 1], ['noAuto', 1]], reward: 'Cogs ×100; auto-buyers twice as fast', eff: [['cogs', function () { return 100; }], ['autoInt', function () { return 0.5; }]] }
   ];
 
   /* Spine: Vertebrae unlock by lifetime Overhaul count once the Spine is built. */
   B.VERTEBRAE = [
-    { at: 1,   desc: 'Gear auto-buyer is always installed',            eff: [['autoGears', function () { return 1; }]] },
-    { at: 2,   desc: 'Begin every run with 2 gears at level 10',       eff: [['startGears', function () { return 2; }]] },
-    { at: 3,   desc: 'Global auto-buyer is always installed',          eff: [['autoGlobals', function () { return 1; }]] },
-    { at: 4,   desc: 'Rewind keeps your global upgrades',              eff: [['keepGlobals', function () { return 1; }]] },
-    { at: 5,   desc: 'Begin every run with 4 gears at level 10',       eff: [['startGears', function () { return 4; }]] },
-    { at: 6,   desc: 'Ticks ×100',                                     eff: [['tick', function () { return 100; }]] },
-    { at: 7,   desc: 'Rewind keeps Tempered metal',                    eff: [['keepTemper', function () { return 1; }]] },
-    { at: 8,   desc: 'Rewind keeps gear levels up to 10',              eff: [['keepLvl', function () { return 10; }]] },
-    { at: 10,  desc: 'Begin every run with 6 gears at level 10',       eff: [['startGears', function () { return 6; }]] },
-    { at: 12,  desc: 'Overhaul keeps the Workshop',                    eff: [['keepWorkshop', function () { return 1; }]] },
-    { at: 14,  desc: 'Cogs ×10',                                       eff: [['cogs', function () { return 10; }]] },
-    { at: 16,  desc: 'Begin every run with all 8 gears at level 10',   eff: [['startGears', function () { return 8; }]] },
-    { at: 18,  desc: 'Rewind keeps gear levels up to 25',              eff: [['keepLvl', function () { return 25; }]] },
-    { at: 20,  desc: 'All gears ×10 faster',                           eff: [['speed', function () { return 10; }]] },
-    { at: 25,  desc: 'Auto-buyers buy in bulk',                        eff: [['autoBulk', function () { return 1; }]] },
-    { at: 30,  desc: 'Blueprints ×2',                                  eff: [['blueprints', function () { return 2; }]] },
-    { at: 35,  desc: 'Rewind keeps gear levels up to 45',              eff: [['keepLvl', function () { return 45; }]] },
-    { at: 40,  desc: 'Multiplier gain ×100',                           eff: [['gain', function () { return 100; }]] },
-    { at: 50,  desc: 'Begin every Overhaul with 1e6 Cogs',             eff: [['startCogs', function () { return 1e6; }]] },
-    { at: 60,  desc: 'Body trains ×3 faster',                          eff: [['trainSpeed', function () { return 3; }]] },
-    { at: 70,  desc: 'Rewind keeps every gear level',                  eff: [['keepLvl', function () { return 999; }]] },
-    { at: 80,  desc: 'Blueprints ×3',                                  eff: [['blueprints', function () { return 3; }]] },
-    { at: 90,  desc: 'Ticks ×1e6',                                     eff: [['tick', function () { return 1e6; }]] },
-    { at: 100, desc: 'The whole mechanism runs ×1.5 faster',           eff: [['gameSpeed', function () { return 1.5; }]] }
+    { at: 4,   desc: 'Gear auto-buyer is always installed',            eff: [['autoGears', function () { return 1; }]] },
+    { at: 8,   desc: 'Begin every run with 2 gears at level 10',       eff: [['startGears', function () { return 2; }]] },
+    { at: 12,  desc: 'Global auto-buyer is always installed',          eff: [['autoGlobals', function () { return 1; }]] },
+    { at: 16,  desc: 'Rewind keeps your global upgrades',              eff: [['keepGlobals', function () { return 1; }]] },
+    { at: 20,  desc: 'Begin every run with 4 gears at level 10',       eff: [['startGears', function () { return 4; }]] },
+    { at: 25,  desc: 'Ticks ×100',                                     eff: [['tick', function () { return 100; }]] },
+    { at: 30,  desc: 'Rewind keeps Tempered metal',                    eff: [['keepTemper', function () { return 1; }]] },
+    { at: 40,  desc: 'Rewind keeps gear levels up to 10',              eff: [['keepLvl', function () { return 10; }]] },
+    { at: 50,  desc: 'Begin every run with 6 gears at level 10',       eff: [['startGears', function () { return 6; }]] },
+    { at: 60,  desc: 'Overhaul keeps the Workshop',                    eff: [['keepWorkshop', function () { return 1; }]] },
+    { at: 70,  desc: 'Cogs ×10',                                       eff: [['cogs', function () { return 10; }]] },
+    { at: 80,  desc: 'Begin every run with all 8 gears at level 10',   eff: [['startGears', function () { return 8; }]] },
+    { at: 100, desc: 'Rewind keeps gear levels up to 25',              eff: [['keepLvl', function () { return 25; }]] },
+    { at: 120, desc: 'All gears ×10 faster',                           eff: [['speed', function () { return 10; }]] },
+    { at: 140, desc: 'Auto-buyers buy in bulk',                        eff: [['autoBulk', function () { return 1; }]] },
+    { at: 160, desc: 'Blueprints ×2',                                  eff: [['blueprints', function () { return 2; }]] },
+    { at: 200, desc: 'Rewind keeps gear levels up to 45',              eff: [['keepLvl', function () { return 45; }]] },
+    { at: 240, desc: 'Multiplier gain ×100',                           eff: [['gain', function () { return 100; }]] },
+    { at: 280, desc: 'Begin every Overhaul with 1e6 Cogs',             eff: [['startCogs', function () { return 1e6; }]] },
+    { at: 320, desc: 'Body trains ×3 faster',                          eff: [['trainSpeed', function () { return 3; }]] },
+    { at: 360, desc: 'Rewind keeps every gear level',                  eff: [['keepLvl', function () { return 999; }]] },
+    { at: 400, desc: 'Blueprints ×3',                                  eff: [['blueprints', function () { return 3; }]] },
+    { at: 450, desc: 'Ticks ×1e8',                                     eff: [['tick', function () { return 1e8; }]] },
+    { at: 500, desc: 'The whole mechanism runs ×1.5 faster',           eff: [['gameSpeed', function () { return 1.5; }]] }
   ];
 
   /* Head: Mind tree, bought with Thought. req = ids that must be owned. x,y = layout grid (col 0..2, row 0..5) */
   B.MIND = [
-    { id: 'm1',  name: 'Cogito',      desc: 'Ticks ×1000',                                cost: 10,   req: [],             x: 1, y: 0, eff: [['tick', function () { return 1e3; }]] },
+    { id: 'm1',  name: 'Cogito',      desc: 'Ticks ×1e4',                                 cost: 10,   req: [],             x: 1, y: 0, eff: [['tick', function () { return 1e4; }]] },
     { id: 'm2',  name: 'Recall',      desc: 'Thought ×3',                                 cost: 100,  req: ['m1'],         x: 0, y: 1, eff: [['thought', function () { return 3; }]] },
     { id: 'm3',  name: 'Rhythm',      desc: 'All gears ×5 faster',                        cost: 1e3,  req: ['m1'],         x: 2, y: 1, eff: [['speed', function () { return 5; }]] },
     { id: 'm4',  name: 'Insight',     desc: 'Blueprints ×5',                              cost: 1e4,  req: ['m2'],         x: 0, y: 2, eff: [['blueprints', function () { return 5; }]] },
@@ -4756,30 +4799,31 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     { id: 'm9',  name: 'Obsession',   desc: 'Unspent Thought multiplies Ticks',           cost: 1e10, req: ['m5', 'm6'],   x: 2, y: 3, eff: [['tick', function (n, s) { return p(1 + s.res.thought.l1p(), 3); }]] },
     { id: 'm10', name: 'Clarity',     desc: 'Body trains ×10 faster',                     cost: 1e12, req: ['m7', 'm8'],   x: 0, y: 4, eff: [['trainSpeed', function () { return 10; }]] },
     { id: 'm11', name: 'Genius',      desc: 'Multiplier gain ×1000; gear caps +10',       cost: 1e15, req: ['m9', 'm10'],  x: 1, y: 4, eff: [['gain', function () { return 1e3; }], ['capAdd', function () { return 10; }]] },
-    { id: 'm12', name: 'Self',        desc: 'Ticks ×1e12. The last thought before waking.', cost: 1e20, req: ['m11'],      x: 1, y: 5, eff: [['tick', function () { return 1e12; }]] }
+    { id: 'm12', name: 'Self',        desc: 'Ticks ×1e30. The last thought before waking.', cost: 1e20, req: ['m11'],      x: 1, y: 5, eff: [['tick', function () { return 1e30; }]] }
   ];
 
   /* ---------- layer 3: Awaken -> Sparks -> Menagerie + Dreams ---------- */
   /* requires Head built and Ticks at the cap. sparks = floor( M.sparks * (lucid ? 10^((log10(T)-308)/SPARK_DIV) : 1) ) */
   B.SPARK_DIV = 150;
+  B.WHALE_POW = 3;            // Whale: Ticks x (1 + all-time Sparks)^WHALE_POW
   B.CREATURES = [
     { id: 'moth',   name: 'Moth',   cost: 1,   desc: 'Drawn to the lamp. Body trains ×5 faster, and it buys their gears for you.',      eff: [['trainSpeed', function () { return 5; }], ['autoTrains', function () { return 1; }]] },
     { id: 'beetle', name: 'Beetle', cost: 2,   desc: 'Patient and armoured. Blueprints ×10, and it builds body parts the moment you can afford them.', eff: [['blueprints', function () { return 10; }], ['autoParts', function () { return 1; }]] },
-    { id: 'owl',    name: 'Owl',    cost: 5,   desc: 'It remembers. Awaken keeps the Mind and your Vertebrae; Thought ×25.',            eff: [['keepMind', function () { return 1; }], ['keepSpine', function () { return 1; }], ['thought', function () { return 25; }]] },
-    { id: 'fox',    name: 'Fox',    cost: 12,  desc: 'Quick paws. Auto-buyers act instantly and in bulk; Awaken keeps the Chambers.',   eff: [['autoInt', function () { return 0; }], ['autoBulk', function () { return 1; }], ['keepChambers', function () { return 1; }]] },
-    { id: 'hare',   name: 'Hare',   cost: 30,  desc: 'Never still. The whole mechanism runs ×3 faster, forever.',                       eff: [['gameSpeed', function () { return 3; }]] },
-    { id: 'whale',  name: 'Whale',  cost: 100, desc: 'Vast and slow. Sparks ×5, and every Spark you have ever struck multiplies Ticks.', eff: [['sparks', function () { return 5; }], ['tick', function (n, s) { return p(10, Math.sqrt(s.tot.sparks.toNumber()) * 3); }]] }
+    { id: 'owl',    name: 'Owl',    cost: 40,  desc: 'It remembers. Awaken keeps the Mind and your Vertebrae; Thought ×25.',            eff: [['keepMind', function () { return 1; }], ['keepSpine', function () { return 1; }], ['thought', function () { return 25; }]] },
+    { id: 'fox',    name: 'Fox',    cost: 64,  desc: 'Quick paws. Auto-buyers act instantly and in bulk; Awaken keeps the Chambers.',   eff: [['autoInt', function () { return 0; }], ['autoBulk', function () { return 1; }], ['keepChambers', function () { return 1; }]] },
+    { id: 'hare',   name: 'Hare',   cost: 128, desc: 'Never still. The whole mechanism runs ×3 faster, forever.',                       eff: [['gameSpeed', function () { return 3; }]] },
+    { id: 'whale',  name: 'Whale',  cost: 400, desc: 'Vast and slow. Sparks ×5, and every Spark you have ever struck multiplies Ticks.', eff: [['sparks', function () { return 5; }], ['tick', function (n, s) { return s.tot.sparks.add(1).pow(B.WHALE_POW); }]] }
   ];
   /* Dreams: started from the Menagerie after the first Awaken. Clearing = reaching goalE Ticks inside the Dream. Each clear: Sparks ×2 plus eff. */
   B.DREAMS = [
-    { id: 'd1', name: 'Dream of Rust',      rule: 'Every payout is raised to the power 0.75.',          goalE: 308, rules: [['tickPow', 0.75]],                                     reward: 'Ticks ×1e10',             eff: [['tick', function () { return 1e10; }]] },
-    { id: 'd2', name: 'Dream of Silence',   rule: 'No Bell Cams, Ratchets, Oil or Escapements.',        goalE: 308, rules: [['noGlobals', 1]],                                      reward: 'Escapements ×1.25 stronger (Ticks ×1e6)', eff: [['tick', function () { return 1e6; }]] },
-    { id: 'd3', name: 'Dream of One Hand',  rule: 'No automation of any kind.',                         goalE: 308, rules: [['noAuto', 1]],                                         reward: 'The whole mechanism ×2 faster', eff: [['gameSpeed', function () { return 2; }]] },
-    { id: 'd4', name: 'Dream of Fog',       rule: 'No Workshop. No Chambers.',                          goalE: 308, rules: [['noWorkshop', 1], ['noChambers', 1]],                  reward: 'Cogs ×1e6',               eff: [['cogs', function () { return 1e6; }]] },
-    { id: 'd5', name: 'Dream of the Small', rule: 'Only 4 gears turn, and body trains have 3.',         goalE: 308, rules: [['gearLimit', 4], ['trainGearLimit', 3]],               reward: 'Gear caps +10',           eff: [['capAdd', function () { return 10; }]] },
-    { id: 'd6', name: 'Dream of Lead',      rule: 'Every gear cost is squared.',                        goalE: 308, rules: [['costPow', 2]],                                        reward: 'Blueprints ×100',         eff: [['blueprints', function () { return 100; }]] },
-    { id: 'd7', name: 'Dream of Stillness', rule: 'No cascade teeth. No Overwind. No time warp.',       goalE: 308, rules: [['noTeeth', 1], ['noOverwind', 1], ['noWarp', 1]],      reward: 'Cascade teeth ×1000',     eff: [['teeth', function () { return 1e3; }]] },
-    { id: 'd8', name: 'Dream of Waking',    rule: 'Rust and Lead together, with no Menagerie and no Journey rewards.', goalE: 308, rules: [['tickPow', 0.75], ['costPow', 2], ['noMenagerie', 1], ['noJourneyRewards', 1]], reward: 'Sparks ×10', eff: [['sparks', function () { return 10; }]] }
+    { id: 'd1', name: 'Dream of Rust',      rule: 'Every payout is raised to the power 0.75.',          goalE: 210, rules: [['tickPow', 0.75]],                                     reward: 'Ticks ×1e10',             eff: [['tick', function () { return 1e10; }]] },
+    { id: 'd2', name: 'Dream of Silence',   rule: 'No Bell Cams, Ratchets, Oil or Escapements.',        goalE: 75, rules: [['noGlobals', 1]],                                      reward: 'Ticks ×1e6',              eff: [['tick', function () { return 1e6; }]] },
+    { id: 'd3', name: 'Dream of One Hand',  rule: 'No automation of any kind.',                         goalE: 170, rules: [['noAuto', 1]],                                         reward: 'The whole mechanism ×2 faster', eff: [['gameSpeed', function () { return 2; }]] },
+    { id: 'd4', name: 'Dream of Fog',       rule: 'No Workshop. No Chambers.',                          goalE: 67, rules: [['noWorkshop', 1], ['noChambers', 1]],                  reward: 'Cogs ×1e6',               eff: [['cogs', function () { return 1e6; }]] },
+    { id: 'd5', name: 'Dream of the Small', rule: 'Only 4 gears turn, and body trains have 3.',         goalE: 90, rules: [['gearLimit', 4], ['trainGearLimit', 3]],               reward: 'Gear caps +10',           eff: [['capAdd', function () { return 10; }]] },
+    { id: 'd6', name: 'Dream of Lead',      rule: 'Every gear cost is squared.',                        goalE: 215, rules: [['costPow', 2]],                                        reward: 'Blueprints ×100',         eff: [['blueprints', function () { return 100; }]] },
+    { id: 'd7', name: 'Dream of Stillness', rule: 'No cascade teeth. No Overwind. No time warp.',       goalE: 100, rules: [['noTeeth', 1], ['noOverwind', 1], ['noWarp', 1]],      reward: 'Cascade teeth ×1000',     eff: [['teeth', function () { return 1e3; }]] },
+    { id: 'd8', name: 'Dream of Waking',    rule: 'Rust and Lead together, with no Menagerie and no Journey rewards.', goalE: 112, rules: [['tickPow', 0.75], ['costPow', 2], ['noMenagerie', 1], ['noJourneyRewards', 1]], reward: 'Sparks ×10', eff: [['sparks', function () { return 10; }]] }
   ];
   B.DREAM_SPARK_MULT = 2;     // per Dream cleared
   B.TEASERS = [
@@ -4788,7 +4832,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   ];
 
   /* ---------- Golden Cog ---------- */
-  B.GOLDEN = { minGap: 120, maxGap: 240, life: 13 };
+  B.GOLDEN = { minGap: 180, maxGap: 360, life: 13 };
   B.BUFFS = [
     { id: 'frenzy',   name: 'Frenzy',        desc: 'Ticks ×7',                  dur: 30, eff: [['tick', function () { return 7; }]] },
     { id: 'surge',    name: 'Surge',         desc: 'Gears ×3 faster',           dur: 30, eff: [['speed', function () { return 3; }]] },
@@ -5196,8 +5240,20 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     return g.teeth.add(1).pow(B.TEETH_EXP).mul(def.baseSpeed * g.lvl * scalar).mul(S);
   }
 
+  /* A gear's multiplier rises with every revolution, with diminishing returns: d(mult^q) = q * gain * revs,
+     q = BAL.MULT_POW. Closed form for d = gain * revs this step: mult' = (mult^q + q*d)^(1/q). Exactly additive
+     across steps (mult^q is a running sum), and q = 1 is the plain mult += revs * gain. */
+  function accMult(m, d) {
+    if (d.m === 0) return m;
+    var q = B.MULT_POW;
+    if (!(q > 1)) return m.add(d);
+    if (q === 2) return m.mul(m).add(d.mul(2)).sqrt();
+    return m.pow(q).add(d.mul(q)).pow(1 / q);
+  }
+
   var sim = I.sim = I.sim || {};
   sim.TRAINS = TRAIN_IDS;
+  sim.accMult = accMult;
 
   sim.resOf = resOf;
   sim.trainActive = trainActive;
@@ -5264,9 +5320,11 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       var nt = cur.add(x);
       R.ticks = (c && overCap(nt, c)) ? c : nt;
       T.ticks = fixCap(T.ticks.add(x), c);
-      T.ticksRewind = fixCap(T.ticksRewind.add(x), c);
-      T.ticksOverhaul = fixCap(T.ticksOverhaul.add(x), c);
-      T.ticksAwaken = fixCap(T.ticksAwaken.add(x), c);
+      /* the per-tier totals are what Cogs, Blueprints and challenge goals are measured on: they keep counting past
+         the cap, so a run pinned at 10^CAP_E still shows a growing (and reachable) next gain instead of a frozen one */
+      T.ticksRewind = T.ticksRewind.add(x);
+      T.ticksOverhaul = T.ticksOverhaul.add(x);
+      T.ticksAwaken = T.ticksAwaken.add(x);
       var le = T.ticks.log10();
       if (le > s.stats.maxTicksE) s.stats.maxTicksE = le;
     } else if (res === 'steam') {
@@ -5311,7 +5369,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       } else {
         whole = 1e15;                                   // r mod 1 is 0 at this size: phase stays
       }
-      g.mult = g.mult.add(r.mul(f.G).mul(defs[i].baseGain * (g.temper ? Math.pow(B.TEMPER_GAIN, g.temper) : 1)));
+      g.mult = accMult(g.mult, r.mul(f.G).mul(defs[i].baseGain * (g.temper ? Math.pow(B.TEMPER_GAIN, g.temper) : 1)));
       if (i > 0) {
         if (tpm) gears[i - 1].teeth = gears[i - 1].teeth.add(r.mul(tpm));
       } else {
@@ -5329,11 +5387,19 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     var out = { crank: 1, ow: 1 };
     var C = B.CRANK, c = s.crank;
     if (!s.pawl) {
-      var m0 = c.momentum, m1;
-      if (c.held) m1 = C.spinUp > 0 ? Math.min(1, m0 + dt / C.spinUp) : 1;
-      else m1 = C.spinDown > 0 ? Math.max(0, m0 - dt / C.spinDown) : 0;
+      /* exact mean momentum over the step: a linear ramp until it reaches its bound (1 held, 0 released), flat after */
+      var m0 = c.momentum, m1, tr, avg;
+      if (c.held) {
+        tr = C.spinUp > 0 ? (1 - m0) * C.spinUp : 0;
+        if (tr >= dt) { m1 = m0 + dt / C.spinUp; avg = (m0 + m1) / 2; }
+        else { m1 = 1; avg = ((m0 + 1) / 2 * tr + (dt - tr)) / dt; }
+      } else {
+        tr = C.spinDown > 0 ? m0 * C.spinDown : 0;
+        if (tr >= dt) { m1 = m0 - dt / C.spinDown; avg = (m0 + m1) / 2; }
+        else { m1 = 0; avg = (m0 / 2 * tr) / dt; }
+      }
       c.momentum = m1;
-      out.crank = C.speed * (m0 + m1) / 2;
+      out.crank = C.speed * avg;
     } else {
       out.crank = 1;
     }
@@ -5368,8 +5434,32 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     return out;
   }
 
-  sim.step = function (s, dt) {
+  /* seconds until the earliest timed effect (a buff, or time warp running out of Steam) ends, or Infinity */
+  function nextExpiry(s) {
+    var e = Infinity, bf = s.buffs, k;
+    for (k = 0; k < bf.length; k++) if (bf[k] && bf[k].t > 0 && bf[k].t < e) e = bf[k].t;
+    var w = s.warp;
+    if (w.on && w.factor > 1 && B.WARP_DRAIN > 0 && !I.mods(s).noWarp) {
+      var tw = s.res.steam.toNumber() / ((w.factor - 1) * B.WARP_DRAIN);
+      if (tw < e) e = tw * (1 + 1e-9) + 1e-9;
+    }
+    return e;
+  }
+
+  sim.step = function (s, dt) { stepSplit(s, dt, 0); };
+
+  /* a long step (offline catch-up, a folded frame) is split where a buff or the warp ends, so a sliver of either
+     never covers the whole step */
+  function stepSplit(s, dt, depth) {
     if (!(dt > 0)) return;
+    if (dt > B.STEP * 1.5 && depth < 4) {
+      var e = nextExpiry(s);
+      if (e > 1e-6 && e < dt - 1e-6) { stepSplit(s, e, depth + 1); stepSplit(s, dt - e, depth + 1); return; }
+    }
+    stepOnce(s, dt);
+  }
+
+  function stepOnce(s, dt) {
     var M = I.mods(s);
     var co = stepCrankOverwind(s, M, dt);
     var gs = M.gameSpeed;
@@ -5605,12 +5695,14 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     var bk = a.wound ? t + '|w' : t;
     var before = cache.base[bk];
     if (before === undefined) before = cache.base[bk] = sim.rate(cl, t);
-    if (before.m === 0) return 0;
+    var zero = before.m === 0;
+    if (zero && a.k !== 'pawl') return 0;
     var cost = I.costOf(s, a);
     if (cost && cl.res[cost.res]) cl.res[cost.res] = cl.res[cost.res].max(cost.amt);
     var ok = I.mute(function () { return I.act(cl, a); });
     if (!ok) return 0;
     var after = sim.rate(cl, t);
+    if (zero) return after.m === 0 ? 0 : Infinity;      // the Pawl turns a stopped Heart: from nothing to something
     var ratio = after.div(before).toNumber();
     if (ratio !== ratio) return 0;
     if (ratio === Infinity) return Number.MAX_VALUE;
@@ -5736,12 +5828,35 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     s.seen['unlock:' + tier] = true;
   }
 
+  /* the modifier set without any Journey/Dream rules (for the keep flags) */
+  function keepMods(s, M) {
+    var j = s.journeys.active, d = s.dreams.active;
+    if (!j && !d) return M;
+    var K;
+    s.journeys.active = null; s.dreams.active = null;
+    try { I.dirty(s); K = I.mods(s); } finally { s.journeys.active = j; s.dreams.active = d; I.dirty(s); }
+    return K;
+  }
+
   /* Perform a reset unconditionally (callers check availability). opts.noGain: challenge start/exit — the same
      wipe, but no gain, no counts, no records. Returns the gain (a BN). */
   L.reset = function (s, tier, opts) {
     var noGain = !!(opts && opts.noGain);
     if (tier !== 'rewind' && tier !== 'overhaul' && tier !== 'awaken') return false;
-    var M = I.mods(s);                               // what was in force when the player pulled the lever
+    var M0 = I.mods(s);                              // what was in force when the player pulled the lever
+    /* Keeps (Owl, Fox, Vertebrae) come from what the player owns, never from a challenge's rules: starting the
+       Dream of Waking (noMenagerie) must not let its own reset wipe the Mind, Chambers and Vertebrae for good. */
+    var K = keepMods(s, M0);
+    var M = {
+      keepTemper: K.keepTemper, keepLvl: K.keepLvl, keepGlobals: K.keepGlobals,
+      keepWorkshop: K.keepWorkshop, keepChambers: K.keepChambers, keepMind: K.keepMind, keepSpine: K.keepSpine,
+      capAdd: M0.capAdd, startGears: M0.startGears, startTicks: M0.startTicks, startCogs: M0.startCogs
+    };
+    if (tier === 'awaken') {
+      /* Awaken wipes the Workshop and (without the Owl) the Vertebrae: what they gave cannot seed the new run */
+      M.startTicks = 0;
+      if (!K.keepSpine) { M.startGears = 0; M.startCogs = 0; }
+    }
     var T = s.time, C = s.counts, St = s.stats;
     var gain = noGain ? ZERO : (tier === 'rewind' ? L.cogGain(s) : tier === 'overhaul' ? L.bpGain(s) : L.sparkGain(s));
     var elapsed = tier === 'rewind' ? T.rewind : tier === 'overhaul' ? T.overhaul : T.awaken;
@@ -6023,6 +6138,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   }
 
   function firstAvailable(s) {
+    if (s._offline) return;                            // announce on the first live step, so the celebration is not lost
     var seen = s.seen || (s.seen = {}), C = s.counts;
     var tiers = [['rewind', C.rewinds, L.canRewind], ['overhaul', C.overhauls, L.canOverhaul], ['awaken', C.awakens, L.canAwaken]];
     for (var k = 0; k < tiers.length; k++) {
@@ -6623,6 +6739,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   var KEY_BAK = 'idol.save.bak';
   var PREFIX = 'IDOL1:';
   var MIN_OFFLINE_SECS = 10;
+  var MAX_SKEW_MS = 7 * 24 * 3600 * 1000;      // lastSeen further ahead than this is a broken clock: repair it
 
   /* ---------- storage (feature-detected, never throws) ---------- */
   function store_() {
@@ -6703,7 +6820,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     if (!s.lucid) {
       var cap = BN.pow10(B.CAP_E);
       if (s.res.ticks.gt(cap)) s.res.ticks = cap;
-      for (k in s.tot) if (/^ticks/.test(k) && s.tot[k].gt(cap)) s.tot[k] = cap;
+      if (s.tot.ticks.gt(cap)) s.tot.ticks = cap;       // per-tier totals (ticksRewind/Overhaul/Awaken) count past the cap
     }
 
     /* trains */
@@ -6928,7 +7045,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   /* write the save; the previous good one rotates into the backup slot. returns true when the write landed */
   api.store = function (s, nowMs) {
     if (!s) return false;
-    if (isNum(nowMs)) { s.time.lastSave = nowMs; s.time.lastSeen = nowMs; }
+    if (isNum(nowMs)) { s.time.lastSave = nowMs; if (!(s.time.lastSeen > nowMs) || s.time.lastSeen - nowMs > MAX_SKEW_MS) s.time.lastSeen = nowMs; }
     var str;
     try { str = serialize(s); } catch (e) { if (typeof console !== 'undefined') console.error('idol save: serialise failed', e); return false; }
     var prev = lsGet(KEY);
@@ -6970,7 +7087,9 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     if (!s || !isNum(nowMs)) return null;
     var seen = s.time.lastSeen > 0 ? s.time.lastSeen : (s.time.lastSave > 0 ? s.time.lastSave : nowMs);
     var away = (nowMs - seen) / 1000;
-    s.time.lastSeen = nowMs;                                            // also repairs clock skew
+    /* high-water mark: a clock that steps backwards never lowers lastSeen, so stepping it forward again
+       cannot be credited twice; nothing is credited until real time passes the mark */
+    if (!(s.time.lastSeen > nowMs) || s.time.lastSeen - nowMs > MAX_SKEW_MS) s.time.lastSeen = nowMs;
     if (!(away >= MIN_OFFLINE_SECS)) return null;
 
     I.dirty(s);
@@ -8727,16 +8846,19 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   function buildGhost(N, R) {
     var mm = 2 * R / N, Ro = R + ADDEN * mm, size = Math.ceil(Ro + 4) * 2, c = size / 2, cv = mk(size, size), g = cv.getContext('2d');
     g.translate(c, c);
-    var pts = toothPoints(N, R), lw = Math.max(1, R / 40);
-    g.beginPath(); g.moveTo(pts[0], pts[1]); for (var q = 2; q < pts.length; q += 2) g.lineTo(pts[q], pts[q + 1]); g.closePath();
-    g.setLineDash([R * 0.16, R * 0.1]); g.lineJoin = 'round';
-    g.strokeStyle = 'rgba(217,164,65,0.9)'; g.lineWidth = lw; g.stroke();
-    g.setLineDash([lw * 1.5, lw * 4]); g.strokeStyle = 'rgba(217,164,65,0.55)';
-    g.beginPath(); g.arc(0, 0, R * 0.7, 0, TAU); g.stroke();
-    g.setLineDash([]); g.strokeStyle = 'rgba(217,164,65,0.5)'; g.beginPath(); g.arc(0, 0, R * 0.2, 0, TAU); g.stroke();
-    var gr = g.createRadialGradient(0, 0, 0, 0, 0, Ro);
-    gr.addColorStop(0, 'rgba(217,164,65,0.07)'); gr.addColorStop(1, 'rgba(217,164,65,0.015)');
-    g.fillStyle = gr; g.beginPath(); g.arc(0, 0, Ro, 0, TAU); g.fill();
+    /* a draughtsman's outline etched into the plate: the whole tooth profile in one fine line, a faint wash inside
+       it, the rim and the hub. Whole shapes (not dashes) so the chain of growing gears reads at a glance. */
+    var pts = toothPoints(N, R), lw = Math.max(1, R / 70), Rr = R - DEDEN * mm, q;
+    function tr() { g.beginPath(); g.moveTo(pts[0], pts[1]); for (q = 2; q < pts.length; q += 2) g.lineTo(pts[q], pts[q + 1]); g.closePath(); }
+    var gr = g.createRadialGradient(0, 0, R * 0.2, 0, 0, Ro);
+    gr.addColorStop(0, 'rgba(217,164,65,0.03)'); gr.addColorStop(0.75, 'rgba(217,164,65,0.07)'); gr.addColorStop(1, 'rgba(217,164,65,0.11)');
+    tr(); g.fillStyle = gr; g.fill();
+    g.lineJoin = 'round';
+    tr(); g.translate(0.6, 1); g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = lw * 1.6; g.stroke(); g.translate(-0.6, -1);
+    tr(); g.strokeStyle = 'rgba(232,186,104,0.85)'; g.lineWidth = lw; g.stroke();
+    g.setLineDash([lw * 2, lw * 3.5]); g.strokeStyle = 'rgba(232,186,104,0.45)';
+    g.beginPath(); g.arc(0, 0, Rr - Math.max(R * 0.1, 2.4), 0, TAU); g.stroke();
+    g.setLineDash([]); g.strokeStyle = 'rgba(232,186,104,0.5)'; g.beginPath(); g.arc(0, 0, R * 0.2, 0, TAU); g.stroke();
     return { base: cv, size: size, c: c, px: size * size, ghost: true };
   }
 
@@ -8843,9 +8965,97 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     }
     return out;
   }
+  /* ---------------------------------------------------------------- the main spiral
+     Eight gears on a deterministic outward spiral. The Heart sits exactly at the stage centre, which is also
+     the pole of the spiral: gear k stands a fixed angle further round the Heart than gear k-1 and meshes it
+     (centre distance = sum of pitch radii), so the chain winds outward like a nautilus. Tooth counts grow by a
+     steady ratio (about 1.19) and share one circular pitch, so every neighbour interlocks.
+     The orientation is chosen once, for the whole range of phone stages (SPIRAL.reps), and never changes with
+     the stage size, so every gear has the same place on every device and through every resize. The figure is
+     scaled to fit the stage; when that would shrink the Heart below SPIRAL.heart CSS px (portrait phones: the
+     stage is wide and short), the scale is held there and the outermost gears run off the stage edge instead. */
+  var SPIRAL = {
+    n0: 16, q: 1.19, advMax: 58, advMin: 50, heart: 34, pad: 7, gap: 1.0,
+    reps: [[360, 240], [360, 280], [390, 260], [390, 320], [430, 300], [430, 360], [480, 300], [480, 350]]
+  };
+  function mainTeeth(n) {
+    var out = [], k;
+    for (k = 0; k < n; k++) { var v = Math.round(SPIRAL.n0 * Math.pow(SPIRAL.q, k)); if (k > 0 && v < out[k - 1] + 2) v = out[k - 1] + 2; out.push(v); }
+    return out;
+  }
+  /* polar chain about the Heart, in pitch units (module 1). null when a gear would foul one it does not mesh. */
+  function spiralChain(rad, adv) {
+    var n = rad.length, xs = [0], ys = [0], rho = [0], th = 0, i, j, clr = 2 * ADDEN + SPIRAL.gap;
+    if (n > 1) { rho[1] = rad[0] + rad[1]; xs[1] = rho[1]; ys[1] = 0; }
+    for (i = 2; i < n; i++) {
+      var d = rad[i - 1] + rad[i], p = rho[i - 1], disc = d * d - p * p * Math.sin(adv) * Math.sin(adv);
+      if (disc < 0) return null;
+      rho[i] = p * Math.cos(adv) + Math.sqrt(disc); th += adv;
+      xs[i] = rho[i] * Math.cos(th); ys[i] = rho[i] * Math.sin(th);
+      for (j = 0; j < i - 1; j++) {
+        var dx = xs[i] - xs[j], dy = ys[i] - ys[j], need = rad[i] + rad[j] + clr;
+        if (dx * dx + dy * dy < need * need) return null;
+      }
+    }
+    /* one more, virtual step: where the spiral would carry on, for the engraved guide line */
+    var dn = rad[n - 1] * (1 + SPIRAL.q), pn = rho[n - 1], dsc = dn * dn - pn * pn * Math.sin(adv) * Math.sin(adv);
+    var rn = dsc > 0 ? pn * Math.cos(adv) + Math.sqrt(dsc) : pn * 1.3;
+    return { xs: xs, ys: ys, ex: rn * Math.cos(th + adv), ey: rn * Math.sin(th + adv) };
+  }
+  function spiralFit(rad, pl, W, H) {   // largest scale that keeps every gear inside, the Heart pinned at the centre
+    var sc = 1e9, cx = W / 2, cy = H / 2, pad = SPIRAL.pad, q;
+    for (q = 0; q < rad.length; q++) {
+      var ro = rad[q] + ADDEN, x = pl.px[q], y = pl.py[q];
+      sc = Math.min(sc, (cx - pad) / Math.max(1e-6, ro - x), (W - cx - pad) / Math.max(1e-6, ro + x),
+        (cy - pad) / Math.max(1e-6, ro - y), (H - cy - pad) / Math.max(1e-6, ro + y));
+    }
+    return sc;
+  }
+  var DISC = (function () { var o = [], ga = PI * (3 - Math.sqrt(5)), k; for (k = 0; k < 40; k++) { var r = Math.sqrt((k + 0.5) / 40); o.push(Math.cos(k * ga) * r, Math.sin(k * ga) * r); } return o; })();
+  function spiralLayout(N) {
+    var rad = N.map(function (v) { return v / 2; }), n = N.length, pad = SPIRAL.pad, i;
+    var floorSc = SPIRAL.heart / (rad[0] + ADDEN), area = 0;
+    for (i = 0; i < n; i++) area += rad[i] * rad[i];
+    function place(ch, rot, mir) {
+      var c = Math.cos(rot), s = Math.sin(rot), px = [], py = [];
+      for (var q = 0; q < n; q++) { px.push(ch.xs[q] * c - mir * ch.ys[q] * s); py.push(ch.xs[q] * s + mir * ch.ys[q] * c); }
+      return { px: px, py: py, ex: ch.ex * c - mir * ch.ey * s, ey: ch.ex * s + mir * ch.ey * c };
+    }
+    function visScore(pl, W, H) {   // consecutive inner gears wholly on stage first, then visible gear area
+      var sc = Math.max(floorSc, spiralFit(rad, pl, W, H)), cx = W / 2, cy = H / 2, full = 0, run = true, va = 0;
+      for (var q = 0; q < n; q++) {
+        var ro = (rad[q] + ADDEN) * sc, x = cx + pl.px[q] * sc, y = cy + pl.py[q] * sc, inside = 0;
+        for (var m = 0; m < DISC.length; m += 2) {
+          var sx = x + DISC[m] * ro, sy = y + DISC[m + 1] * ro;
+          if (sx >= pad && sx <= W - pad && sy >= pad && sy <= H - pad) inside++;
+        }
+        var f = inside / (DISC.length / 2);
+        if (run && f > 0.999) full++; else run = false;
+        va += f * rad[q] * rad[q];
+      }
+      return full * 10 + 4 * va / area;
+    }
+    /* the tightest valid winding, and the orientation that does best across the representative stages: the
+       weakest stage counts double, so no common phone is sacrificed for the others */
+    var best = null, adv, rd, mi, tried = 0, k;
+    for (adv = SPIRAL.advMax; adv >= SPIRAL.advMin && tried < 2; adv -= 2) {
+      var ch = spiralChain(rad, adv * PI / 180);
+      if (!ch) continue;
+      tried++;
+      for (rd = 0; rd < 360; rd += 3) for (mi = -1; mi <= 1; mi += 2) {
+        var pl = place(ch, rd * PI / 180, mi), tot = 0, worst = 1e9;
+        for (k = 0; k < SPIRAL.reps.length; k++) { var v = visScore(pl, SPIRAL.reps[k][0], SPIRAL.reps[k][1]); tot += v; if (v < worst) worst = v; }
+        var score = tot + worst;
+        if (!best || score > best.score + 1e-9) best = { score: score, pl: pl, adv: adv, rot: rd, mir: mi };
+      }
+    }
+    return best;
+  }
+
   function computeLayout(tid) {
     var list = trainList(tid), W = S.W, H = S.H;
     if (!list || !list.length || W < 20 || H < 20) return null;
+    if (tid === 'main') return computeMain(list, W, H);
     var fam = FAM[tid] || FAM.main, N = drawnTeeth(tid, list), n = N.length, ADD = ADDEN;
     var rad = N.map(function (v) { return v / 2; });
     var pad = Math.max(12, Math.min(W, H) * 0.055);
@@ -8923,24 +9133,72 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       var cxm = 0, cym = 0; for (i = 0; i < n; i++) { cxm += best.xs[i]; cym += best.ys[i]; } cxm /= n; cym /= n;
       best.hx = W / 2 - cxm * sc3; best.hy = H / 2 - cym * sc3;
     }
-    var gears = [], oPrev = 0;
+    /* gear 0 is the one a new train starts with: keep it well clear of the stage edge (and of the faded rims) */
+    var want = Math.max(18, Math.min(W, H) * 0.1), x0 = best.hx + best.xs[0] * sc3, y0 = best.hy + best.ys[0] * sc3, ro0 = (rad[0] + ADD) * sc3;
+    var m0 = Math.min(x0 - ro0, W - x0 - ro0, y0 - ro0, H - y0 - ro0);
+    if (m0 < want) {   // shrink the whole train about the stage centre until it is
+      var dxc = x0 - W / 2, dyc = y0 - H / 2, f = 1, lo2 = 0.6, hi2 = 1, it2;
+      for (it2 = 0; it2 < 18; it2++) {
+        f = (lo2 + hi2) / 2;
+        var xx = W / 2 + dxc * f, yy = H / 2 + dyc * f, rr = ro0 * f;
+        if (Math.min(xx - rr, W - xx - rr, yy - rr, H - yy - rr) >= want) lo2 = f; else hi2 = f;
+      }
+      f = lo2;
+      best.hx = W / 2 + (best.hx - W / 2) * f; best.hy = H / 2 + (best.hy - H / 2) * f; sc3 *= f;
+    }
+    var gx = [], gy = [];
+    for (i = 0; i < n; i++) { gx.push(best.hx + best.xs[i] * sc3); gy.push(best.hy + best.ys[i] * sc3); }
+    return makeLayout(tid, N, rad, gx, gy, best.ph, sc3, W, H);
+  }
+  function makeLayout(tid, N, rad, gxs, gys, ph, sc3, W, H) {
+    var gears = [], oPrev = 0, n = N.length, i;
     var lx = W * 0.5 - W * 0.62, ly = H * 0.5 - H * 0.8, ld = Math.sqrt(W * W + H * H);
     for (i = 0; i < n; i++) {
       var o;
       if (i === 0) o = -PI / 2;
       else {   // rest pose: with every phase at 0 all neighbours interlock
-        var al = best.ph[i], uA = frac((al - oPrev) * N[i - 1] / TAU);
+        var al = ph[i], uA = frac((al - oPrev) * N[i - 1] / TAU);
         o = al + PI - (0.5 - uA) * TAU / N[i];
       }
       oPrev = o;
-      var gx = best.hx + best.xs[i] * sc3, gy = best.hy + best.ys[i] * sc3;
+      var gx = gxs[i], gy = gys[i];
       var dl = Math.sqrt((lx - gx) * (lx - gx) + (ly - gy) * (ly - gy));
       gears.push({
-        x: gx, y: gy, r: rad[i] * sc3, ro: (rad[i] + ADD) * sc3, N: N[i], o: o, dir: (i % 2 === 0) ? 1 : -1,
+        x: gx, y: gy, r: rad[i] * sc3, ro: (rad[i] + ADDEN) * sc3, N: N[i], o: o, dir: (i % 2 === 0) ? 1 : -1,
         la: Math.atan2(ly - gy, lx - gx), li: clamp(1.12 - dl / (ld * 1.9), 0.62, 1.05), style: styleFor(tid, i), mm: sc3
       });
+      visAnchor(gears[i], W, H);
     }
     return { gears: gears, scale: sc3, W: W, H: H };
+  }
+  /* how much of a gear is on the stage, and the centre of that visible part (an on-screen anchor for effects) */
+  function visAnchor(g, W, H) {
+    var m = 4, inside = 0, sx = 0, sy = 0, k;
+    for (k = 0; k < DISC.length; k += 2) {
+      var x = g.x + DISC[k] * g.ro, y = g.y + DISC[k + 1] * g.ro;
+      if (x >= m && x <= W - m && y >= m && y <= H - m) { inside++; sx += x; sy += y; }
+    }
+    g.vis = inside / (DISC.length / 2);
+    if (g.vis > 0.999 || !inside) { g.ax = clamp(g.x, m, W - m); g.ay = clamp(g.y, m, H - m); }
+    else { g.ax = sx / inside; g.ay = sy / inside; }
+  }
+  function computeMain(list, W, H) {
+    var N = mainTeeth(list.length), rad = N.map(function (v) { return v / 2; }), n = N.length, i;
+    var best = S.spiral && S.spiral.n === n ? S.spiral.best : null;
+    if (!best) { best = spiralLayout(N); S.spiral = { n: n, best: best }; }
+    if (!best) return null;
+    var sc = Math.max(SPIRAL.heart / (rad[0] + ADDEN), spiralFit(rad, best.pl, W, H));   // the scale is refit to every stage
+    var gx = [], gy = [], ph = [0];
+    for (i = 0; i < n; i++) { gx.push(W / 2 + best.pl.px[i] * sc); gy.push(H / 2 + best.pl.py[i] * sc); }
+    for (i = 1; i < n; i++) ph.push(Math.atan2(gy[i] - gy[i - 1], gx[i] - gx[i - 1]));
+    var L = makeLayout('main', N, rad, gx, gy, ph, sc, W, H);
+    /* the engraved spiral the gears stand on: a smooth curve through every arbor, carried one step past the last */
+    var gp = [];
+    for (i = 0; i < n; i++) gp.push([gx[i], gy[i]]);
+    gp.push([W / 2 + best.pl.ex * sc, H / 2 + best.pl.ey * sc]);
+    L.guide = gp;
+    L.adv = best.adv;
+    return L;
   }
   function layoutOf(tid) {
     var L = S.layouts[tid];
@@ -8996,8 +9254,19 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     if (sc === 1) main.drawImage(src, 0, 0, n, n, px, py, n, n); else main.drawImage(src, 0, 0, n, n, px, py, s, s);
     main.globalAlpha = 1;
   }
-  function composeCrisp(en, pal, ang, la, li, now, gi, flash) {
+  /* the part of a sprite blitted at (x, y) that lands on the canvas, in sprite pixels; null when all of it does.
+     Outer spiral gears run off the stage, so their per-frame compositing is clipped to what can be seen. */
+  function visRect(n, x, y, sc) {
+    if (sc !== 1 || !S.canvas) return null;
+    var d = S.dpr, px = Math.round(x * d - n / 2), py = Math.round(y * d - n / 2), cw = S.canvas.width, chh = S.canvas.height;
+    var x0 = Math.max(0, -px - 1), y0 = Math.max(0, -py - 1), x1 = Math.min(n, cw - px + 1), y1 = Math.min(n, chh - py + 1);
+    if (x0 <= 0 && y0 <= 0 && x1 >= n && y1 >= n) return null;
+    return [x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)];
+  }
+  function clipTo(g, vr) { g.save(); if (vr) { g.beginPath(); g.rect(vr[0], vr[1], vr[2], vr[3]); g.clip(); } }
+  function composeCrisp(en, pal, ang, la, li, now, gi, flash, vr) {
     var n = en.size, c = en.c, g = S.scratch.getContext('2d'), ge = S.scratchE.getContext('2d');
+    clipTo(g, vr); clipTo(ge, vr);
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, n, n);
     g.save(); g.translate(c, c); g.rotate(ang); g.drawImage(en.base, -c, -c); g.restore();
     g.globalCompositeOperation = 'source-atop'; g.globalAlpha = li;
@@ -9013,6 +9282,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     g.globalCompositeOperation = 'lighter'; g.globalAlpha = pal.edge * li;
     g.drawImage(S.scratchE, 0, 0, n, n, 0, 0, n, n);
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    g.restore(); ge.restore();
   }
   function drawStars(g, n, now, gi) {
     getStars();
@@ -9023,8 +9293,9 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     g.save(); g.globalAlpha = 0.35 + 0.35 * Math.sin(t * 1.7 + gi); g.translate(-oy * 0.6 + 40, ox * 0.5 + 17); g.fillStyle = S.starPat; g.fillRect(oy * 0.6 - 40, -ox * 0.5 - 17, n, n);
     g.restore();
   }
-  function composeBlur(en, pal, la, li, pa, now, gi, intensity, flash) {
+  function composeBlur(en, pal, la, li, pa, now, gi, intensity, flash, vr) {
     var n = en.size, c = en.c, g = S.scratch.getContext('2d');
+    clipTo(g, vr);
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, n, n);
     g.drawImage(en.blur, 0, 0);
     g.globalCompositeOperation = 'source-atop'; g.globalAlpha = li * 1.08;
@@ -9037,7 +9308,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     g.save(); g.translate(c, c); g.rotate(-pa * 0.57 + 2.1); g.scale(0.82, 0.82); g.drawImage(st, -c, -c, n, n); g.restore();
     if (flash > 0.01) { g.globalAlpha = flash * 0.4; g.fillStyle = 'rgb(' + pal.rim.map(Math.round).join(',') + ')'; g.fillRect(0, 0, n, n); }
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
-    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    g.restore();
   }
 
   function lockGlyph(ctx, x, y, u, a, t) {
@@ -9097,7 +9368,10 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       ctx.globalAlpha = 0.5 * gs.vis; ctx.drawImage(sh0, Math.round((Gp.x + ox) * d - sh0.width / 2), Math.round((Gp.y + oy) * d - sh0.height / 2));
       ctx.globalAlpha = gs.vis; ctx.translate(Math.round(Gp.x * d), Math.round(Gp.y * d)); ctx.rotate(Gp.o); ctx.drawImage(en.base, -en.c, -en.c);
       ctx.restore();
-      ctx.save(); ctx.setTransform(d, 0, 0, d, 0, 0); lockGlyph(ctx, Gp.x, Gp.y, Math.max(5, Gp.r * 0.3), 0.85 * gs.vis, now); ctx.restore();
+      /* the lock sits on the hub, or on the middle of what shows when the stage edge crops the gear */
+      var lu = Math.max(5, Math.min(Gp.r * 0.3, 16)), lx2 = Gp.vis < 0.999 ? Gp.ax : Gp.x, ly2 = Gp.vis < 0.999 ? Gp.ay : Gp.y;
+      lx2 = clamp(lx2, lu + 4, S.W - lu - 4); ly2 = clamp(ly2, lu + 4, S.H - lu - 4);
+      ctx.save(); ctx.setTransform(d, 0, 0, d, 0, 0); lockGlyph(ctx, lx2, ly2, lu, 0.85 * gs.vis, now); ctx.restore();
       return;
     }
     // owned
@@ -9125,10 +9399,11 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     ctx.restore();
 
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (b < 0.995) composeBlitCrisp(ctx, en, pal, ang, Gp, now, i, sc, (1 - b), gs.flash);
+    var vr = visRect(en.size, Gp.x, Gp.y, sc);
+    if (b < 0.995) composeBlitCrisp(ctx, en, pal, ang, Gp, now, i, sc, (1 - b), gs.flash, vr);
     if (b > 0.005) {
       if (!en.blur) { en.blur = buildBlur(en); en.px += en.size * en.size; S.cachePx += en.size * en.size; }
-      composeBlur(en, pal, Gp.la, Gp.li, gs.pa, now, i, clamp(0.5 + 0.5 * Math.min(om / 5, 1), 0, 1), gs.flash);
+      composeBlur(en, pal, Gp.la, Gp.li, gs.pa, now, i, clamp(0.5 + 0.5 * Math.min(om / 5, 1), 0, 1), gs.flash, vr);
       blit(ctx, S.scratch, en.size, Gp.x, Gp.y, sc, b);
     }
     ctx.restore();
@@ -9147,9 +9422,32 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     }
     drawPips(ctx, g, s, tid, i, Gp, g ? g.lvl : 0, capN, now, 1 - 0.55 * b);
   }
-  function composeBlitCrisp(ctx, en, pal, ang, Gp, now, gi, sc, alpha, flash) {
-    composeCrisp(en, pal, ang, Gp.la, Gp.li, now, gi, flash);
-    blit(ctx, S.scratch, en.size, Gp.x, Gp.y, sc, alpha);
+  /* A slow gear (rim moving under half a device pixel a frame) keeps its own lit composite and re-composes only once
+     its rim has moved half a pixel: in the early and mid game most outer gears barely turn, and the four-pass
+     compose is the bulk of the fill cost. Star-iron (moving starfield) and flashing gears always re-compose. */
+  function composeBlitCrisp(ctx, en, pal, ang, Gp, now, gi, sc, alpha, flash, vr) {
+    var n = en.size, cc = Gp._cc, vk = vr ? vr.join(',') : '';
+    var still = pal.kind !== 'star' && !(flash > 0.01);
+    var step = cc && cc.last != null ? Math.abs(wrapHalf((ang - cc.last) / TAU)) * TAU * en.c : 1e9;
+    if (cc) cc.last = ang;
+    if (still && cc && cc.ok && cc.en === en && cc.li === Gp.li && cc.vk === vk && Math.abs(wrapHalf((ang - cc.ang) / TAU)) * TAU * en.c < 0.5) {
+      blit(ctx, cc.cv, n, Gp.x, Gp.y, sc, alpha);
+      return;
+    }
+    composeCrisp(en, pal, ang, Gp.la, Gp.li, now, gi, flash, vr);
+    if (still && step < 0.5) {
+      if (!cc || !cc.cv || cc.cv.width < n) { if (cc && cc.cv) kill(cc.cv); cc = Gp._cc = { cv: mk(n, n), last: ang }; }
+      var g2 = cc.cv.getContext('2d');
+      g2.globalAlpha = 1; g2.globalCompositeOperation = 'copy';
+      g2.drawImage(S.scratch, 0, 0, n, n, 0, 0, n, n);
+      g2.globalCompositeOperation = 'source-over';
+      cc.ok = true; cc.en = en; cc.li = Gp.li; cc.vk = vk; cc.ang = ang;
+      blit(ctx, cc.cv, n, Gp.x, Gp.y, sc, alpha);
+      return;
+    }
+    if (!cc) Gp._cc = { cv: null, last: ang, ok: false };
+    else cc.ok = false;
+    blit(ctx, S.scratch, n, Gp.x, Gp.y, sc, alpha);
   }
 
   /* ------------------------------------------------------------------ Heart extras */
@@ -9250,6 +9548,36 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     ctx.restore();
   }
 
+  /* the spiral engraved into the plate, through every arbor: the promise of the gears still to come */
+  function guidePath(ctx, P, from, to) {
+    ctx.moveTo(P[from][0], P[from][1]);
+    for (var k = from; k < to; k++) {   // Catmull-Rom through the arbors, as cubic Beziers
+      var p0 = P[Math.max(0, k - 1)], p1 = P[k], p2 = P[k + 1], p3 = P[Math.min(P.length - 1, k + 2)];
+      ctx.bezierCurveTo(p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6, p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6, p2[0], p2[1]);
+    }
+  }
+  function drawGuide(ctx, L, firstLocked) {
+    var P = L.guide, d = S.dpr, n = P.length - 1, k, strong = firstLocked >= 0 ? 1 : 0.55;
+    ctx.save(); ctx.setTransform(d, 0, 0, d, 0, 0); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); guidePath(ctx, P, 0, n);
+    ctx.strokeStyle = 'rgba(0,0,0,' + (0.42 * strong).toFixed(3) + ')'; ctx.lineWidth = 3.2; ctx.stroke();
+    ctx.translate(0, 0.9); ctx.strokeStyle = 'rgba(232,186,104,' + (0.2 * strong).toFixed(3) + ')'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.translate(0, -0.9);
+    /* beyond the last gear the groove fades out */
+    var a = P[n - 1], b = P[n], fg = ctx.createLinearGradient(a[0], a[1], b[0], b[1]);
+    fg.addColorStop(0, 'rgba(232,186,104,' + (0.2 * strong).toFixed(3) + ')'); fg.addColorStop(1, 'rgba(232,186,104,0)');
+    ctx.beginPath(); guidePath(ctx, P, n - 1, n); ctx.setLineDash([2, 5]); ctx.strokeStyle = fg; ctx.lineWidth = 1.2; ctx.stroke(); ctx.setLineDash([]);
+    /* arbor posts where the locked gears will stand */
+    for (k = Math.max(1, firstLocked); firstLocked >= 0 && k < n; k++) {
+      var g = L.gears[k], rr = Math.max(3, g.r * 0.09);
+      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(g.x + 0.6, g.y + 0.9, rr + 1.4, 0, TAU); ctx.fill();
+      var pg = ctx.createRadialGradient(g.x - rr * 0.35, g.y - rr * 0.4, 0, g.x, g.y, rr);
+      pg.addColorStop(0, 'rgba(255,230,170,0.75)'); pg.addColorStop(0.6, 'rgba(190,140,60,0.6)'); pg.addColorStop(1, 'rgba(90,60,20,0.6)');
+      ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(g.x, g.y, rr, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+
   /* ------------------------------------------------------------------ frame */
   function updateGearState(s, tid, i, gs, dt, reduced) {
     var arr = s.trains && s.trains[tid], g = arr && arr[i], active = gearTrainActive(s, tid);
@@ -9283,6 +9611,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     if (!S.bg) rebuild();
     var reduced = !!(s.settings && s.settings.reducedMotion), d = S.dpr;
     var tid = (view && view.train) || 'main';
+    if (tid !== 'main' && !trainList(tid)) tid = 'main';   // a part without a train (the Spine) keeps the mechanism on stage
     S.train = tid;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     ctx.drawImage(S.bg, 0, 0);
@@ -9311,12 +9640,13 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 
     var owActive = tid === 'main' && s.overwind && s.overwind.active > 0;
     if (owActive) drawOverwindFx(ctx, s, Hp, now, reduced);
+    if (L.guide) drawGuide(ctx, L, firstLocked);
 
     for (i = n - 1; i >= 0; i--) {
       var Gp = L.gears[i], gs = getGS(tid, i);
       var g = s.trains && s.trains[tid] && s.trains[tid][i];
       if (palBase) pal = palBase; else pal = PAL[MAIN_PAL[clamp(g ? g.temper : 0, 0, MAIN_PAL.length - 1)]];
-      Gp.ghostA = firstLocked < 0 ? 0.4 : Math.max(0.22, 0.62 - 0.08 * (i - firstLocked));
+      Gp.ghostA = firstLocked < 0 ? 0.4 : Math.max(0.34, 0.72 - 0.06 * (i - firstLocked));
       if (i === 0) Gp.keyAng = Gp.o + Gp.dir * TAU * gs.disp;
       drawGear(ctx, s, tid, i, Gp, gs, pal, now, dt, reduced);
     }
@@ -9329,9 +9659,41 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     /* adaptive quality: when the CPU cost of drawing alone stays above budget (software-rasterised canvas), drop the
        backing-store resolution a step. Measured draw time only, never the caller's frame delta; sprite builds excluded. */
     if (t0 && S.builds === builds0) {
-      var cost = performance.now() - t0;
-      S.avg = S.avg ? S.avg + (cost - S.avg) * 0.05 : cost;
-      if (S.frame - S.lastGov > 240 && S.avg > 14 && S.q > 0.62) { S.q = Math.max(0.6, S.q * 0.8); S.lastGov = S.frame; S.avg = 0; resize(); }
+      var tn = performance.now(), cost = tn - t0;
+      S.avg = S.avg ? S.avg + (cost - S.avg) * 0.1 : cost;
+      if (!S.govT) S.govT = tn;
+      if (tn - S.govT >= 2000) {                       // judged on time (2 s windows), not frame counts
+        var nq = S.q, span = tn - S.govT;
+        S.govT = tn;
+        if (S.avg > 14 && S.q > 0.62) {
+          nq = clamp(S.q * Math.sqrt(10 / S.avg), 0.6, S.q * 0.9);   // straight to the quality that fits the budget
+          S.lowT = 0;
+        } else if (S.avg < 6 && S.q < 1) {
+          S.lowT = (S.lowT || 0) + span;
+          if (S.lowT >= 10000) { nq = Math.min(1, S.q * 1.15); S.lowT = 0; }   // recover once it has been cheap for 10 s
+        } else S.lowT = 0;
+        nq = Math.round(nq * 20) / 20;
+        if (nq !== S.q) { S.q = nq; S.lastGov = S.frame; S.avg = 0; resize(); return; }
+      }
+    }
+    if (tid === 'main' && t0 && S.builds === builds0 && performance.now() - t0 < 10) prewarm(s, L);
+  }
+
+  /* Tempering swaps a gear's metal, and a new metal is a new sprite (plus its 12-pass blur). Build the next metal of
+     a gear that is close to its cap ahead of time, one sprite per spare frame, so the Temper frame does not stall. */
+  function prewarm(s, L) {
+    var gears = s.trains && s.trains.main, MAXT = BAL.MAX_TEMPER || 4, d = S.dpr;
+    if (!gears) return;
+    for (var i = 0; i < gears.length && i < L.gears.length; i++) {
+      var g = gears[i];
+      if (!g || !(g.lvl > 0) || g.temper >= MAXT || g.temper + 1 >= MAIN_PAL.length) continue;
+      var capN = 0;
+      try { capN = I.sim && I.sim.cap ? numOf(I.sim.cap(s, i)) : 0; } catch (e) { capN = 0; }
+      if (!capN || g.lvl < capN - 3) continue;
+      var Gp = L.gears[i], spec = { kind: 'crisp', N: Gp.N, R: Math.max(6, Math.round(Gp.r * d)), pal: PAL[MAIN_PAL[g.temper + 1]], style: Gp.style, seed: hashStr('main' + i) };
+      var en = S.cache[spriteKey(spec)];
+      if (!en) { getSprite(spec); return; }
+      if (!en.blur && getGS('main', i).blur > 0.005) { en.blur = buildBlur(en); en.px += en.size * en.size; S.cachePx += en.size * en.size; return; }
     }
   }
 
@@ -9372,7 +9734,9 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   }
   function gearPos(t, i) {
     var L = layoutOf(t || 'main'); if (!L || !L.gears[i]) return null;
-    var g = L.gears[i]; return { x: g.x, y: g.y, r: g.ro };
+    /* x, y, r: the gear's true centre and tip radius (a cropped outer gear's centre can lie off the stage).
+       ax, ay: the middle of the part that is on the stage; vis: the fraction of the gear that is on the stage. */
+    var g = L.gears[i]; return { x: g.x, y: g.y, r: g.ro, ax: g.ax, ay: g.ay, vis: g.vis };
   }
   function hit(x, y) {
     var tid = S.train || (I.view && I.view.train) || 'main', L = layoutOf(tid), best = null, bd = 1e9;
@@ -9509,13 +9873,17 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   (function () {
     for (var i = 0; i < MAXP; i++) P.push({ on: false, type: 0, add: true, x: 0, y: 0, vx: 0, vy: 0, g: 0, drag: 0, life: 1, age: 0, size: 1, size1: 1, r: 0, vr: 0, a0: 1, c: null, pull: 0, tx: 0, ty: 0, lw: 2, v: 0 });
   })();
+  var DUMMY = { on: false };
   function alloc() {
+    if (live >= MAXP * Q()) return null;            // the cap follows quality: a struggling device is not handed 1400 sparks
+    live++;                                          // kept current between steps so one burst cannot overshoot the cap
     for (var k = 0; k < 40; k++) { pPtr = (pPtr + 1) % MAXP; if (!P[pPtr].on) return P[pPtr]; }
     pPtr = (pPtr + 1) % MAXP;
     return P[pPtr];
   }
   function mk(type, x, y, vx, vy, life, size, c) {
     var p = alloc();
+    if (!p) { DUMMY.on = false; return DUMMY; }      // callers may set fields on it: harmless, never drawn
     p.on = true; p.type = type; p.x = x; p.y = y; p.vx = vx; p.vy = vy; p.life = life; p.age = 0;
     p.size = size; p.size1 = size; p.c = col(c); p.g = 0; p.drag = 0; p.r = 0; p.vr = 0; p.a0 = 1;
     p.pull = 0; p.tx = 0; p.ty = 0; p.lw = 2; p.v = 0;
@@ -9676,6 +10044,11 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       popStamp.push(t0);
     }
     var p = null, i;
+    if (big) {                                       // engraved popups: at most three at once, never a stack
+      var nb = 0;
+      for (i = 0; i < MAXPOP; i++) if (POP[i].on && POP[i].k === KIND.gold) nb++;
+      if (nb >= 3) return null;
+    }
     for (i = 0; i < MAXPOP; i++) if (!POP[i].on) { p = POP[i]; break; }
     if (!p) { p = POP[0]; for (i = 1; i < MAXPOP; i++) if (POP[i].age > p.age) p = POP[i]; }
     // nudge away from a popup spawned moments ago near the same spot
@@ -9687,6 +10060,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     p.on = true; p.x = nx; p.y = ny; p.txt = String(text); p.k = k; p.age = 0; p.life = k.life;
     p.dir = rnd() < 0.5 ? -1 : 1; p.arc = rr(10, 22); p.sz = k.size;
     p.minY = typeof minY === 'number' ? minY : -1e9;   // fades out before rising past this line (the stage's top edge)
+    return p;
   }
   function stepPopups(dt) {
     var n = 0;
@@ -9742,7 +10116,12 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   function gearAnchor(t, i) {
     var r = stageRect(), gp = null;
     try { if (I.render && I.render.gearPos) gp = I.render.gearPos(t, i); } catch (err) { gp = null; }
-    if (r && r.width > 0 && gp && isFinite(gp.x) && isFinite(gp.y)) return { x: r.left + gp.x, y: r.top + gp.y, r: gp.r || 30 };
+    if (r && r.width > 0 && gp && isFinite(gp.x) && isFinite(gp.y)) {
+      var vx = isFinite(gp.ax) ? gp.ax : gp.x, vy = isFinite(gp.ay) ? gp.ay : gp.y;   // the visible part of a cropped gear
+      var gr = gp.r || 30;
+      if (gp.vis != null && gp.vis < 0.999) gr = Math.max(14, gr * Math.max(0.35, gp.vis));
+      return { x: r.left + vx, y: r.top + vy, r: gr };
+    }
     if (r && r.width > 0) return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: 30 };
     return { x: W / 2, y: H * 0.28, r: 30 };
   }
@@ -10854,6 +11233,14 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   }
 
+  var sabC = { t: -9, v: 0 };
+  function safeBottom() {                            // the home-indicator band, read from the tab bar's resolved padding
+    if (clock - sabC.t > 1) {
+      sabC.t = clock; sabC.v = 0;
+      try { var tb = hasDoc() && document.getElementById('tabbar'); if (tb) sabC.v = parseFloat(getComputedStyle(tb).paddingBottom) || 0; } catch (e) { sabC.v = 0; }
+    }
+    return sabC.v;
+  }
   function drawCine(c) {
     var t = c.t, TL = c.TL, g = ctx, i;
     cineState(c);
@@ -10932,11 +11319,11 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     if (t >= TL.blurb) drawBlurb(g, c, t, outA);
     // skip hint
     if (t > 1 && !c.skipped) {
-      var ha = sm((t - 1) / 0.7) * 0.4 * outA * (1 - sm((t - (TL.fade - 0.3)) / 0.3));
+      var ha = sm((t - 1) / 0.7) * 0.72 * outA * (1 - sm((t - (TL.fade - 0.3)) / 0.3));
       g.globalAlpha = ha; g.fillStyle = '#f3e9d2'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-      g.font = '600 11px system-ui, sans-serif';
+      g.font = '600 13px system-ui, sans-serif';
       if ('letterSpacing' in g) g.letterSpacing = '3px';
-      g.fillText('TAP TO CONTINUE', W / 2, H - 28);
+      g.fillText('TAP TO CONTINUE', W / 2, H - 28 - safeBottom());
       if ('letterSpacing' in g) g.letterSpacing = '0px';
     }
     g.restore();
@@ -11112,8 +11499,22 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       if (s.t >= s.dur) SC.splice(i, 1);
     }
   }
+  var appRc = { t: -9, r: null };
+  function appRect() {
+    if (clock - appRc.t > 0.5) {
+      if (!appEl && hasDoc()) appEl = document.getElementById('app');
+      appRc.r = appEl ? appEl.getBoundingClientRect() : null; appRc.t = clock;
+    }
+    return appRc.r;
+  }
   function drawScenes(layer) {
-    for (var i = 0; i < SC.length; i++) if (SC[i].layer === layer) SC[i].draw(ctx, SC[i].t);
+    var any = false, i;
+    for (i = 0; i < SC.length; i++) if (SC[i].layer === layer) { any = true; break; }
+    if (!any) return;
+    var ar = appRect(), clip = ar && ar.width > 40 && ar.width < W - 2;   // desktop: keep resets inside the phone column
+    if (clip) { ctx.save(); ctx.beginPath(); ctx.rect(ar.left, ar.top, ar.width, ar.height); ctx.clip(); }
+    for (i = 0; i < SC.length; i++) if (SC[i].layer === layer) SC[i].draw(ctx, SC[i].t);
+    if (clip) ctx.restore();
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
 
@@ -11258,9 +11659,17 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     });
   }
 
+  var lastReset = {}, RESET_GAP = { rewind: 1.6, overhaul: 2.2, awaken: 3 };
   function resetFx(tier) {
     if (!ctx) return;
     var a = heartAnchor(), r = rm();
+    /* repeats inside a scene's lifetime (auto-Rewind every second) get a ring, not another full scene */
+    if (clock - (lastReset[tier] == null ? -99 : lastReset[tier]) < (RESET_GAP[tier] || 2)) {
+      ring(a.x, a.y, a.r * 0.5, a.r * 3, 0.6, tier === 'rewind' ? '#f0b25a' : (tier === 'overhaul' ? '#4aa8ff' : '#e2d4ff'), 2.5, 0.8);
+      return;
+    }
+    lastReset[tier] = clock;
+    while (SC.length >= 3) SC.shift();
     if (tier === 'rewind') sceneRewind(a, r);
     else if (tier === 'overhaul') sceneOverhaul(a, r);
     else if (tier === 'awaken') sceneAwaken(a, r);
@@ -11341,16 +11750,29 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     ['#f4d27a', '#d9a441', '#fff1c4'], ['#e8f2ff', '#a9c9ea', '#ffffff'], ['#4aa8ff', '#7ff0ff', '#cfe8ff'],
     ['#b58cff', '#46e0c8', '#f0e4ff'], ['#fff1c4', '#ffffff', '#9fb6ff']
   ];
+  var tw = { t: -9, n: 0, p: null, tier: 0 };
   function onTemper(d) {
     if (skip() || !d) return;
     var tier = d.tier | 0, set = metalSet(tier), a = gearAnchor('main', d.i | 0);
+    var sr = stageRect(), top = sr ? sr.top : -1e9;
+    if (clock - tw.t < 0.4) {
+      /* auto-Temper fires several gears in one pass: one burst each (lite), one shared engraved popup */
+      tw.n++; tw.t = clock;
+      burst(a.x, a.y, { n: 14, color: set, speed: 260, life: 0.7, gravity: 300, glints: 2, shavings: 2 });
+      ring(a.x, a.y, a.r * 0.4, a.r * 2, 0.5, set[0], 2.5, 0.8);
+      if (tier > tw.tier) tw.tier = tier;
+      var nm = (bal().METALS || [])[tw.tier];
+      if (tw.p && tw.p.on) { tw.p.txt = 'TEMPERED ×' + tw.n + (nm ? ' · ' + nm.toUpperCase() : ''); tw.p.age = Math.min(tw.p.age, 0.2); }
+      return;
+    }
+    tw.t = clock; tw.n = 1; tw.tier = tier; tw.p = null;
     flash(set[0], 420, a.x, a.y);
     burst(a.x, a.y, { n: 62, color: set, speed: 340, life: 0.95, gravity: 300, glints: 8, shavings: tier ? 6 : 10 });
     ring(a.x, a.y, a.r * 0.5, a.r * 2.8, 0.7, set[0], 3.5, 0.95);
     ring(a.x, a.y, a.r * 0.3, a.r * 1.7, 0.5, '#ffffff', 2, 0.7);
     shake(0.26 + 0.06 * tier);
     var names = bal().METALS || [];
-    if (names[tier]) popup(a.x, a.y - a.r - 6, names[tier].toUpperCase(), 'gold');
+    if (names[tier]) tw.p = popup(a.x, Math.max(a.y - a.r - 6, top + 22), names[tier].toUpperCase(), 'gold', top);
   }
   function onGearUnlock(d) {
     if (skip() || !d) return;
@@ -11403,6 +11825,9 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   }
   function onReset(d) {
     if (skip() || !d) return;
+    /* the old run's Tick popups are stale: fade them now, and drop the pending Heart sum */
+    hr.sum = null;
+    for (var q = 0; q < MAXPOP; q++) { var pp = POP[q]; if (pp.on && pp.k === KIND.tick && pp.age < pp.life * 0.62) pp.age = pp.life * 0.62; }
     resetFx(d.tier);
     if (isZero(d.gain)) return;
     var kind = d.tier === 'rewind' ? 'cog' : (d.tier === 'overhaul' ? 'blue' : 'spark');
@@ -11526,6 +11951,9 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   api.aura = { set: auraSet, clear: auraClear };
   api.skipCinematic = function () { if (cine) { cine.t = Math.max(cine.t, 1); cinSkip(); } };
   api.cinematicActive = function () { return !!cine; };
+  /* true while the cinematic's backdrop fully covers the screen (from its fade-in until its fade-out): callers
+     can skip drawing what is hidden under it */
+  api.cinematicOpaque = function () { return !!cine && cine.t >= cine.TL.bg && cine.t < cine.fadeAt; };
   api.goldenActive = function () { return !!gold; };
   api.stats = function () { return { particles: live, popups: popLive, quality: Q(), cinematic: !!cine, golden: !!gold }; };
 
@@ -11969,6 +12397,8 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       else if (state === 'locked') { ico = 'lock'; amt = ''; }
       else if (cost && cost.amt != null) {
         ico = cost.res; amt = fmt(cost.amt);
+        /* until the first Rewind nothing else on screen says that a stopwatch price is Ticks: spell it out */
+        if (cost.res === 'ticks' && s.counts && !s.counts.rewinds && !s.counts.overhauls && !s.counts.awakens) amt += ' Ticks';
         if (info.n > 1 || (a.n === 'max' && info.n > 0)) mult = '×' + fmt(info.n, { int: true });
       }
       if (st.ico !== ico) { st.ico = ico; nIco.innerHTML = ico ? icon(ico) : ''; nIco.className = 'buy-ico' + (ico ? ' res-' + ico : ''); }
@@ -12163,6 +12593,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   }
 
   var CURS = ['cogs', 'blueprints', 'sparks'];
+  var CUR_USE = { cogs: 'struck by Rewinds, spent in the Workshop', blueprints: 'drawn by Overhauls, spent on the body', sparks: 'struck by Awakening, spent in the Menagerie' };
   var curNodes = {};
   function updateCurrencies(s) {
     for (var i = 0; i < CURS.length; i++) {
@@ -12170,13 +12601,16 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       var earned = s.tot && s.tot[r] && !bnZero(s.tot[r]);
       if (!n) {
         if (!earned) continue;
-        n = curNodes[r] = el('span', 'cur res-' + r + ' fade-in');
+        n = curNodes[r] = el('button', 'cur res-' + r + ' fade-in');
+        n.type = 'button';
         n.innerHTML = icon(r) + '<b class="num"></b>';
         n._b = n.lastChild;
-        n.title = resName(r);
+        n.setAttribute('aria-label', resName(r));
+        n._r = r;
         D.cur.appendChild(n);
       }
       setText(n._b, fmt(s.res[r]));
+      n.setAttribute('data-tip', resName(r) + ': ' + fmt(s.res[r]) + (CUR_USE[r] ? ', ' + CUR_USE[r] : ''));
     }
     var any = false;
     for (var k in curNodes) { any = true; break; }
@@ -12200,7 +12634,10 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
         n.innerHTML = '<span class="ring"><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-bg" cx="12" cy="12" r="10"/><circle class="ring-fg" cx="12" cy="12" r="10" stroke-dasharray="' + r2(RING) + '"/></svg><b class="num"></b></span><span class="hud-buff-name"></span>';
         n._fg = n.querySelector('.ring-fg'); n._n = n.querySelector('b'); n._nm = n.querySelector('.hud-buff-name');
         setText(n._nm, def ? def.name : id);
-        n.title = def ? def.name + ': ' + def.desc : id;
+        n.setAttribute('data-tip', def ? def.name + ': ' + def.desc : id);
+        n.setAttribute('role', 'button');
+        n.setAttribute('aria-label', def ? def.name + ': ' + def.desc : id);
+        if (def && def.desc) setText(n._nm, def.name + ' · ' + def.desc.replace(/^Ticks /, ''));
         D.chips.insertBefore(n, D.warp);
         buffMax[id] = b.t;
       }
@@ -12335,6 +12772,14 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     D.hint = byId('hint'); D.hintText = D.hint.querySelector('.hint-text'); D.hintFill = D.hint.querySelector('.hint-fill');
     D.toasts = byId('toasts'); D.modals = byId('modals');
     built = true;
+
+    /* nothing is hover-only: any control carrying data-tip says it on tap */
+    D.app.addEventListener('click', function (e) {
+      var tgt = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+      if (!tgt) return;
+      var tip = tgt.getAttribute('data-tip');
+      if (tip) { emitUi('tap'); ui.toast(tip); }
+    });
 
     /* warp chip lives at the end of the chip row */
     D.warp = el('button', 'hud-chip hud-warp');
@@ -12733,7 +13178,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       action: { k: 'pawl' },
       title: 'Fit the Pawl',
       desc: 'The Heart turns without your hand',
-      showPct: false
+      showPct: true
     });
     buy.classList.add('mech-pawl-buy');
     c.appendChild(buy);
@@ -12789,7 +13234,8 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     setText(ow._val, val);
     var fw = Math.round(f * 200) / 200;
     if (ow._f !== fw) { ow._f = fw; ow._fill.style.transform = 'scaleX(' + fw + ')'; }
-    setAttr(ow, 'title', st === 'ready' ? 'Hold the gears to Overwind' : st === 'sealed' ? 'No Overwind in this challenge' : 'Overwind');
+    setAttr(ow, 'data-tip', st === 'ready' ? 'Overwind is ready: press and hold the gears' : st === 'sealed' ? 'No Overwind in this challenge' :
+      st === 'active' ? 'Overwound: every gear turns faster for a few seconds' : 'Overwind is charging. When it is ready, hold the gears to wind it');
   }
 
   /* ---------- gear rows ---------- */
@@ -13277,18 +13723,20 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 
   /* hero motif: two meshed wheels turning against each other (periods keep the tooth ratio, so they stay meshed) */
   function heroCogs() {
+    /* each wheel is its own <svg>, rotated as an element: a CSS transform on an SVG child is not composited in
+       Chromium and forces a layout every frame, a transform on the <svg> box is */
     var big = wheelD(46, 54, 36, 30, 14, 5, 6.500), small = wheelD(94, 30, 22, 17.500, 8, 4, 4);
-    return '<svg class="ws-cogs" viewBox="0 0 130 100" aria-hidden="true" focusable="false">' +
-      '<defs>' +
-      '<linearGradient id="ws-brass-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4d27a"/><stop offset=".45" stop-color="#b8832f"/><stop offset="1" stop-color="#6e4612"/></linearGradient>' +
-      '<linearGradient id="ws-brass-b" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb08a"/><stop offset=".5" stop-color="#d17c35"/><stop offset="1" stop-color="#7a3a14"/></linearGradient>' +
-      '<radialGradient id="ws-hub" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#fff4cf"/><stop offset=".5" stop-color="#d9a441"/><stop offset="1" stop-color="#6e4612"/></radialGradient>' +
-      '</defs>' +
-      '<g class="ws-spin-a" style="transform-origin:46px 54px"><path d="' + big + '" fill="url(#ws-brass-a)" fill-rule="evenodd" stroke="#2a1a0a" stroke-width="1"/>' +
-      '<circle cx="46" cy="54" r="11" fill="url(#ws-hub)" stroke="#2a1a0a" stroke-width="1"/><circle cx="46" cy="54" r="3.600" fill="#2a1a0a"/></g>' +
-      '<g transform="rotate(-20 94 30)"><g class="ws-spin-b" style="transform-origin:94px 30px"><path d="' + small + '" fill="url(#ws-brass-b)" fill-rule="evenodd" stroke="#2a1a0a" stroke-width="1"/>' +
-      '<circle cx="94" cy="30" r="7" fill="url(#ws-hub)" stroke="#2a1a0a" stroke-width="1"/><circle cx="94" cy="30" r="2.400" fill="#2a1a0a"/></g></g>' +
-      '</svg>';
+    function hub(id) { return '<radialGradient id="' + id + '" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#fff4cf"/><stop offset=".5" stop-color="#d9a441"/><stop offset="1" stop-color="#6e4612"/></radialGradient>'; }
+    return '<div class="ws-cogs" aria-hidden="true">' +
+      '<svg class="ws-spin-a" viewBox="9 17 74 74" focusable="false" style="left:' + (9 / 1.3) + '%;top:17%;width:' + (74 / 1.3) + '%;height:74%">' +
+      '<defs><linearGradient id="ws-brass-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4d27a"/><stop offset=".45" stop-color="#b8832f"/><stop offset="1" stop-color="#6e4612"/></linearGradient>' + hub('ws-hub-a') + '</defs>' +
+      '<path d="' + big + '" fill="url(#ws-brass-a)" fill-rule="evenodd" stroke="#2a1a0a" stroke-width="1"/>' +
+      '<circle cx="46" cy="54" r="11" fill="url(#ws-hub-a)" stroke="#2a1a0a" stroke-width="1"/><circle cx="46" cy="54" r="3.600" fill="#2a1a0a"/></svg>' +
+      '<svg class="ws-spin-b" viewBox="71 7 46 46" focusable="false" style="left:' + (71 / 1.3) + '%;top:7%;width:' + (46 / 1.3) + '%;height:46%">' +
+      '<defs><linearGradient id="ws-brass-b" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb08a"/><stop offset=".5" stop-color="#d17c35"/><stop offset="1" stop-color="#7a3a14"/></linearGradient>' + hub('ws-hub-b') + '</defs>' +
+      '<g transform="rotate(-20 94 30)"><path d="' + small + '" fill="url(#ws-brass-b)" fill-rule="evenodd" stroke="#2a1a0a" stroke-width="1"/>' +
+      '<circle cx="94" cy="30" r="7" fill="url(#ws-hub-b)" stroke="#2a1a0a" stroke-width="1"/><circle cx="94" cy="30" r="2.400" fill="#2a1a0a"/></g></svg>' +
+      '</div>';
   }
 
   /* the sealed workshop: an arched door, banded and padlocked, light leaking from the seam, wheels turning in the dark */
@@ -13568,10 +14016,10 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
         setText(R.peak, 'measuring…'); setHtml(R.trend, '');
       } else {
         var past = peak.v > 0 && rate < peak.v * 0.92;
-        setText(R.peak, 'peak ' + fmtRate(peak.v));
+        setText(R.peak, (past ? 'below peak ' : 'peak ') + fmtRate(peak.v));
         setHtml(R.trend, past ? CHEV_DOWN : CHEV_UP);
         setCls(R.trend, 'is-down', past);
-        setAttr(R.trend, 'title', past ? 'Below this run’s peak' : 'At or near this run’s peak');
+        setAttr(R.trend, 'aria-label', past ? 'Below this run’s peak' : 'At or near this run’s peak');
       }
       setText(R.rwSub, '+' + fmt(gain, { int: true }) + ' Cogs');
     }
@@ -13741,7 +14189,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     if (c.ico !== ico) { c.ico = ico; c.costIco.innerHTML = ico ? uiIcon(ico) : ''; c.costIco.className = 'ws-cost-ico' + (ico ? ' res-' + (ico === 'check' ? 'check' : ico) : ''); }
     setText(c.cost, amt);
 
-    /* exact +x% Ticks/s, throttled; shown for income upgrades always and for anything else whenever it is non-zero */
+    /* exact +x% Ticks/s, throttled; always shown while the item can be bought */
     var wantPct = state === 'afford' || state === 'poor';
     var pctShown = false;
     if (wantPct && I.econ && I.econ.pct) {
@@ -13751,7 +14199,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
         try { c.pctVal = I.econ.pct(s, a); } catch (e3) { errOnce('pct', e3); c.pctVal = null; }
       }
       var p = c.pctVal;
-      if (p != null && (c.income || Math.abs(p) > 1e-9) && I.fmtPct) {
+      if (p != null && I.fmtPct) {          // every buyable shows its exact figure, +0% included (CONTRACT §6)
         pctShown = true;
         setText(c.pctB, I.fmtPct(p));
         setCls(c.pct, 'is-zero', !p);
@@ -13800,6 +14248,11 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     var r = { def: def, node: n, title: n.querySelector('.ws-arow-title'), sub: n.querySelector('.ws-arow-sub'), tog: n.querySelector('.ws-tog') };
     r.title.textContent = def.title;
     r.tog.setAttribute('aria-label', def.title);
+    /* the whole row label is the control, not just the 52 px switch */
+    n.querySelector('.ws-arow-main').addEventListener('click', function (e) {
+      if (e.target && e.target.closest && e.target.closest('.ws-tog')) return;
+      r.tog.click();
+    });
     r.tog.addEventListener('click', function () {
       var s = cur();
       if (!s || !s.auto || !s.auto[def.key]) return;
@@ -14188,38 +14641,78 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     void P; void id; void i; void t;
   }
 
-  /* anchors in figure units for leader dots and resource glows */
-  var DOT = { head: [-0.04, 0.105], lungs: [-0.075, 0.335], heart: [0.022, 0.35], spine: [0.0, 0.5], larm: [-0.245, 0.48], rarm: [0.245, 0.48], legs: [-0.075, 0.78] };
+  /* anchors in figure units (x from the centre line, y from the crest: see I.fx.drawAutomaton) for leader dots
+     and resource glows */
+  var DOT = { head: [0.05, 0.1], heart: [0.018, 0.348], lungs: [-0.085, 0.338], spine: [0, 0.5], larm: [-0.198, 0.565], rarm: [0.198, 0.565], legs: [-0.075, 0.8] };
   var GLOW = {
-    head: [[0, 0.115, 0.1]], heart: [[0, 0.343, 0.085]], lungs: [[-0.075, 0.335, 0.09], [0.075, 0.335, 0.09]],
-    larm: [[-0.235, 0.42, 0.11]], rarm: [[0.235, 0.42, 0.11]], legs: [[-0.07, 0.78, 0.13], [0.07, 0.78, 0.13]], spine: [[0, 0.46, 0.08]]
+    head: [[0, 0.115, 0.11]], heart: [[0, 0.343, 0.09]], lungs: [[-0.075, 0.335, 0.095], [0.075, 0.335, 0.095]],
+    larm: [[-0.2, 0.47, 0.13]], rarm: [[0.2, 0.47, 0.13]], legs: [[-0.07, 0.78, 0.14], [0.07, 0.78, 0.14]], spine: [[0, 0.46, 0.09]]
   };
 
   /* ====================================================================
-     hub layout: seven callouts in four stacks around the figure
+     hub layout: two tidy columns of callouts flanking the figure. Each callout sits level with its part, on
+     the part's own side; where plates would collide, the colliding run is spread evenly about the mean of
+     its parts' heights, so no one callout drifts far from its part, the leaders stay short and none cross.
+     Left: Lungs (chest), Spine (mid-torso), Left Arm (wrist), Legs. Right: Head (crown), Heart (chest),
+     Right Arm (wrist) and, level with the feet, the "n / 7 built" engraving.
      ==================================================================== */
-  var CH_N = 46, CH_X = 58, GAP = 5, EDGE = 2, CH_MAX = 128;
-  var ZONES = [
-    { side: 'L', ids: ['head', 'lungs'], row: 0, inner: { head: function (cx, fh) { return cx - fh * 0.075 - 14; }, lungs: function (cx, fh) { return cx - fh * 0.178; } } },
-    { side: 'R', ids: ['heart', 'plate'], row: 0, inner: { heart: function (cx, fh) { return cx + fh * 0.075 + 14; }, plate: function (cx, fh) { return cx + fh * 0.178; } } },
-    { side: 'L', ids: ['larm', 'legs'], row: 1, inner: { larm: function (cx, fh) { return cx - fh * 0.15 - 8; }, legs: function (cx, fh) { return cx - fh * 0.15 - 8; } } },
-    { side: 'R', ids: ['spine', 'rarm'], row: 1, inner: { spine: function (cx, fh) { return cx + fh * 0.15 + 8; }, rarm: function (cx, fh) { return cx + fh * 0.15 + 8; } } }
-  ];
+  var CH_N = 48, CH_X = 84, CH_P = 44, GAP = 6, EDGE = 2, FIG_HALF = 0.25, FIG_GAP = 8;
+  var COLS = {
+    L: [{ id: 'lungs' }, { id: 'spine' }, { id: 'larm' }, { id: 'legs' }],
+    R: [{ id: 'head', y: 0.02, top: true }, { id: 'heart' }, { id: 'rarm' }, { id: 'plate', y: 0.93 }]
+  };
+  /* 1-D placement: items (in order) want their centres at .a; returns tops with no overlaps inside [lo, hi] */
+  function spreadColumn(items, lo, hi) {
+    var blocks = [], k, j;
+    function place(bl) {   // least squares: top = mean(anchor - offset of the item inside the block)
+      var sum = 0, off = 0, T = 0;
+      for (j = 0; j < bl.items.length; j++) { var it = bl.items[j]; sum += it.a - (off + it.h / 2); off += it.h + GAP; }
+      T = off - GAP;
+      bl.T = T;
+      bl.top = clamp(sum / bl.items.length, lo, Math.max(lo, hi - T));
+    }
+    for (k = 0; k < items.length; k++) {
+      var nb = { items: [items[k]] };
+      place(nb);
+      blocks.push(nb);
+      while (blocks.length > 1) {
+        var b1 = blocks[blocks.length - 2], b2 = blocks[blocks.length - 1];
+        if (b2.top >= b1.top + b1.T + GAP) break;
+        b1.items = b1.items.concat(b2.items); blocks.pop(); place(b1);
+      }
+    }
+    blocks.forEach(function (bl) { var y = bl.top; bl.items.forEach(function (it) { it.y = y; y += it.h + GAP; }); });
+  }
   function computeLayout(W, kinds) {
-    var fh = clamp(W * 1.2, 380, 470), top = 12, cx = W / 2;
-    var out = { W: W, fh: fh, top: top, cx: cx, H: Math.round(top + fh + 18), rects: {} };
-    ZONES.forEach(function (z) {
-      var y = z.row === 0 ? 0 : top + fh * 0.665;
-      z.ids.forEach(function (id) {
-        var h = kinds[id] === 'next' ? CH_X : CH_N;
-        var inner = z.inner[id](cx, fh);
-        var w = Math.min(z.side === 'L' ? inner - EDGE : W - EDGE - inner, CH_MAX);
-        var x = z.side === 'L' ? EDGE : W - EDGE - w;
-        out.rects[id] = { x: x, y: y, w: w, h: h, side: z.side };
-        y += h + GAP;
+    var cw = Math.round(clamp(W * 0.27, 90, 132));
+    var fh = Math.round(clamp((W - 2 * EDGE - 2 * cw - 2 * FIG_GAP) / (2 * FIG_HALF), 250, 470));
+    var top = 10, cx = W / 2, bottom = top + fh;
+    var out = { W: W, fh: fh, top: top, cx: cx, cw: cw, rects: {}, anchors: {} }, maxY = 0;
+    ['L', 'R'].forEach(function (side) {
+      var col = COLS[side], items = [], k;
+      for (k = 0; k < col.length; k++) {
+        var id = col[k].id, h = id === 'plate' ? CH_P : (kinds[id] === 'next' ? CH_X : CH_N);
+        var ay = top + fh * (col[k].y != null ? col[k].y : DOT[id][1]);
+        if (col[k].top) ay += h / 2;   /* the head plate lines up with the crown, not the eyes */
+        items.push({ id: id, h: h, a: ay, y: 0 });
+        out.anchors[id] = ay;
+      }
+      spreadColumn(items, 0, bottom + 6);
+      items.forEach(function (it) {
+        var x = side === 'L' ? EDGE : W - EDGE - cw;
+        out.rects[it.id] = { x: x, y: Math.round(it.y), w: cw, h: it.h, side: side };
+        maxY = Math.max(maxY, it.y + it.h);
       });
     });
+    out.H = Math.round(Math.max(bottom + 16, maxY + 8));
     return out;
+  }
+  /* the leader for a callout: from the plate's inner edge, a short level stub, then straight to the part */
+  function leaderOf(L, id) {
+    var r = L.rects[id], d = DOT[id];
+    if (!r || !d) return null;
+    var dir = r.side === 'L' ? 1 : -1, x0 = r.side === 'L' ? r.x + r.w : r.x, y0 = r.y + r.h / 2;
+    return [x0, y0, x0 + dir * 7, y0, L.cx + d[0] * L.fh, L.top + d[1] * L.fh];
   }
 
   /* ====================================================================
@@ -14363,7 +14856,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       toast('Needs ' + fmt(need) + ' more Blueprint' + (need.eq && need.eq(1) ? '' : 's') + '.', 'warn');
       return;
     }
-    var first = !(s.seen && s.seen['cine:' + p.id]);
+    var first = true;                                  // a manual build always gets its cinematic (Beetle auto-builds get a flash)
     P.busy = true;
     var ok = false;
     try { ok = !!I.act(s, { k: 'build' }); } catch (e) { errOnce('build', e); }
@@ -14430,7 +14923,8 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       return name + '<span class="am-chip-val">' + ic + '<b class="num am-chip-amt"></b></span>';
     }
     if (kind === 'next') {
-      return name + '<span class="am-chip-build"><span class="am-chip-bt">Build</span><span class="am-chip-cost"><span class="res-blueprints">' + icon('blueprints') + '</span><b class="num am-chip-amt"></b></span></span>';
+      return name + '<span class="am-chip-val am-chip-cost"><span class="am-chip-pct num"></span><span class="res-blueprints">' + icon('blueprints') + '</span><b class="num am-chip-amt"></b></span>' +
+        '<span class="am-chip-build"><span class="am-chip-bt">Build</span></span>';
     }
     return name + '<span class="am-chip-val"><span class="am-chip-lock">' + icon('lock') + '</span><b class="num am-chip-amt"></b></span>';
   }
@@ -14446,6 +14940,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
         b.innerHTML = chipMarkup(p, kind, afford);
         b._amt = b.querySelector('.am-chip-amt');
         b._amt._t = null;
+        b._pct = b.querySelector('.am-chip-pct');
         b.classList.toggle('is-built', kind === 'built');
         b.classList.toggle('is-next', kind === 'next');
         b.classList.toggle('is-lock', kind === 'lock');
@@ -14458,7 +14953,15 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
         if (p.res) txt = fmt(s.res[p.res]);
         else txt = (I.body && I.body.vertebrae ? I.body.vertebrae(s) : 0) + ' / ' + (BAL.VERTEBRAE ? BAL.VERTEBRAE.length : 0);
       } else txt = fmt(I.body && I.body.partCost ? I.body.partCost(i) : p.cost);
+      if (b._pct) {
+        var pv = 0;
+        try { pv = I.econ && I.econ.pct ? I.econ.pct(s, { k: 'build' }) : 0; } catch (e2) { pv = 0; }
+        setText(b._pct, I.fmtPct ? I.fmtPct(pv || 0) : '+0%');
+        b._pct.setAttribute('aria-label', (I.fmtPct ? I.fmtPct(pv || 0) : '+0%') + ' Ticks per second');
+      }
       setText(b._amt, txt);
+      setCls(b, 'is-long', txt.length > 6);
+      setCls(b, 'is-xlong', txt.length > 7);
     });
     setText(H.plate._n, String(Math.min(s.built, PARTS.length)));
     setCls(H.plate, 'is-done', s.built >= PARTS.length);
@@ -14480,7 +14983,8 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       try {
         var x = gain.add(1).div(M.blueprints).log10();
         var te = Math.max(goalE, goalE + BAL.BP_DIV * x);
-        next = 'Gain now +' + fmt(gain) + ' Blueprint' + (gain.eq(1) ? '' : 's') + '. The next one comes at ' + fmt(pow10(te)) + ' Ticks.';
+        if (gain.log10() < 6) next = 'Gain now +' + fmt(gain) + ' Blueprint' + (gain.eq(1) ? '' : 's') + '. The next one comes at ' + fmt(pow10(te)) + ' Ticks.';
+        else next = 'Gain now +' + fmt(gain) + ' Blueprints. It grows ×10 each time Ticks rise ×' + fmt(pow10(BAL.BP_DIV), { notation: 'sci' }) + '.';   // one Blueprint more is below the precision of the Tick count
       } catch (e) { next = ''; }
     }
     setText(O.next, next);
@@ -14508,7 +15012,9 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     H.raf = 0;
     if (!P.shown || P.view !== 'hub' || !P.visible) return;
     var s = I.S;
-    if (s && !(typeof document !== 'undefined' && document.hidden)) {
+    var covered = !!(I.fx && I.fx.cinematicOpaque && I.fx.cinematicOpaque());   // hidden under the cinematic
+    if (covered) H.needDraw = true;                                             // redraw as soon as it fades
+    if (s && !covered && !(typeof document !== 'undefined' && document.hidden)) {
       var rm = reduced(s);
       if (!H.t0) H.t0 = now;
       if (rm) {
@@ -14575,7 +15081,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       for (j = 0; j < spots.length; j++) {
         var sx = cx + spots[j][0] * fh, sy = top + spots[j][1] * fh + (an ? br * 0.4 : 0), rad = spots[j][2] * fh;
         var gg = c.createRadialGradient(sx, sy, 0, sx, sy, rad);
-        gg.addColorStop(0, 'rgba(' + rgb + ',' + (0.2 * pul) + ')'); gg.addColorStop(1, 'rgba(' + rgb + ',0)');
+        gg.addColorStop(0, 'rgba(' + rgb + ',' + (0.34 * pul).toFixed(3) + ')'); gg.addColorStop(0.45, 'rgba(' + rgb + ',' + (0.14 * pul).toFixed(3) + ')'); gg.addColorStop(1, 'rgba(' + rgb + ',0)');
         c.fillStyle = gg; c.fillRect(sx - rad, sy - rad, rad * 2, rad * 2);
       }
     });
@@ -14583,22 +15089,25 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 
     /* leader lines */
     PARTS.forEach(function (p, i) {
-      var r = L.rects[p.id], d = DOT[p.id];
-      if (!r || !d) return;
-      var dir = r.side === 'L' ? 1 : -1;
-      var x0 = r.side === 'L' ? r.x + r.w : r.x, y0 = r.y + r.h / 2;
-      var tx = cx + d[0] * fh, ty = top + d[1] * fh;
+      var ld = leaderOf(L, p.id);
+      if (!ld) return;
+      var tx = ld[4], ty = ld[5];
       var kind = i < s.built ? 'built' : (i === s.built ? 'next' : 'lock');
       var rgb = rgbOf(p);
       c.lineCap = 'round'; c.lineJoin = 'round';
-      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0 + dir * 10, y0); c.lineTo(tx, ty);
-      c.strokeStyle = 'rgba(0,0,0,0.55)'; c.lineWidth = 3; c.setLineDash([]); c.stroke();
-      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0 + dir * 10, y0); c.lineTo(tx, ty);
+      c.beginPath(); c.moveTo(ld[0], ld[1]); c.lineTo(ld[2], ld[3]); c.lineTo(tx, ty);
+      c.strokeStyle = 'rgba(0,0,0,0.55)'; c.lineWidth = kind === 'next' ? 3.6 : 3; c.setLineDash([]); c.stroke();
+      c.beginPath(); c.moveTo(ld[0], ld[1]); c.lineTo(ld[2], ld[3]); c.lineTo(tx, ty);
       if (kind === 'built') { c.strokeStyle = 'rgba(' + rgb + ',0.85)'; c.lineWidth = 1.1; }
-      else if (kind === 'next') { c.strokeStyle = 'rgba(244,210,122,' + (an ? 0.5 + 0.4 * Math.sin(T * 3.2) : 0.8) + ')'; c.lineWidth = 1.2; }
+      else if (kind === 'next') { c.strokeStyle = 'rgba(244,210,122,' + (an ? 0.62 + 0.33 * Math.sin(T * 3.2) : 0.85) + ')'; c.lineWidth = 1.6; }
       else { c.strokeStyle = 'rgba(160,140,100,0.38)'; c.lineWidth = 1; c.setLineDash([3, 3]); }
       c.stroke(); c.setLineDash([]);
-      c.beginPath(); c.arc(tx, ty, kind === 'next' ? 3.4 : 2.6, 0, 6.2832);
+      if (kind === 'next') {   /* the part waiting to be built: a slow beacon on the figure */
+        var bp = an ? (T * 0.7) % 1 : 0.35;
+        c.beginPath(); c.arc(tx, ty, 4 + bp * 14, 0, 6.2832);
+        c.strokeStyle = 'rgba(244,210,122,' + (0.55 * (1 - bp)).toFixed(3) + ')'; c.lineWidth = 1.4; c.stroke();
+      }
+      c.beginPath(); c.arc(tx, ty, kind === 'next' ? 3.6 : 2.6, 0, 6.2832);
       c.fillStyle = kind === 'built' ? 'rgb(' + rgb + ')' : (kind === 'next' ? '#f4d27a' : 'rgba(160,140,100,0.7)');
       c.fill();
       c.strokeStyle = 'rgba(0,0,0,0.75)'; c.lineWidth = 1; c.stroke();
@@ -14856,7 +15365,16 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   };
   ui.automaton = {
     open: function (id) { panel.go(id); },
-    hub: function () { panel.go('hub'); }
+    hub: function () { panel.go('hub'); },
+    /* the current hub geometry (stage px): callout rects and leader polylines [x0,y0, x1,y1, x2,y2], for tests */
+    geometry: function () {
+      var L = P.hub && P.hub.layout, out = { rects: {}, leaders: {} };
+      if (!L) return null;
+      Object.keys(L.rects).forEach(function (k) { var r = L.rects[k]; out.rects[k] = { x: r.x, y: r.y, w: r.w, h: r.h, side: r.side }; });
+      PARTS.forEach(function (p) { out.leaders[p.id] = leaderOf(L, p.id); });
+      out.fh = L.fh; out.cx = L.cx; out.top = L.top; out.W = L.W; out.H = L.H; out.anchors = L.anchors;
+      return out;
+    }
   };
 
   /* ====================================================================
@@ -14925,14 +15443,17 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
         var eff = 1;
         try { eff = c.def.eff[0][1](lvl, s); } catch (e) { eff = 1; }
         var effKey = c.def.eff[0][0];
-        setText(c.now, lvl > 0 ? 'Now ×' + fmt(eff) : 'Not yet awakened');
+        var nxt = 1;
+        try { nxt = c.def.eff[0][1](lvl + 1, s); } catch (e0) { nxt = 1; }
+        setText(c.now, (lvl > 0 ? 'Now ×' + fmt(eff) : 'Not yet awakened') + (state !== 'locked' ? ' · next ×' + fmt(nxt) : ''));
         setText(c.cost, info.locked ? info.locked : (cost ? fmt(cost.amt) : ''));
         setCls(c.costBox, 'is-text', !!info.locked);
         var p = 0;
         if (state !== 'locked') { try { p = I.econ.pct(s, a); } catch (e1) { p = 0; } }
-        if (state !== 'locked' && p > 0) { setText(c.pctB, I.fmtPct(p)); setText(c.pctU, 'Ticks/s'); }
-        else if (state !== 'locked') { setText(c.pctB, '×' + fmt(c.def.eff[0][1](lvl + 1, s)) + ' next'); setText(c.pctU, effKey === 'cogs' ? 'Cogs' : effKey); }
+        void effKey;
+        if (state !== 'locked') { setText(c.pctB, I.fmtPct(p || 0)); setText(c.pctU, 'Ticks/s'); }
         else { setText(c.pctB, ''); setText(c.pctU, ''); }
+        setCls(c.pct, 'is-zero', !(p > 0));
       }
       void rate;
       setCls(this.card, 'is-beat', true);
@@ -15556,7 +16077,8 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
         sv('rect', { x: r1(-w / 2), y: r1(-h / 2), width: r1(w), height: r1(h), rx: r1(h * 0.42), fill: 'url(#' + id + 'lit)' }, lit);
         sv('path', { 'class': 'pp-vb-shine', d: 'M' + r1(-w / 2 + h * 0.45) + ' ' + r1(-h / 2 + 1.6) + 'H' + r1(w / 2 - h * 0.45) }, lit);
         sv('circle', { 'class': 'pp-stud', r: r1(Math.max(1.5, h * 0.2)) }, g);
-        sv('rect', { 'class': 'pp-vhit', x: r1(-w / 2 - 8), y: -8, width: r1(w + 16), height: 16 }, g);
+        var hw = Math.max(w + 16, 46);                 // small top vertebrae still get a full-width target (rows below are the other path)
+        sv('rect', { 'class': 'pp-vhit', x: r1(-hw / 2), y: -11, width: r1(hw), height: 22 }, g);
         (function (idx) { g.addEventListener('click', function () { V.select(idx, true); }); })(i);
         V.vs.push(g);
       }
@@ -15831,8 +16353,8 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
         setText(note, owned ? 'This thought is part of you now.' : (lockedMsg ? lockedMsg + '.' : (can ? '' : 'Not enough Thought yet.')));
         setHidden(note, listed || !(owned || lockedMsg || !can));
         var pv = 0;
-        if (!owned && can && I.econ && I.econ.pct) { try { pv = I.econ.pct(s, { k: 'mind', id: d.id }); } catch (e) { pv = 0; } }
-        if (pv > 0) { setText(pct, (I.fmtPct ? I.fmtPct(pv) : '+' + Math.round(pv * 100) + '%') + ' Ticks/s'); setHidden(pct, false); } else setHidden(pct, true);
+        if (!owned && I.econ && I.econ.pct) { try { pv = I.econ.pct(s, { k: 'mind', id: d.id }); } catch (e) { pv = 0; } }
+        if (!owned) { setText(pct, (I.fmtPct ? I.fmtPct(pv || 0) : '+' + Math.round((pv || 0) * 100) + '%') + ' Ticks/s'); setHidden(pct, false); } else setHidden(pct, true);
         setCls(orb, 'is-owned', owned);
         setCls(orb, 'is-locked', stt === 'locked');
       }
@@ -16991,6 +17513,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     eng.raf = requestAnimationFrame(frame);
     var dtms = ts - eng.last;
     if (dtms < 24) return;
+    if (I.fx && I.fx.cinematicOpaque && I.fx.cinematicOpaque()) return;          // hidden under the cinematic
     eng.last = ts;
     var dt = Math.min(dtms / 1000, 0.1), i, it;
     eng.now = nowSec();
@@ -17036,10 +17559,12 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       a = i * TAU / 16;
       rays += '<line x1="' + r2(32 + cos(a) * 23.5) + '" y1="' + r2(32 + sin(a) * 23.5) + '" x2="' + r2(32 + cos(a) * (i % 2 ? 27 : 30.5)) + '" y2="' + r2(32 + sin(a) * (i % 2 ? 27 : 30.5)) + '"/>';
     }
-    return '<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><radialGradient id="mgEm" cx="50%" cy="38%" r="65%"><stop offset="0" stop-color="#fffbe8"/><stop offset=".45" stop-color="#e2d4ff"/><stop offset="1" stop-color="#7a5be0"/></radialGradient></defs>' +
-      '<g class="mg-em-rays" stroke="#d9a441" stroke-width="1.5" stroke-linecap="round">' + rays + '</g>' +
-      '<circle cx="32" cy="32" r="21" fill="#120c06" stroke="#d9a441" stroke-width="1.6"/><circle cx="32" cy="32" r="18.5" fill="none" stroke="rgba(244,210,122,.35)" stroke-width=".8"/>' +
-      '<path class="mg-em-star" d="M32 11.5 35.8 28.2 52.5 32 35.8 35.8 32 52.5 28.2 35.8 11.5 32 28.2 28.2Z" fill="url(#mgEm)" stroke="#fff4cf" stroke-width=".6"/>' +
+    /* three stacked <svg> layers, so the turning rays and the breathing star animate as elements (composited),
+       not as SVG children (which force a layout every frame) */
+    return '<svg class="mg-em-rays" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><g stroke="#d9a441" stroke-width="1.5" stroke-linecap="round">' + rays + '</g></svg>' +
+      '<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle cx="32" cy="32" r="21" fill="#120c06" stroke="#d9a441" stroke-width="1.6"/><circle cx="32" cy="32" r="18.5" fill="none" stroke="rgba(244,210,122,.35)" stroke-width=".8"/></svg>' +
+      '<svg class="mg-em-star" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><radialGradient id="mgEm" cx="50%" cy="38%" r="65%"><stop offset="0" stop-color="#fffbe8"/><stop offset=".45" stop-color="#e2d4ff"/><stop offset="1" stop-color="#7a5be0"/></radialGradient></defs>' +
+      '<path d="M32 11.5 35.8 28.2 52.5 32 35.8 35.8 32 52.5 28.2 35.8 11.5 32 28.2 28.2Z" fill="url(#mgEm)" stroke="#fff4cf" stroke-width=".6"/>' +
       '<circle cx="32" cy="32" r="3" fill="#fff"/></svg>';
   }
   function moonSvg(i, n) {
@@ -17136,7 +17661,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       action: function () { return { k: 'creature', id: def.id }; },
       title: 'Wake the ' + def.name,
       desc: function (s) { return 'You hold ' + fmt(s.res.sparks, { int: true }) + ' Sparks'; },
-      showPct: false
+      showPct: true
     }) : null;
     cs.buy = bb;
     if (bb) a.querySelector('.mg-cact').appendChild(bb);
@@ -17171,7 +17696,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
         '<dl class="mg-dfacts"><div><dt>Goal</dt><dd class="mg-goal"></dd></div><div><dt>Reward</dt><dd class="mg-reward"></dd></div></dl>' +
         '<div class="mg-dact"><div class="mg-dbar"><div class="progress"><i></i></div><b class="num"></b></div><p class="mg-dwhy"></p>' +
         '<div class="mg-dbtns"><button type="button" class="btn primary mg-start">Start</button><button type="button" class="btn ghost mg-leave">Leave</button></div>' +
-        '<div class="mg-cleared">' + icon('check') + '<span>Cleared</span></div></div></div>';
+        '<div class="mg-cleared">' + icon('check') + '<span>Reward earned</span></div></div></div>';
       var o = { node: d, def: def, k: k, state: null };
       o.name = d.querySelector('.mg-dname'); o.stateN = d.querySelector('.mg-dstate'); o.rule = d.querySelector('.mg-drule');
       o.goal = d.querySelector('.mg-goal'); o.reward = d.querySelector('.mg-reward'); o.bar = d.querySelector('.progress > i'); o.pct = d.querySelector('.mg-dbar b');
@@ -18831,7 +19356,9 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     I.loop.alpha = acc / STEP;
 
     var ms = Math.min(realDt * 1000, 250);
-    if (I.render && I.render.draw) guard('render', function () { I.render.draw(s, I.view, t, ms); });
+    /* behind an opaque cinematic the gear canvas cannot be seen: keep stepping the sim, skip its drawing */
+    var hidden = !!(I.fx && I.fx.cinematicOpaque && I.fx.cinematicOpaque());
+    if (I.render && I.render.draw && !hidden) guard('render', function () { I.render.draw(s, I.view, t, ms); });
     if (I.fx && I.fx.frame) guard('fx', function () { I.fx.frame(t, ms); });
     if (I.audio && I.audio.frame) guard('audio', function () { I.audio.frame(s, ms); });
 
@@ -18902,7 +19429,12 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
         save();
       } else {
         last = 0;                       // the next frame measures a fresh gap
-        if (hiddenAt && Date.now() - hiddenAt >= AWAY_AT * 1000) { goneAway(); acc = 0; }
+        var gapS = hiddenAt ? (Date.now() - hiddenAt) / 1000 : 0;
+        if (gapS >= AWAY_AT) { goneAway(); acc = 0; }
+        else if (gapS > 0) {          // a short absence (notification shade, quick app switch) is credited, not dropped
+          var spd = s.dev && typeof s.dev.speed === 'number' ? s.dev.speed : 1;
+          acc += gapS * spd;
+        }
         hiddenAt = 0;
       }
     });

@@ -8,6 +8,7 @@
   var KEY_BAK = 'idol.save.bak';
   var PREFIX = 'IDOL1:';
   var MIN_OFFLINE_SECS = 10;
+  var MAX_SKEW_MS = 7 * 24 * 3600 * 1000;      // lastSeen further ahead than this is a broken clock: repair it
 
   /* ---------- storage (feature-detected, never throws) ---------- */
   function store_() {
@@ -88,7 +89,7 @@
     if (!s.lucid) {
       var cap = BN.pow10(B.CAP_E);
       if (s.res.ticks.gt(cap)) s.res.ticks = cap;
-      for (k in s.tot) if (/^ticks/.test(k) && s.tot[k].gt(cap)) s.tot[k] = cap;
+      if (s.tot.ticks.gt(cap)) s.tot.ticks = cap;       // per-tier totals (ticksRewind/Overhaul/Awaken) count past the cap
     }
 
     /* trains */
@@ -313,7 +314,7 @@
   /* write the save; the previous good one rotates into the backup slot. returns true when the write landed */
   api.store = function (s, nowMs) {
     if (!s) return false;
-    if (isNum(nowMs)) { s.time.lastSave = nowMs; s.time.lastSeen = nowMs; }
+    if (isNum(nowMs)) { s.time.lastSave = nowMs; if (!(s.time.lastSeen > nowMs) || s.time.lastSeen - nowMs > MAX_SKEW_MS) s.time.lastSeen = nowMs; }
     var str;
     try { str = serialize(s); } catch (e) { if (typeof console !== 'undefined') console.error('idol save: serialise failed', e); return false; }
     var prev = lsGet(KEY);
@@ -355,7 +356,9 @@
     if (!s || !isNum(nowMs)) return null;
     var seen = s.time.lastSeen > 0 ? s.time.lastSeen : (s.time.lastSave > 0 ? s.time.lastSave : nowMs);
     var away = (nowMs - seen) / 1000;
-    s.time.lastSeen = nowMs;                                            // also repairs clock skew
+    /* high-water mark: a clock that steps backwards never lowers lastSeen, so stepping it forward again
+       cannot be credited twice; nothing is credited until real time passes the mark */
+    if (!(s.time.lastSeen > nowMs) || s.time.lastSeen - nowMs > MAX_SKEW_MS) s.time.lastSeen = nowMs;
     if (!(away >= MIN_OFFLINE_SECS)) return null;
 
     I.dirty(s);

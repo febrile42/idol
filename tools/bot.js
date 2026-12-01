@@ -6,7 +6,7 @@
                      [--max-hours N] [--step 0.25] [--quiet] [--json] [--verbose] [--seed N]
 
    greedy : an attentive, skilled player (acts every simulated second until automation exists).
-   sloppy : a casual player (acts every 5 s, buys the cheapest thing, never Overwinds, ignores Golden Cogs).
+   sloppy : a casual player (acts every 5 s, buys the cheapest thing (x10 / Max when it is a sliver of the pot), never Overwinds, ignores Golden Cogs).
    Not shipped. DOM-free. */
 'use strict';
 const path = require('path');
@@ -14,7 +14,8 @@ const fs = require('fs');
 
 /* ---------------------------------------------------------------- args */
 function parseArgs(argv) {
-  const o = { policy: 'greedy', until: 'lucid', maxHours: 6, step: 0.25, quiet: false, json: false, verbose: false, seed: 12345, help: false };
+  const o = { policy: 'greedy', until: 'lucid', maxHours: 6, step: 0.25, quiet: false, json: false, verbose: false, seed: 12345, help: false,
+             sets: [], saveAt: null, saveFile: null, load: null, trace: false, line: false };
   for (let k = 0; k < argv.length; k++) {
     const a = argv[k];
     const val = () => { if (k + 1 >= argv.length) { die('missing value for ' + a); } return argv[++k]; };
@@ -27,12 +28,22 @@ function parseArgs(argv) {
       case '--quiet': o.quiet = true; break;
       case '--json': o.json = true; break;
       case '--verbose': o.verbose = true; break;
+      case '--set': o.sets.push(val()); break;                 // --set KEY=JSON   e.g. GEARS.1.baseCost=500  TEETH_EXP=0.5
+      case '--save-at': o.saveAt = val(); break;               // rewind|overhaul|head|awaken : write a checkpoint when first reached
+      case '--save-file': o.saveFile = val(); break;
+      case '--load': o.load = val(); break;                    // start from a checkpoint written by --save-at
+      case '--dream': o.dream = val(); break;
+      case '--journey': o.journey = val(); break;               // with --load: start this Journey at once (probe)                  // with --load: replace the active Dream (probe one Dream from a post-Awaken checkpoint)
+      case '--trace': o.trace = true; break;                   // print every purchase
+      case '--line': o.line = true; break;
+      case '--dump': o.dump = +val(); break;                   // print the main train every N simulated seconds                     // one-line milestone summary at the end
       case '-h': case '--help': o.help = true; break;
       default: die('unknown argument ' + a);
     }
   }
   if (['greedy', 'sloppy', 'idle'].indexOf(o.policy) < 0) die('--policy must be greedy or sloppy (idle exists only to self-test the stall detector)');
-  if (['rewind', 'overhaul', 'head', 'awaken', 'lucid'].indexOf(o.until) < 0) die('--until must be rewind|overhaul|head|awaken|lucid');
+  if (['rewind', 'overhaul', 'head', 'awaken', 'lucid'].indexOf(o.until) < 0 && !/^(rw|oh|aw|parts|t)\d+(\.\d+)?$/.test(o.until)) die('--until must be rewind|overhaul|head|awaken|lucid|rwN|ohN|awN|partsN|tSECS');
+  if (o.saveAt && ['rewind', 'overhaul', 'head', 'awaken', 'lucid'].indexOf(o.saveAt) < 0 && !/^(rw|oh|aw|parts|t)\d+(\.\d+)?$/.test(o.saveAt)) die('--save-at must be rewind|overhaul|head|awaken|lucid|rwN|ohN|awN|partsN|tSECS');
   if (!(o.maxHours > 0)) die('--max-hours must be > 0');
   if (!(o.step > 0)) die('--step must be > 0');
   return o;
@@ -46,7 +57,19 @@ if (OPT.help) {
 
 /* ---------------------------------------------------------------- load the real game */
 const SRC = path.join(__dirname, '..', 'src');
-['00-bignum.js', '01-format.js', '02-balance.js', '03-state.js', '04-sim.js', '05-layers.js', '06-body.js', '07-endgame.js'].forEach(f => {
+['00-bignum.js', '01-format.js', '02-balance.js'].forEach(f => require(path.join(SRC, f)));
+/* --set overrides apply before the engine files read anything */
+for (const kv of OPT.sets) {
+  const eq = kv.indexOf('=');
+  if (eq < 1) die('--set wants KEY=VALUE, got ' + kv);
+  const keys = kv.slice(0, eq).split('.'), raw = kv.slice(eq + 1);
+  let v; try { v = JSON.parse(raw); } catch (e) { v = raw; }
+  let o = globalThis.IDOL.BAL;
+  for (let k = 0; k < keys.length - 1; k++) { o = o[keys[k]]; if (o === undefined) die('--set: no such key ' + kv.slice(0, eq)); }
+  if (!(keys[keys.length - 1] in o)) die('--set: no such key ' + kv.slice(0, eq));
+  o[keys[keys.length - 1]] = v;
+}
+['03-state.js', '04-sim.js', '05-layers.js', '06-body.js', '07-endgame.js', '10-save.js'].forEach(f => {
   const p = path.join(SRC, f);
   if (fs.existsSync(p)) require(p);
 });
@@ -81,7 +104,10 @@ function r2(x) { return Math.round(x * 100) / 100; }
 function l10(bn) { const v = bn.log10(); return v === -Infinity ? -Infinity : v; }
 
 /* ---------------------------------------------------------------- the game */
-const s = I.S = I.newState(0);
+const s = I.S = OPT.load ? I.save.parse(fs.readFileSync(OPT.load, 'utf8')) : I.newState(0);
+if (OPT.dream) s.dreams.active = OPT.dream === 'none' ? null : OPT.dream;
+I.dirty(s);
+if (OPT.journey) { const m = s.res.miles; s.res.miles = I.BN.from('1e99'); I.act(s, { k: 'journey', id: OPT.journey }); s.res.miles = m; I.dirty(s); }
 const policy = OPT.policy;
 const GREEDY = policy === 'greedy';
 const TRAIN_IDS = Object.keys(B.TRAINS);
@@ -94,12 +120,25 @@ const bot = {
   lastResetT: 0, lastProgressT: 0, lastMilestoneT: 0, bestE: 0, bestET: 0, awkE: 0, awkET: 0,
   earned: BN.ZERO,                   // Cogs earned this Overhaul (summed from Rewind events: s.tot.cogs is all-time and swallows small additions)
   rewindCount: 0, overhaulCount: 0, awakenCount: 0, maxTemper: 0,
-  jNext: {}, dNext: {},              // challenge id -> earliest counts.overhauls / counts.awakens at which to try again
+  jNext: {}, dNext: {}, jNextT: {},              // challenge id -> earliest counts.overhauls / counts.awakens at which to try again
   jAbandoned: 0, dAbandoned: 0,
   runE: [],                          // [t, log10 tot.ticksRewind] ring for the stall check
   stalled: false, reason: '', exception: null,
   gearSeen: {}, stopNow: false
 };
+
+bot.rewindCount = s.counts.rewinds; bot.overhaulCount = s.counts.overhauls; bot.awakenCount = s.counts.awakens;
+bot.lastResetT = bot.lastProgressT = bot.lastMilestoneT = bot.bestET = bot.awkET = s.time.played;
+bot.maxTemper = s.trains.main.reduce((m, g) => Math.max(m, g.temper), 0);
+bot.peakRate = -Infinity; bot.peakRateT = 0;          // highest log10(Ticks/s) before Lucid
+bot.buyT = [];                                        // times of purchases in the first run (dead-wait check)
+bot.novel = [];                                       // times something new became buyable/unlocked in the first 5 minutes
+bot.rewindsBeforeOverhaul = null;
+bot.lastBuyT = s.time.played;
+bot.slBudget = BN.ZERO;                               // sloppy: Blueprints it lets itself spend on body trains
+bot.toRewind = [];                                    // seconds from run start to the Rewind threshold, first Overhaul only
+function novel(what) { if (s.time.played <= 300) bot.novel.push([r2(s.time.played), what]); }
+function trace(line) { if (OPT.trace) put('    ' + fmtT(s.time.played) + '  ' + line); }
 
 function mark(name, always) {
   if (!always && bot.seen[name]) return;
@@ -112,17 +151,30 @@ function mark(name, always) {
 
 /* actions go through I.act only */
 function act(a) {
+  const c = OPT.trace ? I.costOf(s, a) : null;
+  const r0 = OPT.trace ? I.sim.rate(s, 'main') : null;
   const ok = I.act(s, a);
-  if (ok) bot.acts++; else bot.denied++;
+  if (ok) {
+    bot.acts++;
+    if (a.k !== 'setAuto') bot.lastBuyT = s.time.played;
+    if (s.counts.rewinds === 0 && s.counts.overhauls === 0 && s.counts.awakens === 0 && ['gear', 'global', 'temper', 'pawl'].indexOf(a.k) >= 0) bot.buyT.push(s.time.played);
+    if (OPT.trace && a.k !== 'setAuto') trace(a.k + (a.t && a.t !== 'main' ? ' ' + a.t : '') + (a.i !== undefined ? ' #' + a.i : '') + (a.id ? ' ' + a.id : '') + (typeof ok === 'number' ? ' x' + ok : '') + (c ? '  for ' + fmtN(c.amt) + ' ' + c.res : '') + '   [rate 1e' + r2(I.sim.rate(s, 'main').log10()) + ' x' + r2(I.sim.rate(s, 'main').div(r0.max(1e-300)).toNumber()) + ']');
+  } else bot.denied++;
   return ok;
 }
 function can(a) { return I.can(s, a); }
 function costLog(a) { const c = I.costOf(s, a); return c ? c.amt.log10() : -Infinity; }
 
 /* ---------------------------------------------------------------- events -> milestones */
-I.on('pawl', () => { mark('Ratchet Pawl'); bot.lastProgressT = s.time.played; });
+I.on('pawl', () => { mark('Ratchet Pawl'); novel('pawl'); bot.lastProgressT = s.time.played; });
 I.on('temper', d => {
   if (d.tier > bot.maxTemper) { bot.maxTemper = d.tier; mark('Temper tier ' + d.tier + ' first reached (gear ' + d.i + ')'); }
+  novel('temper ' + d.i);
+});
+I.on('buy', d => {
+  if (d.k === 'gear' && d.t === 'main' && !bot.seen['Gear ' + d.i + ' first bought']) mark('Gear ' + d.i + ' first bought');
+  if (d.k === 'global' && !bot.seen['global:' + d.id]) { bot.seen['global:' + d.id] = true; novel('global ' + d.id); }
+  if (d.k === 'gear' && d.t === 'main' && !bot.seen['gear:' + d.i]) { bot.seen['gear:' + d.i] = true; novel('gear ' + d.i); }
 });
 I.on('buy', d => {
   if (d.k === 'workshop') {
@@ -141,11 +193,15 @@ I.on('buy', d => {
 I.on('reset', d => {
   const t = s.time.played;
   bot.lastResetT = t; bot.lastProgressT = t; bot.runE.length = 0;
+  if (d.tier === 'overhaul' && bot.rewindsBeforeOverhaul === null) bot.rewindsBeforeOverhaul = s.counts.rewinds;
+  bot.rwBest = 0;
+  if (d.tier !== 'rewind') { bot.ohBest = 0; bot.capRunE = -1; bot.slOhE = -Infinity; }
   if (d.tier === 'rewind') {
     bot.rewindCount++;
     bot.earned = bot.earned.add(d.gain);
     if (bot.rewindCount <= 10 || OPT.verbose) mark('Rewind #' + bot.rewindCount + ' (+' + fmtN(d.gain) + ' Cogs' + (OPT.verbose ? ', earned this Overhaul ' + fmtN(cogsEarned()) + ', held ' + fmtN(s.res.cogs) : '') + ')', true);
   } else if (d.tier === 'overhaul') {
+    if (d.gain) bot.slBudget = bot.slBudget.add(BN.from(d.gain).mul(0.25));
     if (s.counts.overhauls > bot.overhaulCount) {
       bot.overhaulCount = s.counts.overhauls;
       bot.earned = BN.ZERO;
@@ -182,6 +238,7 @@ function pollGears() {
     if (!bot.gearSeen[i] && I.sim.unlocked(s, 'main', i)) {
       bot.gearSeen[i] = true;
       mark('Gear ' + i + ' unlocked (' + B.GEARS[i].name + ')');
+      novel('unlock gear ' + i);
     }
   }
 }
@@ -214,10 +271,23 @@ const FEED_WINDOW = Math.log10(20);    // ... when it costs under ~20 s of incom
 const RATCHET_FLOOR = 0.25;
 
 function buyMainGreedy() {
+  /* an attentive player still taps Max between auto-buyer passes: the Hand buys one level per gear per pass
+     until Grip makes it bulk, so it never replaces the player's own buying */
   const M = I.mods(s);
-  const doGears = !M.autoGears, doGlobals = !M.autoGlobals;
+  const doGears = !(M.autoGears && M.autoBulk), doGlobals = !(M.autoGlobals && M.autoBulk);
   if (!doGears && !doGlobals) return 0;
   let bought = 0;
+  /* save up for a newly unlocked gear when it is within a minute of income */
+  if (doGears) {
+    for (let i = 1; i < B.GEARS.length; i++) {
+      const g = s.trains.main[i], a = { k: 'gear', t: 'main', i: i, n: 1 };
+      if (g.lvl > 0 || !I.sim.unlocked(s, 'main', i) || !I.sim.usable(s, 'main', i)) continue;
+      const c = I.costOf(s, a);
+      if (!c || can(a)) break;
+      if (c.amt.log10() <= incomeLog() + Math.log10(60)) return 0;
+      break;
+    }
+  }
   for (let iter = 0; iter < 40; iter++) {
     const inc = incomeLog();
     let best = null, bestScore = -Infinity;
@@ -228,7 +298,9 @@ function buyMainGreedy() {
       const lc = c.amt.log10();
       const p = I.econ.pct(s, a);
       let eff = p;
-      if (feeder && lc <= inc + FEED_WINDOW) eff = Math.max(p, floor);
+      /* a new gear's first level starts its cascade: worth up to a minute of income to an attentive player */
+      const fresh = a.k === 'gear' && a.i >= 1 && s.trains.main[a.i].lvl === 0;
+      if (feeder && lc <= inc + (fresh ? Math.log10(60) : FEED_WINDOW)) eff = Math.max(p, floor);
       if (!(eff > 1e-9)) return;
       const score = Math.log10(eff) - lc;
       if (score > bestScore) { bestScore = score; best = a; }
@@ -248,9 +320,21 @@ function buyMainGreedy() {
   return bought;
 }
 
+/* Temper is a dip for a later rise (level back to TEMPER_DROP, gain x TEMPER_GAIN). An attentive player Tempers when
+   the dip is shallow: after re-buying that gear with the Ticks in hand, Ticks/s keeps at least TEMPER_KEEP of today's.
+   When nothing else has been bought for a while, the dip is always worth taking. */
+const TEMPER_KEEP = +(process.env.TEMPER_KEEP || 0.5);
+function temperWorth(i) {
+  const now = I.sim.rate(s, 'main');
+  if (now.m === 0) return true;
+  if (s.time.played - bot.lastBuyT >= 45) return true;
+  const cl = I.util.clone(s);
+  I.mute(() => { I.act(cl, { k: 'temper', i: i }); I.act(cl, { k: 'gear', t: 'main', i: i, n: 'max' }); });
+  return I.sim.rate(cl, 'main').div(now).toNumber() >= TEMPER_KEEP;
+}
 function temperAll() {
   let n = 0;
-  for (let i = 0; i < s.trains.main.length; i++) if (can({ k: 'temper', i: i }) && act({ k: 'temper', i: i })) n++;
+  for (let i = 0; i < s.trains.main.length; i++) if (can({ k: 'temper', i: i }) && temperWorth(i) && act({ k: 'temper', i: i })) n++;
   if (n) bot.lastProgressT = s.time.played;
   return n;
 }
@@ -261,7 +345,7 @@ function buyWorkshop() {
   let bought = 0;
   for (let iter = 0; iter < 40; iter++) {
     let pick = null;
-    for (const id of ['hand', 'apprentice']) {
+    for (const id of (GREEDY ? ['hand'] : ['hand', 'apprentice'])) {     // an attentive player buys for itself: the Apprentice waits its turn
       if (can({ k: 'workshop', id: id })) { pick = id; break; }
     }
     if (!pick) {
@@ -372,47 +456,59 @@ function warpControl() {
 }
 
 /* ---- automation toggles ---- */
+/* the greedy player keeps its own (finer) reset rules; the casual one hands them to Reach at its own thresholds */
+const GREEDY_AUTO = !!process.env.GREEDY_AUTO;       // experiment: the greedy player hands its resets to Reach too ('rw': Rewinds only)
+const SL_AUTO_RW = process.env.SL_AUTO_RW || 'gain:3', SL_AUTO_OH = process.env.SL_AUTO_OH || 'time:300';
 function autoToggles() {
+  if (GREEDY && !GREEDY_AUTO) return;
   const M = I.mods(s);
-  if (M.autoRewind && !(s.auto.rewind.on)) act({ k: 'setAuto', key: 'rewind', patch: { on: true, mode: 'gain', value: 2 } });
-  if (M.autoOverhaul && !(s.auto.overhaul.on)) act({ k: 'setAuto', key: 'overhaul', patch: { on: true, mode: 'gain', value: 2 } });
+  const rw = (GREEDY ? 'gain:10' : SL_AUTO_RW).split(':'), oh = (GREEDY ? 'gain:2' : SL_AUTO_OH).split(':');
+  if (M.autoRewind && !(s.auto.rewind.on)) act({ k: 'setAuto', key: 'rewind', patch: { on: true, mode: rw[0], value: +rw[1] } });
+  const hold = pushingToCap();                       // even a casual player switches auto-Overhaul off to let a run reach the cap
+  if (M.autoOverhaul && !(s.auto.overhaul.on) && !hold && !(GREEDY && process.env.GREEDY_AUTO === 'rw')) act({ k: 'setAuto', key: 'overhaul', patch: { on: true, mode: oh[0], value: +oh[1] } });
+  if (s.auto.overhaul.on && hold) act({ k: 'setAuto', key: 'overhaul', patch: { on: false } });
 }
 
 /* ---------------------------------------------------------------- challenges */
 const JOURNEY_TIMEOUT = 40 * 60;       // sim seconds in one Journey before giving up
-const DREAM_TIMEOUT = 150 * 60;
+const DREAM_TIMEOUT = +(process.env.DREAM_TIMEOUT_MIN || 360) * 60;
 
 function maybeLeave() {
   const a = challengeActive();
   if (!a) return false;
   if (a.kind === 'journey' && s.time.overhaul > JOURNEY_TIMEOUT) {
     bot.jNext[a.def.id] = s.counts.overhauls + 2;
+    bot.jNextT[a.def.id] = s.time.played + 3600;          // a failed Journey waits an hour before the next attempt
     bot.jAbandoned++;
     return act({ k: 'leave' });
   }
   if (a.kind === 'dream' && s.time.awaken > DREAM_TIMEOUT) {
     bot.dNext[a.def.id] = s.counts.awakens + 2;
+    bot.dPause = s.counts.awakens + 1;                    // after a failed Dream, play one plain Awakening before the next attempt
     bot.dAbandoned++;
     return act({ k: 'leave' });
   }
   return false;
 }
 
+/* easiest first: an attentive player reads the rules (the greedy bot buys for itself, so losing automation costs it least) */
+const DREAM_ORDER = (process.env.DREAM_ORDER || 'd3,d2,d5,d7,d4,d6,d1,d8').split(',');
+function dreamOrder() { return DREAM_ORDER.map(id => B.DREAMS.find(d => d.id === id)).filter(Boolean).concat(B.DREAMS.filter(d => DREAM_ORDER.indexOf(d.id) < 0)); }
 function maybeStartChallenge() {
   if (challengeActive()) return false;
   /* Dreams: right after an Awaken, once the Sparks are spent */
-  if (s.counts.awakens >= 1 && s.time.awaken < 30) {
-    for (const d of B.DREAMS) {
+  if (s.counts.awakens >= 1 && s.time.awaken < 30 && !process.env.NO_DREAMS && !((bot.dPause || 0) > s.counts.awakens)) {
+    for (const d of dreamOrder()) {
       if (s.dreams.done[d.id]) continue;
       if ((bot.dNext[d.id] || 0) > s.counts.awakens) continue;
       if (can({ k: 'dream', id: d.id })) return act({ k: 'dream', id: d.id });
     }
   }
   /* Journeys: right after an Overhaul (a fresh run loses nothing) */
-  if (s.built >= 5 && s.time.overhaul < 30) {
+  if (s.built >= 5 && s.time.overhaul < 30 && !process.env.NO_JOURNEYS) {
     for (const j of B.JOURNEYS) {
       if (s.journeys.done[j.id]) continue;
-      if ((bot.jNext[j.id] || 0) > s.counts.overhauls) continue;
+      if ((bot.jNext[j.id] || 0) > s.counts.overhauls || (bot.jNextT[j.id] || 0) > s.time.played) continue;
       if (can({ k: 'journey', id: j.id })) return act({ k: 'journey', id: j.id });
     }
   }
@@ -420,24 +516,63 @@ function maybeStartChallenge() {
 }
 
 /* ---------------------------------------------------------------- resets */
+/* Rewind when this run would at least multiply the Cogs earned this Overhaul by REWIND_X (an order of magnitude by
+   default: fewer, fuller runs beat many short ones because every run starts slow). REWIND_MODE=peak instead fires when
+   log-growth of the Overhaul's Cogs per run-second has peaked (kept for comparison; it waits too long). */
+const REWIND_MODE = process.env.REWIND_MODE || 'x';
+const REWIND_X = +(process.env.REWIND_X || 10);
+const REWIND_FIRST = +(process.env.REWIND_FIRST || 2);
+const REWIND_PEAK = +(process.env.REWIND_PEAK || 0.85);
 function greedyRewindWanted() {
-  if (!L.canRewind(s)) return false;
+  if (!L.canRewind(s)) { bot.rwBest = 0; return false; }
   const gain = L.cogGain(s);
   if (gain.lt(1)) return false;
-  if (gain.gte(cogsEarned().max(1))) return true;
-  return s.time.played - bot.lastProgressT >= 180;
+  const earned = cogsEarned();
+  if (REWIND_MODE === 'x') {
+    if (earned.m === 0) return gain.gte(REWIND_FIRST) || s.time.played - bot.lastProgressT >= 180;   // the first haul: the Hand and a first upgrade
+    if (gain.gte(earned.mul(REWIND_X))) return true;
+    return s.time.played - bot.lastProgressT >= 180;
+  }
+  const t = Math.max(1, s.time.rewind);
+  const v = (earned.add(gain).log10() - earned.max(1).log10() + (earned.m === 0 ? 0.3 : 0)) / t;
+  if (!(bot.rwBest > 0) || v > bot.rwBest) bot.rwBest = v;
+  return v < bot.rwBest * REWIND_PEAK || s.time.played - bot.lastProgressT >= 180;
 }
 function sloppyRewindWanted() {
   if (!L.canRewind(s)) return false;
   const gain = L.cogGain(s);
+  if (s.counts.rewinds === 0 && s.counts.overhauls === 0 && s.counts.awakens === 0) return gain.gte(1);   // the new button lights up: pressed
   return gain.gte(cogsEarned().max(1).mul(3));
 }
+/* greedy Overhauls when the gain doubles the Blueprints in hand, when it completes the next part, or when the
+   Blueprints-per-second of this Overhaul have peaked (a plateaued run is better restarted) */
+const SL_OH_FRAC = +(process.env.SL_OH_FRAC || 0.5);
+/* with the Head built and the cap in sight, push this run to Awaken instead of restarting it (unless it has stalled) */
+function pushingToCap() {
+  if (!(s.built >= B.PARTS.length && !s.lucid && s.tot.ticksOverhaul.log10() >= B.CAP_E - 12)) return false;
+  if (!(bot.capRunE >= 0) || s.tot.ticksOverhaul.log10() > bot.capRunE + 0.5) { bot.capRunE = s.tot.ticksOverhaul.log10(); bot.capRunT = s.time.played; }
+  return s.time.played - bot.capRunT < 900;
+}
 function overhaulWanted() {
-  if (!L.canOverhaul(s) || journeyActive()) return false;      // never mid-Journey; Dreams may Overhaul (their goal is on Awakening totals)
+  if (!L.canOverhaul(s) || journeyActive()) { bot.ohBest = 0; return false; }      // never mid-Journey; Dreams may Overhaul (their goal is on Awakening totals)
   const gain = L.bpGain(s);
   if (gain.lt(1)) return false;
   if (s.counts.overhauls === 0) return true;
-  return GREEDY ? gain.gte(s.res.blueprints.mul(2)) : gain.gte(3);
+  if (pushingToCap()) return false;
+  if (!GREEDY) {                                                       // casual: a decent haul relative to what is in hand, or a run gone flat
+    const e = s.tot.ticksOverhaul.log10();
+    if (!(bot.slOhE > -Infinity) || e > bot.slOhE + 0.5) { bot.slOhE = e; bot.slOhT = s.time.played; }
+    return gain.gte(s.res.blueprints.mul(SL_OH_FRAC).max(3)) || (s.time.played - bot.slOhT > 600 && gain.gte(1));
+  }
+  if (process.env.NO_OH_AFTER_HEAD && s.built >= B.PARTS.length) return false;
+
+  if (gain.gte(s.res.blueprints.mul(2))) return true;
+  const nx = BODY.nextPart(s);
+  if (nx && s.res.blueprints.add(gain).gte(BODY.partCost(s.built)) && s.res.blueprints.lt(BODY.partCost(s.built))) return true;
+  const raw = BN.pow10((s.tot.ticksOverhaul.log10() - B.OVERHAUL_AT_E) / B.BP_DIV).mul(I.mods(s).blueprints);   // unfloored: floor() steps would fake a peak
+  const v = raw.toNumber() / Math.max(60, s.time.overhaul);
+  if (!(bot.ohBest > 0) || v > bot.ohBest) bot.ohBest = v;
+  return v < bot.ohBest * 0.8;
 }
 
 /* ---------------------------------------------------------------- policies */
@@ -448,17 +583,24 @@ function decideGreedy() {
   /* the first seconds: crank until the Pawl is affordable, then buy it */
   if (!s.pawl) {
     I.sim.setHold(s, true);
-    if (can({ k: 'pawl' })) act({ k: 'pawl' });
+    if (can({ k: 'pawl' })) { act({ k: 'pawl' }); return; }
+    /* a Heart level first only when it gets the Pawl sooner (judged at full crank) */
+    const a = { k: 'gear', t: 'main', i: 0, n: 1 };
+    if (can(a)) {
+      const c = I.costOf(s, a).amt.toNumber(), have = s.res.ticks.toNumber(), need = B.PAWL_COST - have;
+      const L = s.trains.main[0].lvl, r = B.CRANK.speed * I.sim.payout(s, 'main').toNumber() * L;
+      const r2_ = r * (L + 1) / L * B.LVL_MULT;
+      if ((need + c) / r2_ < need / r) act(a);
+    }
     return;
   }
   overwindHold();
 
   /* resets first: a purchase made just before a reset is wasted */
+  const autoRw = GREEDY_AUTO && M0.autoRewind && s.auto.rewind.on, autoOh = GREEDY_AUTO && process.env.GREEDY_AUTO !== 'rw' && M0.autoOverhaul && s.auto.overhaul.on;
   if (L.canAwaken(s) && act({ k: 'awaken' })) { bot.lastProgressT = s.time.played; }
-  else if (overhaulWanted() && act({ k: 'overhaul' })) { bot.lastProgressT = s.time.played; }
-  else if (!(M0.autoRewind && s.auto.rewind.on) || (s.time.played - bot.lastProgressT >= 180)) {
-    if (greedyRewindWanted()) act({ k: 'rewind' });
-  }
+  else if (!autoOh && overhaulWanted() && act({ k: 'overhaul' })) { bot.lastProgressT = s.time.played; }
+  else if (!autoRw && greedyRewindWanted()) act({ k: 'rewind' });
   maybeLeave();
 
   buyWorkshop();
@@ -495,7 +637,13 @@ function decideSloppy() {
     /* each resource is a separate pot: pick the cheapest in each, then do the one with the cheapest absolute cost */
     for (const w of B.WORKSHOP) cands.push({ k: 'workshop', id: w.id });
     if (can({ k: 'build' })) cands.push({ k: 'build' });
-    if (!M.autoTrains) for (const g of bodyGearCandidates()) cands.push(g);
+    /* a casual player saves for the next body part and lets a quarter of each Overhaul's Blueprints go to the trains */
+    const nxp = BODY.nextPart(s);
+    if (!M.autoTrains) for (const g of bodyGearCandidates()) {
+      const c = I.costOf(s, g);
+      if (nxp && c && c.amt.gt(bot.slBudget)) continue;
+      cands.push(g);
+    }
     for (let i = 0; i < B.CHAMBERS.length; i++) cands.push({ k: 'chamber', i: i });
     for (const m of B.MIND) cands.push({ k: 'mind', id: m.id });
     for (const c of B.CREATURES) cands.push({ k: 'creature', id: c.id });
@@ -509,15 +657,23 @@ function decideSloppy() {
       const score = (a.k === 'temper') ? -1e9 : cl - ((c && c.res !== 'ticks') ? 1e3 : 0);
       if (score < bc) { bc = score; best = a; }
     }
-    if (!best || !act(best)) break;
+    if (!best) break;
+    /* a casual player still uses the x10 / Max toggle when a level costs a sliver of the pot */
+    if (best.k === 'gear' || best.k === 'global') { const c = I.costOf(s, best); best.n = bulkFor(c.amt.log10(), best.t && best.t !== 'main' && BODY.nextPart(s) ? bot.slBudget : s.res[c.res]); }
+    const paid = I.costOf(s, best);
+    if (!act(best)) break;
+    if (best.k === 'gear' && best.t && best.t !== 'main' && paid) bot.slBudget = bot.slBudget.sub(paid.amt);
     bot.lastProgressT = s.time.played;
   }
   maybeStartChallenge();
+  autoToggles();
   pollGears();
 }
 
 /* ---------------------------------------------------------------- run loop */
+const STEP_FIXED = +(process.env.STEP_FIXED || 0);   // force one step size everywhere (validates the coarse late steps)
 function stepSize(t) {
+  if (STEP_FIXED > 0) return STEP_FIXED;
   if (t < 600) return OPT.step;
   if (t < 3600) return Math.max(OPT.step, 0.5);
   return Math.max(OPT.step, 1);
@@ -528,8 +684,13 @@ function decideInterval() {
   return (M.autoGears && M.autoGlobals) ? 2 : 1;
 }
 
-function goalReached() {
-  switch (OPT.until) {
+function reached(what) {
+  const mm = /^(rw|oh|aw|parts|t)(\d+(?:\.\d+)?)$/.exec(what);
+  if (mm) {
+    const n = +mm[2];
+    return mm[1] === 'rw' ? s.counts.rewinds >= n : mm[1] === 'oh' ? s.counts.overhauls >= n : mm[1] === 'aw' ? s.counts.awakens >= n : mm[1] === 'parts' ? s.built >= n : s.time.played >= n;
+  }
+  switch (what) {
     case 'rewind': return s.counts.rewinds >= 1;
     case 'overhaul': return s.counts.overhauls >= 1;
     case 'head': return s.built >= B.PARTS.length;
@@ -538,6 +699,7 @@ function goalReached() {
   }
   return false;
 }
+function goalReached() { return reached(OPT.until); }
 
 function sampleLine(t) {
   const lt = s.res.ticks.m === 0 ? 0 : s.res.ticks.log10();
@@ -546,7 +708,15 @@ function sampleLine(t) {
   bot.samples.push([r2(t), r2(lt)]);
   if (!isFinite(lt) || lt !== lt) throw new Error('log10(Ticks) is not finite at t=' + fmtT(t) + ': ' + JSON.stringify(s.res.ticks));
   say('  ' + fmtT(t).padStart(8) + '   log10(Ticks) ' + r2(lt).toFixed(2).padStart(8) + '   log10(Ticks/s) ' + (isFinite(lrate) ? r2(lrate).toFixed(2) : '-inf').padStart(8) +
-    '   rw ' + s.counts.rewinds + ' oh ' + s.counts.overhauls + ' aw ' + s.counts.awakens + ' parts ' + s.built);
+    '   rw ' + s.counts.rewinds + ' oh ' + s.counts.overhauls + ' aw ' + s.counts.awakens + ' parts ' + s.built +
+    (s.counts.awakens > 0 ? '  awkE ' + r2(s.tot.ticksAwaken.log10()) : '') + (s.counts.overhauls > 0 || s.counts.awakens > 0 ? '  BP ' + fmtN(s.res.blueprints) + ' runE ' + r2(s.tot.ticksOverhaul.log10()) + (s.built >= 5 ? ' miles ' + r2(s.res.miles.l1p()) : '') + ' bpGain ' + fmtN(L.bpGain(s)) : ''));
+}
+
+function dumpTrain(t) {
+  const M = I.mods(s), f = (x) => r2(x.m === 0 ? -99 : x.log10());
+  const g = s.trains.main.map((g, i) => g.lvl > 0 ? i + ':L' + g.lvl + 'T' + g.temper + ' sp' + f(I.sim.speed(s, 'main', i)) + ' th' + f(g.teeth) + ' m' + f(g.mult) + ' gm' + f(I.sim.gearMult(s, 'main', i)) : '').filter(x => x).join(' | ');
+  const gl = B.GLOBAL_ORDER.map(id => id[0] + s.globals[id]).join(' ');
+  put('  DUMP ' + fmtT(t) + ' ohE ' + f(s.tot.ticksOverhaul) + ' rate ' + f(I.sim.rate(s, 'main')) + ' pay ' + f(I.sim.payout(s, 'main')) + ' tick ' + f(M.tick) + ' spd ' + f(M.speed) + ' gain ' + f(M.gain) + ' ' + gl + ' ow ' + (s.overwind.active > 0 ? 'ON' : '-') + '\n       ' + g);
 }
 
 function checkStall(t) {
@@ -592,6 +762,7 @@ function run() {
         pollGears();
       }
       if (GREEDY && s.golden.life > 0 && !(t >= nextDecide)) tapGolden();
+      if (OPT.dump && t >= (bot.nextDump || 0)) { bot.nextDump = t + OPT.dump; dumpTrain(t); }
       if (t >= nextSample) {
         sampleLine(t);
         nextSample += t < 3600 ? 60 : 600;
@@ -600,7 +771,17 @@ function run() {
       if (t >= nextStall) {
         nextStall = t + 10;
         const why = checkStall(t);
-        if (why) { bot.stalled = true; bot.reason = why; stopReason = 'stalled'; break; }
+        if (why && process.env.NO_STALL_STOP) { if (!bot.stallLog) bot.stallLog = []; if (!bot.stallLog.length || t - bot.stallLog[bot.stallLog.length - 1] > 3600) { bot.stallLog.push(t); say('[' + fmtT(t) + '] STALL ' + why); } }
+        else if (why) { bot.stalled = true; bot.reason = why; stopReason = 'stalled'; break; }
+      }
+      if (s.counts.overhauls === 0 && s.counts.awakens === 0 && bot.toRewind.length === s.counts.rewinds && L.canRewind(s)) bot.toRewind.push(Math.round(s.time.rewind));
+      if (!s.lucid) {
+        const lr = I.sim.rate(s, 'main').log10();
+        if (lr > bot.peakRate) { bot.peakRate = lr; bot.peakRateT = t; }
+      }
+      if (OPT.saveAt && !bot.saved && reached(OPT.saveAt)) {
+        bot.saved = true;
+        fs.writeFileSync(OPT.saveFile || ('/tmp/idol-' + OPT.saveAt + '.json'), I.save.serialize(s));
       }
       if (goalReached()) { stopReason = 'goal: ' + OPT.until; break; }
     }
@@ -646,6 +827,31 @@ function report(wall, stopReason) {
     ['Cogs / Blueprints / Sparks', fmtN(s.res.cogs) + ' / ' + fmtN(s.res.blueprints) + ' / ' + fmtN(s.res.sparks)],
     ['stalled', bot.stalled ? 'YES: ' + bot.reason : 'no']
   ];
+  /* dead waits in the first run, and novelty gaps in the first five minutes */
+  let gap = 0, gapAt = 0;
+  for (let k = 1; k < bot.buyT.length; k++) { const g = bot.buyT[k] - bot.buyT[k - 1]; if (g > gap) { gap = g; gapAt = bot.buyT[k - 1]; } }
+  let ngap = 0, nAt = 0;
+  for (let k = 1; k < bot.novel.length; k++) { const g = bot.novel[k][0] - bot.novel[k - 1][0]; if (g > ngap) { ngap = g; nAt = bot.novel[k - 1][0]; } }
+  if (bot.novel.length) { const g = Math.min(300, t) - bot.novel[bot.novel.length - 1][0]; if (g > ngap) { ngap = g; nAt = bot.novel[bot.novel.length - 1][0]; } }
+  if (OPT.line) {
+    const ms = (re) => { const m = bot.milestones.find(x => re.test(x.name)); return m ? fmtT(m.t) : '-'; };
+    const parts = B.PARTS.map(p => p.id + ' ' + ms(new RegExp('^Built: ' + p.name + '$'))).join('  ');
+    const gears = B.GEARS.slice(1).map((g, k) => ms(new RegExp('^Gear ' + (k + 1) + ' unlocked'))).join(' ');
+    const temp = [1, 2, 3, 4].map(k => ms(new RegExp('^Temper tier ' + k + ' '))).join(' ');
+    put('LINE pawl ' + ms(/^Ratchet Pawl$/) + ' | gears ' + gears + ' | temper ' + temp + ' | rw1 ' + ms(/^Rewind #1 /) + ' rw2 ' + ms(/^Rewind #2 /) + ' rw3 ' + ms(/^Rewind #3 /) +
+      ' | oh1 ' + ms(/^Overhaul #1 /) + ' (rw ' + bot.rewindsBeforeOverhaul + ') oh2 ' + ms(/^Overhaul #2 /) + ' | ' + parts + ' | aw1 ' + ms(/^First Awaken/) + ' | lucid ' + ms(/^Lucid$/) +
+      ' | run1 maxgap ' + Math.round(gap) + 's@' + Math.round(gapAt) + ' novelgap ' + Math.round(ngap) + 's@' + Math.round(nAt) + ' | peak rate-cap ' + r2(bot.peakRate - B.CAP_E) + ' @' + fmtT(bot.peakRateT) +
+      ' | J ' + Object.keys(s.journeys.done).length + ' D ' + Object.keys(s.dreams.done).length + ' cr ' + Object.keys(s.creatures).length + ' | ' + (bot.stalled ? 'STALL ' + bot.reason : 'ok') + ' | ' + wall + 'ms');
+    /* challenge durations */
+    const durs = [];
+    for (const m of bot.milestones) {
+      const st = /^(Journey|Dream) (.*) started$/.exec(m.name);
+      if (st) { const d = bot.milestones.find(x => x.name === st[1] + ' ' + st[2] + ' DONE'); durs.push(st[2] + ' ' + (d ? fmtT(d.t - m.t) : 'x')); }
+    }
+    if (durs.length) put('CHAL ' + durs.join(' | '));
+    put('TORW ' + bot.toRewind.join(' '));
+    put('NOVEL ' + bot.novel.map(n => Math.round(n[0]) + ':' + n[1]).join(', '));
+  }
   put('');
   put('---------------- summary ----------------');
   const w = rows.reduce((m, r) => Math.max(m, r[0].length), 0);
@@ -658,7 +864,8 @@ function report(wall, stopReason) {
       summary: {
         counts: { rewinds: s.counts.rewinds, overhauls: s.counts.overhauls, awakens: s.counts.awakens, golden: s.counts.golden },
         built: s.built, journeysDone: done, dreamsDone: dd, creatures: Object.keys(s.creatures).length, lucid: !!s.lucid,
-        maxTicksE: r2(s.stats.maxTicksE), wallMs: wall, steps: bot.steps
+        maxTicksE: r2(s.stats.maxTicksE), wallMs: wall, steps: bot.steps,
+        run1MaxGap: r2(gap), novelGap: r2(ngap), peakRateOverCap: r2(bot.peakRate - B.CAP_E), rewindsBeforeOverhaul: bot.rewindsBeforeOverhaul
       }
     };
     process.stdout.write(JSON.stringify(obj) + '\n');

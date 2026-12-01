@@ -13,41 +13,45 @@
   B.OFFLINE_STEPS = 1200;     // max sim steps used for an offline catch-up
 
   /* ---------- cascade engine (shared by every train) ---------- */
-  B.LVL_MULT = 1.10;          // each gear level multiplies that gear's multiplier
-  B.TEETH_EXP = 0.8;          // speed factor from bonus teeth = (1 + teeth)^TEETH_EXP
-  B.TEETH_PER_REV = 1;        // teeth added to gear N-1 per revolution of gear N
+  /* Pacing note: every per-gear factor (gain, speed, level) appears once per gear in the payout product, and speed also
+     compounds down the cascade, so a x2 on gain is worth about x2^(8/MULT_POW) and a x2 on speed about x2^5.7 with all
+     eight gears. Keep per-level effects small next to cost growth or a run snowballs; see PACING.md. */
+  B.LVL_MULT = 1.01;          // each gear level multiplies that gear's multiplier
+  B.TEETH_EXP = 0.4;          // speed factor from bonus teeth = (1 + teeth)^TEETH_EXP
+  B.TEETH_PER_REV = 0.007;    // teeth added to gear N-1 per revolution of gear N (small: a new gear's cascade spins up over a minute, not a second)
+  B.MULT_POW = 3;             // every revolution adds to the gear's own multiplier, with diminishing returns: mult^MULT_POW += MULT_POW * gain * revs
   B.UNLOCK_LVL = 10;          // main: next gear unlocks when outermost owned gear reaches this
   B.TRAIN_UNLOCK_LVL = 3;     // body trains: gear k unlocks when gear k-1 reaches this
   B.BASE_CAP = 25;            // main gear level cap before Temper
   B.TEMPER_CAP_ADD = 10;
   B.TEMPER_DROP = 5;          // level after a Temper
   B.TEMPER_GAIN = 10;         // multiplier-gain factor per temper tier
-  B.TEMPER_COST_MUL = 30;     // gear cost multiplier per temper tier
+  B.TEMPER_COST_MUL = 200;    // gear cost multiplier per temper tier
   B.MAX_TEMPER = 4;
   B.METALS = ['Brass', 'Steel', 'Cobalt', 'Titanium', 'Star-Iron'];
 
   /* main spiral: index 0 is the Heart Gear. speed (rev/s) = baseSpeed * lvl * (1+teeth)^TEETH_EXP * mods */
   B.GEARS = [
-    { name: 'Heart Gear',    teeth: 12, baseSpeed: 1,      baseCost: 5,     growth: 1.15, baseGain: 0.010 },
-    { name: 'Second Wheel',  teeth: 16, baseSpeed: 0.5,    baseCost: 120,   growth: 1.16, baseGain: 0.025 },
-    { name: 'Third Wheel',   teeth: 20, baseSpeed: 0.25,   baseCost: 6e3,   growth: 1.17, baseGain: 0.06 },
-    { name: 'Centre Wheel',  teeth: 26, baseSpeed: 0.125,  baseCost: 8e5,   growth: 1.18, baseGain: 0.15 },
-    { name: 'Great Wheel',   teeth: 32, baseSpeed: 0.0625, baseCost: 3e8,   growth: 1.20, baseGain: 0.4 },
-    { name: 'Barrel Wheel',  teeth: 40, baseSpeed: 0.03,   baseCost: 1e13,  growth: 1.22, baseGain: 1 },
-    { name: 'Crown Wheel',   teeth: 50, baseSpeed: 0.015,  baseCost: 1e19,  growth: 1.24, baseGain: 2.5 },
-    { name: 'Sun Wheel',     teeth: 64, baseSpeed: 0.008,  baseCost: 1e26,  growth: 1.25, baseGain: 6 }
+    { name: 'Heart Gear',    teeth: 12, baseSpeed: 1,      baseCost: 10,    growth: 1.15, baseGain: 0.0006 },
+    { name: 'Second Wheel',  teeth: 16, baseSpeed: 0.5,    baseCost: 50,    growth: 1.21, baseGain: 0.00085 },
+    { name: 'Third Wheel',   teeth: 20, baseSpeed: 0.25,   baseCost: 8e3,   growth: 1.22, baseGain: 0.0014 },
+    { name: 'Centre Wheel',  teeth: 26, baseSpeed: 0.125,  baseCost: 6e7,   growth: 1.22, baseGain: 0.003 },
+    { name: 'Great Wheel',   teeth: 32, baseSpeed: 0.0625, baseCost: 2e12,  growth: 1.23, baseGain: 0.01 },
+    { name: 'Barrel Wheel',  teeth: 40, baseSpeed: 0.03,   baseCost: 2e20,  growth: 1.24, baseGain: 0.025 },
+    { name: 'Crown Wheel',   teeth: 50, baseSpeed: 0.015,  baseCost: 1e28,  growth: 1.25, baseGain: 0.06 },
+    { name: 'Sun Wheel',     teeth: 64, baseSpeed: 0.008,  baseCost: 1e36,  growth: 1.25, baseGain: 0.15 }
   ];
 
-  B.PAWL_COST = 15;
+  B.PAWL_COST = 21;
   B.CRANK = { speed: 1.0, spinUp: 0.6, spinDown: 1.2 };   // hand-crank: Heart rev/s at full momentum; seconds to spin up/down
-  B.OVERWIND = { hold: 2, mult: 10, dur: 20, cd: 60 };
+  B.OVERWIND = { hold: 2, mult: 3, dur: 10, cd: 60 };
 
   /* global upgrades (bought with Ticks, unlimited levels). cost = base * growth^level */
   B.GLOBALS = {
-    bell:    { name: 'Bell Cam',   desc: 'Bonus Ticks struck on every Heart revolution', base: 40,  growth: 1.6, per: 1 },     // base payout = 1 + level*per*M.bell
-    ratchet: { name: 'Ratchet',    desc: 'More multiplier gained per revolution',        base: 400, growth: 3.0, per: 1.3 },   // gain x per^level
-    oil:     { name: 'Oil',        desc: 'Every gear spins faster',                      base: 150, growth: 2.5, per: 1.12 },  // speed x (per+M.oilBase)^level
-    esc:     { name: 'Escapement', desc: 'A bigger payout from each revolution',         base: 1e3, growth: 6.0, per: 1.6 }    // payout x per^level
+    bell:    { name: 'Bell Cam',   desc: 'Bonus Ticks struck on every Heart revolution', base: 40,    growth: 2,    per: 1 },     // base payout = 1 + level*per*M.bell
+    ratchet: { name: 'Ratchet',    desc: 'More multiplier gained per revolution',        base: 400,   growth: 100,  per: 1.25 },  // gain x per^level
+    oil:     { name: 'Oil',        desc: 'Every gear spins faster',                      base: 400,   growth: 50,   per: 1.10 },  // speed x (per+M.oilBase)^level
+    esc:     { name: 'Escapement', desc: 'A bigger payout from each revolution',         base: 2.8e4, growth: 1000, per: 2 }      // payout x per^level
   };
   B.GLOBAL_ORDER = ['bell', 'ratchet', 'oil', 'esc'];
 
@@ -55,32 +59,32 @@
   B.REWIND_AT = 1e10;         // ticks earned this Rewind. cogs = floor( sqrt(earned / REWIND_AT) * M.cogs )
   /* cost(level n -> n+1) = cost * growth^n. max = level cap (1 = one-off). */
   B.WORKSHOP = [
-    { id: 'mainspring', name: 'Tempered Mainspring', desc: 'Ticks ×2 per level',                          cost: 1,   growth: 3,  max: 1e9, eff: [['tick', function (n) { return p(2, n); }]] },
-    { id: 'hand',       name: "Clockmaker's Hand",   desc: 'Auto-buyer: buys gear levels for you',        cost: 2,   growth: 1,  max: 1,   eff: [['autoGears', function () { return 1; }]] },
-    { id: 'wound',      name: 'Wound Tight',         desc: 'Start each Rewind with Ticks in the barrel',  cost: 3,   growth: 10, max: 6,   eff: [['startTicks', function (n) { return p(10, 1 + 2 * n); }]] },
-    { id: 'fineoil',    name: 'Fine Oil',            desc: 'All gears ×1.5 faster per level',             cost: 2,   growth: 4,  max: 12,  eff: [['speed', function (n) { return p(1.5, n); }]] },
-    { id: 'jewels',     name: 'Jewel Bearings',      desc: 'Multiplier gain ×3 per level',                cost: 5,   growth: 5,  max: 12,  eff: [['gain', function (n) { return p(3, n); }]] },
-    { id: 'finecut',    name: 'Fine-Cut Teeth',      desc: 'Cascade teeth ×2 per level',                  cost: 8,   growth: 6,  max: 12,  eff: [['teeth', function (n) { return p(2, n); }]] },
-    { id: 'apprentice', name: 'The Apprentice',      desc: 'Auto-buyer: buys global upgrades for you',    cost: 25,  growth: 1,  max: 1,   eff: [['autoGlobals', function () { return 1; }]] },
-    { id: 'twinbarrel', name: 'Twin Barrel',         desc: 'Overwind ×2.5 stronger and 10s longer',       cost: 40,  growth: 1,  max: 1,   eff: [['owPow', function () { return 2.5; }], ['owDur', function () { return 10; }]] },
-    { id: 'cogmemory',  name: 'Cog Memory',          desc: 'Unspent Cogs multiply Ticks',                 cost: 60,  growth: 1,  max: 1,   eff: [['tick', function (n, s) { var l = 1 + s.res.cogs.l1p(); return l * l; }]] },
-    { id: 'gilded',     name: 'Gilded Luck',         desc: 'Golden Cogs roll twice as often, buffs last twice as long', cost: 100, growth: 1, max: 1, eff: [['goldFreq', function () { return 2; }], ['goldDur', function () { return 2; }]] },
-    { id: 'annealing',  name: 'Annealing',           desc: 'Every gear level cap +5',                     cost: 250, growth: 1,  max: 1,   eff: [['capAdd', function () { return 5; }]] },
-    { id: 'compound',   name: 'Compound Interest',   desc: 'Cogs ×2 per level',                           cost: 10,  growth: 10, max: 12,  eff: [['cogs', function (n) { return p(2, n); }]] }
+    { id: 'mainspring', name: 'Tempered Mainspring', desc: 'Ticks ×1.5 per level',                        cost: 1,     growth: 25,  max: 40,  eff: [['tick', function (n) { return p(1.5, n); }]] },
+    { id: 'hand',       name: "Clockmaker's Hand",   desc: 'Auto-buyer: buys gear levels for you',        cost: 1,     growth: 1,   max: 1,   eff: [['autoGears', function () { return 1; }]] },
+    { id: 'wound',      name: 'Wound Tight',         desc: 'Start each Rewind with Ticks in the barrel',  cost: 6,     growth: 20,  max: 6,   eff: [['startTicks', function (n) { return p(10, 1 + 2 * n); }]] },
+    { id: 'fineoil',    name: 'Fine Oil',            desc: 'All gears ×1.1 faster per level',             cost: 3,     growth: 20,  max: 25,  eff: [['speed', function (n) { return p(1.1, n); }]] },
+    { id: 'jewels',     name: 'Jewel Bearings',      desc: 'Multiplier gain ×1.3 per level',              cost: 8,     growth: 15,  max: 25,  eff: [['gain', function (n) { return p(1.3, n); }]] },
+    { id: 'finecut',    name: 'Fine-Cut Teeth',      desc: 'Cascade teeth ×1.3 per level',                cost: 15,    growth: 6,   max: 20,  eff: [['teeth', function (n) { return p(1.3, n); }]] },
+    { id: 'apprentice', name: 'The Apprentice',      desc: 'Auto-buyer: buys global upgrades for you',    cost: 30,    growth: 1,   max: 1,   eff: [['autoGlobals', function () { return 1; }]] },
+    { id: 'twinbarrel', name: 'Twin Barrel',         desc: 'Overwind ×2 stronger and 5s longer',          cost: 60,    growth: 1,   max: 1,   eff: [['owPow', function () { return 2; }], ['owDur', function () { return 5; }]] },
+    { id: 'cogmemory',  name: 'Cog Memory',          desc: 'Unspent Cogs multiply Ticks',                 cost: 5e3,   growth: 1,   max: 1,   eff: [['tick', function (n, s) { var l = 1 + s.res.cogs.l1p(); return l * l; }]] },
+    { id: 'gilded',     name: 'Gilded Luck',         desc: 'Golden Cogs roll twice as often, buffs last twice as long', cost: 1e3,   growth: 1,   max: 1,   eff: [['goldFreq', function () { return 2; }], ['goldDur', function () { return 2; }]] },
+    { id: 'annealing',  name: 'Annealing',           desc: 'Every gear level cap +5',                     cost: 3e4,   growth: 1,   max: 1,   eff: [['capAdd', function () { return 5; }]] },
+    { id: 'compound',   name: 'Compound Interest',   desc: 'Cogs ×1.3 per level',                         cost: 50,    growth: 8,   max: 25,  eff: [['cogs', function (n) { return p(1.3, n); }]] }
   ];
-  B.AUTO_INTERVAL = 1.0;      // seconds between auto-buyer passes before Grip (x M.autoInt), floor = one sim step
+  B.AUTO_INTERVAL = 0.25;     // seconds between auto-buyer passes before Grip (x M.autoInt), floor = one sim step
 
   /* ---------- layer 2: Overhaul -> Blueprints -> body parts ---------- */
   B.OVERHAUL_AT_E = 40;       // log10 ticks earned this Overhaul. blueprints = floor( 10^((log10(T)-40)/BP_DIV) * M.blueprints )
-  B.BP_DIV = 20;
+  B.BP_DIV = 30;
   /* fixed build order. cost in Blueprints. train = gears of that part's cascade train (bought with Blueprints). */
   B.PARTS = [
     { id: 'heart', name: 'Heart',     cost: 1,   res: 'pulse',   resName: 'Pulse',   blurb: 'Four Chambers, each a permanent multiplier.' },
-    { id: 'lungs', name: 'Lungs',     cost: 4,   res: 'steam',   resName: 'Steam',   blurb: 'Bellows that breathe Steam for time warp, even while you are away.' },
-    { id: 'larm',  name: 'Left Arm',  cost: 20,  res: 'grip',    resName: 'Grip',    blurb: 'A steadier Grip works the auto-buyers faster.' },
-    { id: 'rarm',  name: 'Right Arm', cost: 150, res: 'reach',   resName: 'Reach',   blurb: 'Reach far enough and it Tempers, Rewinds and Overhauls for you.' },
-    { id: 'legs',  name: 'Legs',      cost: 2e3, res: 'miles',   resName: 'Miles',   blurb: 'Walk the Miles to six Journeys.' },
-    { id: 'spine', name: 'Spine',     cost: 5e4, res: null,      resName: null,      blurb: 'Twenty-four Vertebrae that remember through every reset.' },
+    { id: 'lungs', name: 'Lungs',     cost: 3,   res: 'steam',   resName: 'Steam',   blurb: 'Bellows that breathe Steam for time warp, even while you are away.' },
+    { id: 'larm',  name: 'Left Arm',  cost: 40,  res: 'grip',    resName: 'Grip',    blurb: 'A steadier Grip works the auto-buyers faster.' },
+    { id: 'rarm',  name: 'Right Arm', cost: 350, res: 'reach',   resName: 'Reach',   blurb: 'Reach far enough and it Tempers, Rewinds and Overhauls for you.' },
+    { id: 'legs',  name: 'Legs',      cost: 3e3, res: 'miles',   resName: 'Miles',   blurb: 'Walk the Miles to six Journeys.' },
+    { id: 'spine', name: 'Spine',     cost: 2e4, res: null,      resName: null,      blurb: 'Twenty-four Vertebrae that remember through every reset.' },
     { id: 'head',  name: 'Head',      cost: 2e6, res: 'thought', resName: 'Thought', blurb: 'Tiny, frantic gears that think. Feed the Mind.' }
   ];
   function train(names, speed0, speedStep, cost0, costStep, growth) {
@@ -100,10 +104,10 @@
 
   /* Heart: Chambers bought with Pulse. cost = base * growth^level */
   B.CHAMBERS = [
-    { name: 'Chamber of Ticks',  desc: 'Ticks ×4 per level',           base: 10,  growth: 10,  eff: [['tick',  function (n) { return p(4, n); }]] },
-    { name: 'Chamber of Motion', desc: 'Gear speed ×2 per level',      base: 100, growth: 30,  eff: [['speed', function (n) { return p(2, n); }]] },
-    { name: 'Chamber of Memory', desc: 'Multiplier gain ×3 per level', base: 1e3, growth: 100, eff: [['gain',  function (n) { return p(3, n); }]] },
-    { name: 'Chamber of Brass',  desc: 'Cogs ×5 per level',            base: 1e4, growth: 300, eff: [['cogs',  function (n) { return p(5, n); }]] }
+    { name: 'Chamber of Ticks',  desc: 'Ticks ×3 per level',             base: 10,  growth: 10,  eff: [['tick',  function (n) { return p(3, n); }]] },
+    { name: 'Chamber of Motion', desc: 'Gear speed ×1.5 per level',      base: 100, growth: 30,  eff: [['speed', function (n) { return p(1.5, n); }]] },
+    { name: 'Chamber of Memory', desc: 'Multiplier gain ×2 per level',   base: 1e3, growth: 100, eff: [['gain',  function (n) { return p(2, n); }]] },
+    { name: 'Chamber of Brass',  desc: 'Cogs ×3 per level',              base: 1e4, growth: 300, eff: [['cogs',  function (n) { return p(3, n); }]] }
   ];
 
   /* Lungs: Steam tank + time warp. Steam is capped at STEAM_CAP * M.steamCap. Warp factor f drains (f-1)*WARP_DRAIN Steam per real second. */
@@ -122,50 +126,50 @@
     { id: 'reachOverhaul', when: function (s) { return s.built >= 4 && s.res.reach.l1p() >= B.REACH_AT[2]; }, eff: [['autoOverhaul', function () { return 1; }]] },
     { id: 'milesMomentum', when: function (s) { return s.built >= 5; }, eff: [['speed', function (n, s) { return 1 + s.res.miles.l1p(); }]] }
   ];
-  B.REACH_AT = [2, 5, 9];     // log10 Reach needed for auto-Temper, auto-Rewind, auto-Overhaul
+  B.REACH_AT = [1, 2, 4];     // log10 Reach needed for auto-Temper, auto-Rewind, auto-Overhaul (early: the Right Arm is the casual player's relief)
   B.REACH_NAMES = ['Auto-Temper', 'Auto-Rewind', 'Auto-Overhaul'];
 
   /* Legs: Journeys. atE = log10 Miles to unlock. goalE = log10 Ticks to reach inside the run. rules = mod overrides while active. */
   B.JOURNEYS = [
-    { id: 'j1', name: 'The Silent Road',  rule: 'Bell Cams do nothing.',                 atE: 1,  goalE: 40, rules: [['noBell', 1]],                    reward: 'Bell Cams ring ×10 louder',            eff: [['bell', function () { return 10; }]] },
-    { id: 'j2', name: 'The Long Climb',   rule: 'Every gear turns at half speed.',       atE: 3,  goalE: 40, rules: [['speedRule', 0.5]],               reward: 'All gears ×3 faster',                  eff: [['speed', function () { return 3; }]] },
-    { id: 'j3', name: 'Four Wheels',      rule: 'Only the first 4 gears exist.',         atE: 6,  goalE: 30, rules: [['gearLimit', 4]],                 reward: 'Every gear level cap +5',              eff: [['capAdd', function () { return 5; }]] },
-    { id: 'j4', name: 'Dry Bearings',     rule: 'No Oil. No Overwind.',                  atE: 10, goalE: 45, rules: [['noOil', 1], ['noOverwind', 1]],  reward: 'Oil is 3% stronger per level; Overwind ×2', eff: [['oilBase', function () { return 0.03; }], ['owPow', function () { return 2; }]] },
-    { id: 'j5', name: 'Loose Teeth',      rule: 'Gears add no teeth to each other.',     atE: 15, goalE: 30, rules: [['noTeeth', 1]],                   reward: 'Cascade teeth ×10',                    eff: [['teeth', function () { return 10; }]] },
-    { id: 'j6', name: 'Barehanded',       rule: 'No Workshop. No auto-buyers.',          atE: 21, goalE: 40, rules: [['noWorkshop', 1], ['noAuto', 1]], reward: 'Cogs ×100; auto-buyers twice as fast', eff: [['cogs', function () { return 100; }], ['autoInt', function () { return 0.5; }]] }
+    { id: 'j1', name: 'The Silent Road',  rule: 'Bell Cams do nothing.',                 atE: 1,  goalE: 110, rules: [['noBell', 1]],                    reward: 'Bell Cams ring ×10 louder',            eff: [['bell', function () { return 10; }]] },
+    { id: 'j2', name: 'The Long Climb',   rule: 'Every gear turns at half speed.',       atE: 4,  goalE: 114, rules: [['speedRule', 0.5]],               reward: 'All gears ×3 faster',                  eff: [['speed', function () { return 3; }]] },
+    { id: 'j3', name: 'Four Wheels',      rule: 'Only the first 4 gears exist.',         atE: 5,  goalE: 74, rules: [['gearLimit', 4]],                 reward: 'Every gear level cap +5',              eff: [['capAdd', function () { return 5; }]] },
+    { id: 'j4', name: 'Dry Bearings',     rule: 'No Oil. No Overwind.',                  atE: 7, goalE: 130, rules: [['noOil', 1], ['noOverwind', 1]],  reward: 'Oil is 3% stronger per level; Overwind ×2', eff: [['oilBase', function () { return 0.03; }], ['owPow', function () { return 2; }]] },
+    { id: 'j5', name: 'Loose Teeth',      rule: 'Gears add no teeth to each other.',     atE: 9, goalE: 130, rules: [['noTeeth', 1]],                   reward: 'Cascade teeth ×10',                    eff: [['teeth', function () { return 10; }]] },
+    { id: 'j6', name: 'Barehanded',       rule: 'No Workshop. No auto-buyers.',          atE: 10, goalE: 121, rules: [['noWorkshop', 1], ['noAuto', 1]], reward: 'Cogs ×100; auto-buyers twice as fast', eff: [['cogs', function () { return 100; }], ['autoInt', function () { return 0.5; }]] }
   ];
 
   /* Spine: Vertebrae unlock by lifetime Overhaul count once the Spine is built. */
   B.VERTEBRAE = [
-    { at: 1,   desc: 'Gear auto-buyer is always installed',            eff: [['autoGears', function () { return 1; }]] },
-    { at: 2,   desc: 'Begin every run with 2 gears at level 10',       eff: [['startGears', function () { return 2; }]] },
-    { at: 3,   desc: 'Global auto-buyer is always installed',          eff: [['autoGlobals', function () { return 1; }]] },
-    { at: 4,   desc: 'Rewind keeps your global upgrades',              eff: [['keepGlobals', function () { return 1; }]] },
-    { at: 5,   desc: 'Begin every run with 4 gears at level 10',       eff: [['startGears', function () { return 4; }]] },
-    { at: 6,   desc: 'Ticks ×100',                                     eff: [['tick', function () { return 100; }]] },
-    { at: 7,   desc: 'Rewind keeps Tempered metal',                    eff: [['keepTemper', function () { return 1; }]] },
-    { at: 8,   desc: 'Rewind keeps gear levels up to 10',              eff: [['keepLvl', function () { return 10; }]] },
-    { at: 10,  desc: 'Begin every run with 6 gears at level 10',       eff: [['startGears', function () { return 6; }]] },
-    { at: 12,  desc: 'Overhaul keeps the Workshop',                    eff: [['keepWorkshop', function () { return 1; }]] },
-    { at: 14,  desc: 'Cogs ×10',                                       eff: [['cogs', function () { return 10; }]] },
-    { at: 16,  desc: 'Begin every run with all 8 gears at level 10',   eff: [['startGears', function () { return 8; }]] },
-    { at: 18,  desc: 'Rewind keeps gear levels up to 25',              eff: [['keepLvl', function () { return 25; }]] },
-    { at: 20,  desc: 'All gears ×10 faster',                           eff: [['speed', function () { return 10; }]] },
-    { at: 25,  desc: 'Auto-buyers buy in bulk',                        eff: [['autoBulk', function () { return 1; }]] },
-    { at: 30,  desc: 'Blueprints ×2',                                  eff: [['blueprints', function () { return 2; }]] },
-    { at: 35,  desc: 'Rewind keeps gear levels up to 45',              eff: [['keepLvl', function () { return 45; }]] },
-    { at: 40,  desc: 'Multiplier gain ×100',                           eff: [['gain', function () { return 100; }]] },
-    { at: 50,  desc: 'Begin every Overhaul with 1e6 Cogs',             eff: [['startCogs', function () { return 1e6; }]] },
-    { at: 60,  desc: 'Body trains ×3 faster',                          eff: [['trainSpeed', function () { return 3; }]] },
-    { at: 70,  desc: 'Rewind keeps every gear level',                  eff: [['keepLvl', function () { return 999; }]] },
-    { at: 80,  desc: 'Blueprints ×3',                                  eff: [['blueprints', function () { return 3; }]] },
-    { at: 90,  desc: 'Ticks ×1e6',                                     eff: [['tick', function () { return 1e6; }]] },
-    { at: 100, desc: 'The whole mechanism runs ×1.5 faster',           eff: [['gameSpeed', function () { return 1.5; }]] }
+    { at: 4,   desc: 'Gear auto-buyer is always installed',            eff: [['autoGears', function () { return 1; }]] },
+    { at: 8,   desc: 'Begin every run with 2 gears at level 10',       eff: [['startGears', function () { return 2; }]] },
+    { at: 12,  desc: 'Global auto-buyer is always installed',          eff: [['autoGlobals', function () { return 1; }]] },
+    { at: 16,  desc: 'Rewind keeps your global upgrades',              eff: [['keepGlobals', function () { return 1; }]] },
+    { at: 20,  desc: 'Begin every run with 4 gears at level 10',       eff: [['startGears', function () { return 4; }]] },
+    { at: 25,  desc: 'Ticks ×100',                                     eff: [['tick', function () { return 100; }]] },
+    { at: 30,  desc: 'Rewind keeps Tempered metal',                    eff: [['keepTemper', function () { return 1; }]] },
+    { at: 40,  desc: 'Rewind keeps gear levels up to 10',              eff: [['keepLvl', function () { return 10; }]] },
+    { at: 50,  desc: 'Begin every run with 6 gears at level 10',       eff: [['startGears', function () { return 6; }]] },
+    { at: 60,  desc: 'Overhaul keeps the Workshop',                    eff: [['keepWorkshop', function () { return 1; }]] },
+    { at: 70,  desc: 'Cogs ×10',                                       eff: [['cogs', function () { return 10; }]] },
+    { at: 80,  desc: 'Begin every run with all 8 gears at level 10',   eff: [['startGears', function () { return 8; }]] },
+    { at: 100, desc: 'Rewind keeps gear levels up to 25',              eff: [['keepLvl', function () { return 25; }]] },
+    { at: 120, desc: 'All gears ×10 faster',                           eff: [['speed', function () { return 10; }]] },
+    { at: 140, desc: 'Auto-buyers buy in bulk',                        eff: [['autoBulk', function () { return 1; }]] },
+    { at: 160, desc: 'Blueprints ×2',                                  eff: [['blueprints', function () { return 2; }]] },
+    { at: 200, desc: 'Rewind keeps gear levels up to 45',              eff: [['keepLvl', function () { return 45; }]] },
+    { at: 240, desc: 'Multiplier gain ×100',                           eff: [['gain', function () { return 100; }]] },
+    { at: 280, desc: 'Begin every Overhaul with 1e6 Cogs',             eff: [['startCogs', function () { return 1e6; }]] },
+    { at: 320, desc: 'Body trains ×3 faster',                          eff: [['trainSpeed', function () { return 3; }]] },
+    { at: 360, desc: 'Rewind keeps every gear level',                  eff: [['keepLvl', function () { return 999; }]] },
+    { at: 400, desc: 'Blueprints ×3',                                  eff: [['blueprints', function () { return 3; }]] },
+    { at: 450, desc: 'Ticks ×1e8',                                     eff: [['tick', function () { return 1e8; }]] },
+    { at: 500, desc: 'The whole mechanism runs ×1.5 faster',           eff: [['gameSpeed', function () { return 1.5; }]] }
   ];
 
   /* Head: Mind tree, bought with Thought. req = ids that must be owned. x,y = layout grid (col 0..2, row 0..5) */
   B.MIND = [
-    { id: 'm1',  name: 'Cogito',      desc: 'Ticks ×1000',                                cost: 10,   req: [],             x: 1, y: 0, eff: [['tick', function () { return 1e3; }]] },
+    { id: 'm1',  name: 'Cogito',      desc: 'Ticks ×1e4',                                 cost: 10,   req: [],             x: 1, y: 0, eff: [['tick', function () { return 1e4; }]] },
     { id: 'm2',  name: 'Recall',      desc: 'Thought ×3',                                 cost: 100,  req: ['m1'],         x: 0, y: 1, eff: [['thought', function () { return 3; }]] },
     { id: 'm3',  name: 'Rhythm',      desc: 'All gears ×5 faster',                        cost: 1e3,  req: ['m1'],         x: 2, y: 1, eff: [['speed', function () { return 5; }]] },
     { id: 'm4',  name: 'Insight',     desc: 'Blueprints ×5',                              cost: 1e4,  req: ['m2'],         x: 0, y: 2, eff: [['blueprints', function () { return 5; }]] },
@@ -176,30 +180,31 @@
     { id: 'm9',  name: 'Obsession',   desc: 'Unspent Thought multiplies Ticks',           cost: 1e10, req: ['m5', 'm6'],   x: 2, y: 3, eff: [['tick', function (n, s) { return p(1 + s.res.thought.l1p(), 3); }]] },
     { id: 'm10', name: 'Clarity',     desc: 'Body trains ×10 faster',                     cost: 1e12, req: ['m7', 'm8'],   x: 0, y: 4, eff: [['trainSpeed', function () { return 10; }]] },
     { id: 'm11', name: 'Genius',      desc: 'Multiplier gain ×1000; gear caps +10',       cost: 1e15, req: ['m9', 'm10'],  x: 1, y: 4, eff: [['gain', function () { return 1e3; }], ['capAdd', function () { return 10; }]] },
-    { id: 'm12', name: 'Self',        desc: 'Ticks ×1e12. The last thought before waking.', cost: 1e20, req: ['m11'],      x: 1, y: 5, eff: [['tick', function () { return 1e12; }]] }
+    { id: 'm12', name: 'Self',        desc: 'Ticks ×1e30. The last thought before waking.', cost: 1e20, req: ['m11'],      x: 1, y: 5, eff: [['tick', function () { return 1e30; }]] }
   ];
 
   /* ---------- layer 3: Awaken -> Sparks -> Menagerie + Dreams ---------- */
   /* requires Head built and Ticks at the cap. sparks = floor( M.sparks * (lucid ? 10^((log10(T)-308)/SPARK_DIV) : 1) ) */
   B.SPARK_DIV = 150;
+  B.WHALE_POW = 3;            // Whale: Ticks x (1 + all-time Sparks)^WHALE_POW
   B.CREATURES = [
     { id: 'moth',   name: 'Moth',   cost: 1,   desc: 'Drawn to the lamp. Body trains ×5 faster, and it buys their gears for you.',      eff: [['trainSpeed', function () { return 5; }], ['autoTrains', function () { return 1; }]] },
     { id: 'beetle', name: 'Beetle', cost: 2,   desc: 'Patient and armoured. Blueprints ×10, and it builds body parts the moment you can afford them.', eff: [['blueprints', function () { return 10; }], ['autoParts', function () { return 1; }]] },
-    { id: 'owl',    name: 'Owl',    cost: 5,   desc: 'It remembers. Awaken keeps the Mind and your Vertebrae; Thought ×25.',            eff: [['keepMind', function () { return 1; }], ['keepSpine', function () { return 1; }], ['thought', function () { return 25; }]] },
-    { id: 'fox',    name: 'Fox',    cost: 12,  desc: 'Quick paws. Auto-buyers act instantly and in bulk; Awaken keeps the Chambers.',   eff: [['autoInt', function () { return 0; }], ['autoBulk', function () { return 1; }], ['keepChambers', function () { return 1; }]] },
-    { id: 'hare',   name: 'Hare',   cost: 30,  desc: 'Never still. The whole mechanism runs ×3 faster, forever.',                       eff: [['gameSpeed', function () { return 3; }]] },
-    { id: 'whale',  name: 'Whale',  cost: 100, desc: 'Vast and slow. Sparks ×5, and every Spark you have ever struck multiplies Ticks.', eff: [['sparks', function () { return 5; }], ['tick', function (n, s) { return p(10, Math.sqrt(s.tot.sparks.toNumber()) * 3); }]] }
+    { id: 'owl',    name: 'Owl',    cost: 40,  desc: 'It remembers. Awaken keeps the Mind and your Vertebrae; Thought ×25.',            eff: [['keepMind', function () { return 1; }], ['keepSpine', function () { return 1; }], ['thought', function () { return 25; }]] },
+    { id: 'fox',    name: 'Fox',    cost: 64,  desc: 'Quick paws. Auto-buyers act instantly and in bulk; Awaken keeps the Chambers.',   eff: [['autoInt', function () { return 0; }], ['autoBulk', function () { return 1; }], ['keepChambers', function () { return 1; }]] },
+    { id: 'hare',   name: 'Hare',   cost: 128, desc: 'Never still. The whole mechanism runs ×3 faster, forever.',                       eff: [['gameSpeed', function () { return 3; }]] },
+    { id: 'whale',  name: 'Whale',  cost: 400, desc: 'Vast and slow. Sparks ×5, and every Spark you have ever struck multiplies Ticks.', eff: [['sparks', function () { return 5; }], ['tick', function (n, s) { return s.tot.sparks.add(1).pow(B.WHALE_POW); }]] }
   ];
   /* Dreams: started from the Menagerie after the first Awaken. Clearing = reaching goalE Ticks inside the Dream. Each clear: Sparks ×2 plus eff. */
   B.DREAMS = [
-    { id: 'd1', name: 'Dream of Rust',      rule: 'Every payout is raised to the power 0.75.',          goalE: 308, rules: [['tickPow', 0.75]],                                     reward: 'Ticks ×1e10',             eff: [['tick', function () { return 1e10; }]] },
-    { id: 'd2', name: 'Dream of Silence',   rule: 'No Bell Cams, Ratchets, Oil or Escapements.',        goalE: 308, rules: [['noGlobals', 1]],                                      reward: 'Escapements ×1.25 stronger (Ticks ×1e6)', eff: [['tick', function () { return 1e6; }]] },
-    { id: 'd3', name: 'Dream of One Hand',  rule: 'No automation of any kind.',                         goalE: 308, rules: [['noAuto', 1]],                                         reward: 'The whole mechanism ×2 faster', eff: [['gameSpeed', function () { return 2; }]] },
-    { id: 'd4', name: 'Dream of Fog',       rule: 'No Workshop. No Chambers.',                          goalE: 308, rules: [['noWorkshop', 1], ['noChambers', 1]],                  reward: 'Cogs ×1e6',               eff: [['cogs', function () { return 1e6; }]] },
-    { id: 'd5', name: 'Dream of the Small', rule: 'Only 4 gears turn, and body trains have 3.',         goalE: 308, rules: [['gearLimit', 4], ['trainGearLimit', 3]],               reward: 'Gear caps +10',           eff: [['capAdd', function () { return 10; }]] },
-    { id: 'd6', name: 'Dream of Lead',      rule: 'Every gear cost is squared.',                        goalE: 308, rules: [['costPow', 2]],                                        reward: 'Blueprints ×100',         eff: [['blueprints', function () { return 100; }]] },
-    { id: 'd7', name: 'Dream of Stillness', rule: 'No cascade teeth. No Overwind. No time warp.',       goalE: 308, rules: [['noTeeth', 1], ['noOverwind', 1], ['noWarp', 1]],      reward: 'Cascade teeth ×1000',     eff: [['teeth', function () { return 1e3; }]] },
-    { id: 'd8', name: 'Dream of Waking',    rule: 'Rust and Lead together, with no Menagerie and no Journey rewards.', goalE: 308, rules: [['tickPow', 0.75], ['costPow', 2], ['noMenagerie', 1], ['noJourneyRewards', 1]], reward: 'Sparks ×10', eff: [['sparks', function () { return 10; }]] }
+    { id: 'd1', name: 'Dream of Rust',      rule: 'Every payout is raised to the power 0.75.',          goalE: 210, rules: [['tickPow', 0.75]],                                     reward: 'Ticks ×1e10',             eff: [['tick', function () { return 1e10; }]] },
+    { id: 'd2', name: 'Dream of Silence',   rule: 'No Bell Cams, Ratchets, Oil or Escapements.',        goalE: 75, rules: [['noGlobals', 1]],                                      reward: 'Ticks ×1e6',              eff: [['tick', function () { return 1e6; }]] },
+    { id: 'd3', name: 'Dream of One Hand',  rule: 'No automation of any kind.',                         goalE: 170, rules: [['noAuto', 1]],                                         reward: 'The whole mechanism ×2 faster', eff: [['gameSpeed', function () { return 2; }]] },
+    { id: 'd4', name: 'Dream of Fog',       rule: 'No Workshop. No Chambers.',                          goalE: 67, rules: [['noWorkshop', 1], ['noChambers', 1]],                  reward: 'Cogs ×1e6',               eff: [['cogs', function () { return 1e6; }]] },
+    { id: 'd5', name: 'Dream of the Small', rule: 'Only 4 gears turn, and body trains have 3.',         goalE: 90, rules: [['gearLimit', 4], ['trainGearLimit', 3]],               reward: 'Gear caps +10',           eff: [['capAdd', function () { return 10; }]] },
+    { id: 'd6', name: 'Dream of Lead',      rule: 'Every gear cost is squared.',                        goalE: 215, rules: [['costPow', 2]],                                        reward: 'Blueprints ×100',         eff: [['blueprints', function () { return 100; }]] },
+    { id: 'd7', name: 'Dream of Stillness', rule: 'No cascade teeth. No Overwind. No time warp.',       goalE: 100, rules: [['noTeeth', 1], ['noOverwind', 1], ['noWarp', 1]],      reward: 'Cascade teeth ×1000',     eff: [['teeth', function () { return 1e3; }]] },
+    { id: 'd8', name: 'Dream of Waking',    rule: 'Rust and Lead together, with no Menagerie and no Journey rewards.', goalE: 112, rules: [['tickPow', 0.75], ['costPow', 2], ['noMenagerie', 1], ['noJourneyRewards', 1]], reward: 'Sparks ×10', eff: [['sparks', function () { return 10; }]] }
   ];
   B.DREAM_SPARK_MULT = 2;     // per Dream cleared
   B.TEASERS = [
@@ -208,7 +213,7 @@
   ];
 
   /* ---------- Golden Cog ---------- */
-  B.GOLDEN = { minGap: 120, maxGap: 240, life: 13 };
+  B.GOLDEN = { minGap: 180, maxGap: 360, life: 13 };
   B.BUFFS = [
     { id: 'frenzy',   name: 'Frenzy',        desc: 'Ticks ×7',                  dur: 30, eff: [['tick', function () { return 7; }]] },
     { id: 'surge',    name: 'Surge',         desc: 'Gears ×3 faster',           dur: 30, eff: [['speed', function () { return 3; }]] },

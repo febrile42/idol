@@ -213,8 +213,20 @@
     return g.teeth.add(1).pow(B.TEETH_EXP).mul(def.baseSpeed * g.lvl * scalar).mul(S);
   }
 
+  /* A gear's multiplier rises with every revolution, with diminishing returns: d(mult^q) = q * gain * revs,
+     q = BAL.MULT_POW. Closed form for d = gain * revs this step: mult' = (mult^q + q*d)^(1/q). Exactly additive
+     across steps (mult^q is a running sum), and q = 1 is the plain mult += revs * gain. */
+  function accMult(m, d) {
+    if (d.m === 0) return m;
+    var q = B.MULT_POW;
+    if (!(q > 1)) return m.add(d);
+    if (q === 2) return m.mul(m).add(d.mul(2)).sqrt();
+    return m.pow(q).add(d.mul(q)).pow(1 / q);
+  }
+
   var sim = I.sim = I.sim || {};
   sim.TRAINS = TRAIN_IDS;
+  sim.accMult = accMult;
 
   sim.resOf = resOf;
   sim.trainActive = trainActive;
@@ -281,9 +293,11 @@
       var nt = cur.add(x);
       R.ticks = (c && overCap(nt, c)) ? c : nt;
       T.ticks = fixCap(T.ticks.add(x), c);
-      T.ticksRewind = fixCap(T.ticksRewind.add(x), c);
-      T.ticksOverhaul = fixCap(T.ticksOverhaul.add(x), c);
-      T.ticksAwaken = fixCap(T.ticksAwaken.add(x), c);
+      /* the per-tier totals are what Cogs, Blueprints and challenge goals are measured on: they keep counting past
+         the cap, so a run pinned at 10^CAP_E still shows a growing (and reachable) next gain instead of a frozen one */
+      T.ticksRewind = T.ticksRewind.add(x);
+      T.ticksOverhaul = T.ticksOverhaul.add(x);
+      T.ticksAwaken = T.ticksAwaken.add(x);
       var le = T.ticks.log10();
       if (le > s.stats.maxTicksE) s.stats.maxTicksE = le;
     } else if (res === 'steam') {
@@ -328,7 +342,7 @@
       } else {
         whole = 1e15;                                   // r mod 1 is 0 at this size: phase stays
       }
-      g.mult = g.mult.add(r.mul(f.G).mul(defs[i].baseGain * (g.temper ? Math.pow(B.TEMPER_GAIN, g.temper) : 1)));
+      g.mult = accMult(g.mult, r.mul(f.G).mul(defs[i].baseGain * (g.temper ? Math.pow(B.TEMPER_GAIN, g.temper) : 1)));
       if (i > 0) {
         if (tpm) gears[i - 1].teeth = gears[i - 1].teeth.add(r.mul(tpm));
       } else {
@@ -346,11 +360,19 @@
     var out = { crank: 1, ow: 1 };
     var C = B.CRANK, c = s.crank;
     if (!s.pawl) {
-      var m0 = c.momentum, m1;
-      if (c.held) m1 = C.spinUp > 0 ? Math.min(1, m0 + dt / C.spinUp) : 1;
-      else m1 = C.spinDown > 0 ? Math.max(0, m0 - dt / C.spinDown) : 0;
+      /* exact mean momentum over the step: a linear ramp until it reaches its bound (1 held, 0 released), flat after */
+      var m0 = c.momentum, m1, tr, avg;
+      if (c.held) {
+        tr = C.spinUp > 0 ? (1 - m0) * C.spinUp : 0;
+        if (tr >= dt) { m1 = m0 + dt / C.spinUp; avg = (m0 + m1) / 2; }
+        else { m1 = 1; avg = ((m0 + 1) / 2 * tr + (dt - tr)) / dt; }
+      } else {
+        tr = C.spinDown > 0 ? m0 * C.spinDown : 0;
+        if (tr >= dt) { m1 = m0 - dt / C.spinDown; avg = (m0 + m1) / 2; }
+        else { m1 = 0; avg = (m0 / 2 * tr) / dt; }
+      }
       c.momentum = m1;
-      out.crank = C.speed * (m0 + m1) / 2;
+      out.crank = C.speed * avg;
     } else {
       out.crank = 1;
     }
@@ -385,8 +407,32 @@
     return out;
   }
 
-  sim.step = function (s, dt) {
+  /* seconds until the earliest timed effect (a buff, or time warp running out of Steam) ends, or Infinity */
+  function nextExpiry(s) {
+    var e = Infinity, bf = s.buffs, k;
+    for (k = 0; k < bf.length; k++) if (bf[k] && bf[k].t > 0 && bf[k].t < e) e = bf[k].t;
+    var w = s.warp;
+    if (w.on && w.factor > 1 && B.WARP_DRAIN > 0 && !I.mods(s).noWarp) {
+      var tw = s.res.steam.toNumber() / ((w.factor - 1) * B.WARP_DRAIN);
+      if (tw < e) e = tw * (1 + 1e-9) + 1e-9;
+    }
+    return e;
+  }
+
+  sim.step = function (s, dt) { stepSplit(s, dt, 0); };
+
+  /* a long step (offline catch-up, a folded frame) is split where a buff or the warp ends, so a sliver of either
+     never covers the whole step */
+  function stepSplit(s, dt, depth) {
     if (!(dt > 0)) return;
+    if (dt > B.STEP * 1.5 && depth < 4) {
+      var e = nextExpiry(s);
+      if (e > 1e-6 && e < dt - 1e-6) { stepSplit(s, e, depth + 1); stepSplit(s, dt - e, depth + 1); return; }
+    }
+    stepOnce(s, dt);
+  }
+
+  function stepOnce(s, dt) {
     var M = I.mods(s);
     var co = stepCrankOverwind(s, M, dt);
     var gs = M.gameSpeed;
@@ -622,12 +668,14 @@
     var bk = a.wound ? t + '|w' : t;
     var before = cache.base[bk];
     if (before === undefined) before = cache.base[bk] = sim.rate(cl, t);
-    if (before.m === 0) return 0;
+    var zero = before.m === 0;
+    if (zero && a.k !== 'pawl') return 0;
     var cost = I.costOf(s, a);
     if (cost && cl.res[cost.res]) cl.res[cost.res] = cl.res[cost.res].max(cost.amt);
     var ok = I.mute(function () { return I.act(cl, a); });
     if (!ok) return 0;
     var after = sim.rate(cl, t);
+    if (zero) return after.m === 0 ? 0 : Infinity;      // the Pawl turns a stopped Heart: from nothing to something
     var ratio = after.div(before).toNumber();
     if (ratio !== ratio) return 0;
     if (ratio === Infinity) return Number.MAX_VALUE;

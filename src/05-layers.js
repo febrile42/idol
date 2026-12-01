@@ -114,12 +114,35 @@
     s.seen['unlock:' + tier] = true;
   }
 
+  /* the modifier set without any Journey/Dream rules (for the keep flags) */
+  function keepMods(s, M) {
+    var j = s.journeys.active, d = s.dreams.active;
+    if (!j && !d) return M;
+    var K;
+    s.journeys.active = null; s.dreams.active = null;
+    try { I.dirty(s); K = I.mods(s); } finally { s.journeys.active = j; s.dreams.active = d; I.dirty(s); }
+    return K;
+  }
+
   /* Perform a reset unconditionally (callers check availability). opts.noGain: challenge start/exit — the same
      wipe, but no gain, no counts, no records. Returns the gain (a BN). */
   L.reset = function (s, tier, opts) {
     var noGain = !!(opts && opts.noGain);
     if (tier !== 'rewind' && tier !== 'overhaul' && tier !== 'awaken') return false;
-    var M = I.mods(s);                               // what was in force when the player pulled the lever
+    var M0 = I.mods(s);                              // what was in force when the player pulled the lever
+    /* Keeps (Owl, Fox, Vertebrae) come from what the player owns, never from a challenge's rules: starting the
+       Dream of Waking (noMenagerie) must not let its own reset wipe the Mind, Chambers and Vertebrae for good. */
+    var K = keepMods(s, M0);
+    var M = {
+      keepTemper: K.keepTemper, keepLvl: K.keepLvl, keepGlobals: K.keepGlobals,
+      keepWorkshop: K.keepWorkshop, keepChambers: K.keepChambers, keepMind: K.keepMind, keepSpine: K.keepSpine,
+      capAdd: M0.capAdd, startGears: M0.startGears, startTicks: M0.startTicks, startCogs: M0.startCogs
+    };
+    if (tier === 'awaken') {
+      /* Awaken wipes the Workshop and (without the Owl) the Vertebrae: what they gave cannot seed the new run */
+      M.startTicks = 0;
+      if (!K.keepSpine) { M.startGears = 0; M.startCogs = 0; }
+    }
     var T = s.time, C = s.counts, St = s.stats;
     var gain = noGain ? ZERO : (tier === 'rewind' ? L.cogGain(s) : tier === 'overhaul' ? L.bpGain(s) : L.sparkGain(s));
     var elapsed = tier === 'rewind' ? T.rewind : tier === 'overhaul' ? T.overhaul : T.awaken;
@@ -401,6 +424,7 @@
   }
 
   function firstAvailable(s) {
+    if (s._offline) return;                            // announce on the first live step, so the celebration is not lost
     var seen = s.seen || (s.seen = {}), C = s.counts;
     var tiers = [['rewind', C.rewinds, L.canRewind], ['overhaul', C.overhauls, L.canOverhaul], ['awaken', C.awakens, L.canAwaken]];
     for (var k = 0; k < tiers.length; k++) {

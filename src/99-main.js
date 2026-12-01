@@ -196,7 +196,9 @@
     I.loop.alpha = acc / STEP;
 
     var ms = Math.min(realDt * 1000, 250);
-    if (I.render && I.render.draw) guard('render', function () { I.render.draw(s, I.view, t, ms); });
+    /* behind an opaque cinematic the gear canvas cannot be seen: keep stepping the sim, skip its drawing */
+    var hidden = !!(I.fx && I.fx.cinematicOpaque && I.fx.cinematicOpaque());
+    if (I.render && I.render.draw && !hidden) guard('render', function () { I.render.draw(s, I.view, t, ms); });
     if (I.fx && I.fx.frame) guard('fx', function () { I.fx.frame(t, ms); });
     if (I.audio && I.audio.frame) guard('audio', function () { I.audio.frame(s, ms); });
 
@@ -267,7 +269,12 @@
         save();
       } else {
         last = 0;                       // the next frame measures a fresh gap
-        if (hiddenAt && Date.now() - hiddenAt >= AWAY_AT * 1000) { goneAway(); acc = 0; }
+        var gapS = hiddenAt ? (Date.now() - hiddenAt) / 1000 : 0;
+        if (gapS >= AWAY_AT) { goneAway(); acc = 0; }
+        else if (gapS > 0) {          // a short absence (notification shade, quick app switch) is credited, not dropped
+          var spd = s.dev && typeof s.dev.speed === 'number' ? s.dev.speed : 1;
+          acc += gapS * spd;
+        }
         hiddenAt = 0;
       }
     });
