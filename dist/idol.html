@@ -19368,14 +19368,19 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 
   function frame(t) {
     rafId = requestAnimationFrame(frame);
-    if (!last) { last = t; }
-    var realDt = (t - last) / 1000;
-    last = t;
+    /* One wall-clock ledger for every way time passes (frames, a hidden tab, sleep): each frame credits exactly
+       the time since the previous credited frame, so no gap can be counted by two paths. */
+    var wallNow = Date.now();
+    if (!last) { last = wallNow; }
+    var realDt = (wallNow - last) / 1000;
+    var prevWall = last;
+    last = wallNow;
     if (!(realDt > 0)) realDt = 0;
     var B = bal(), STEP = B.STEP || 0.05;
 
     if (realDt >= AWAY_AT) {
       /* asleep or backgrounded: hand the gap to the offline catch-up instead of simulating it frame by frame */
+      if (s.time) s.time.lastSeen = prevWall;      // credited up to the previous frame, and no further
       var sum = goneAway();
       if (!sum && !(I.save && I.save.offline)) {
         guard('gap', function () { I.sim.advance(s, Math.min(realDt, 3600), 24); });
@@ -19472,13 +19477,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
         hiddenAt = Date.now();
         save();
       } else {
-        last = 0;                       // the next frame measures a fresh gap
-        var gapS = hiddenAt ? (Date.now() - hiddenAt) / 1000 : 0;
-        if (gapS >= AWAY_AT) { goneAway(); acc = 0; }
-        else if (gapS > 0) {          // a short absence (notification shade, quick app switch) is credited, not dropped
-          var spd = s.dev && typeof s.dev.speed === 'number' ? s.dev.speed : 1;
-          acc += gapS * spd;
-        }
+        /* nothing to credit here: the next frame measures the whole gap on the wall clock, short or long */
         hiddenAt = 0;
       }
     });
