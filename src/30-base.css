@@ -1,0 +1,898 @@
+/* idol — design system: tokens, reset, base and component classes.
+   Owned by the css lane. Layout of #app, #hud, #stage, #panel and #tabbar belongs to the shell lane. */
+
+/* ---------- 1. Design tokens ---------- */
+:root {
+  /* surfaces: a jeweller's workbench at night */
+  --c-bg-0: #0d0a07;
+  --c-bg-1: #1a130c;
+  --c-bg-2: #241a10;
+  --c-bg-3: #33241a;
+  --c-well: #070503;
+  --c-line: #3d2a14;          /* hairline on cards and plates */
+  --c-line-hi: rgba(255, 226, 160, 0.14);
+  --c-line-brass: rgba(217, 164, 65, 0.42);
+
+  /* brass and gold ramp (hero colours) */
+  --brass-50: #fff4cf;
+  --brass-100: #f4d27a;
+  --brass-300: #d9a441;
+  --brass-500: #8a5a1c;
+  --brass-700: #4d3210;
+  --brass-900: #22160a;
+
+  /* verdigris accent, ember for danger and reset */
+  --teal: #3fb8a6;
+  --teal-300: #7fe3d2;
+  --teal-700: #1d5f56;
+  --ember: #e2593b;
+  --ember-300: #ff9b7e;
+  --ember-700: #6e2415;
+
+  /* text */
+  --ivory: #f3e9d2;
+  --ivory-2: #c4b898;         /* dimmer text */
+  --ivory-3: #8a7f66;         /* dimmest text, still AA on the card surface for large labels */
+
+  /* per-resource colours */
+  --c-ticks: #f4d27a;
+  --c-cogs: #d17c35;
+  --c-blueprints: #5aa9ff;
+  --c-sparks: #d9c8ff;
+  --c-pulse: #ff6f7d;
+  --c-steam: #cfe8ee;
+  --c-grip: #c9a36b;
+  --c-reach: #9ad17a;
+  --c-miles: #e0a15a;
+  --c-thought: #7fe3d2;
+
+  /* spacing scale */
+  --sp-0: 2px;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+
+  /* radii */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-pill: 999px;
+
+  /* shadows: inner bevel + drop */
+  --sh-bevel: inset 0 1px 0 rgba(255, 236, 190, 0.12),
+              inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+              inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+  --sh-drop: 0 1px 0 rgba(255, 220, 150, 0.05),
+             0 8px 20px -6px rgba(0, 0, 0, 0.7),
+             0 2px 4px rgba(0, 0, 0, 0.45);
+  --sh-well: inset 0 2px 4px rgba(0, 0, 0, 0.75),
+             inset 0 0 0 1px rgba(0, 0, 0, 0.6),
+             0 1px 0 rgba(255, 226, 160, 0.08);
+
+  /* type */
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-num: var(--font-body);
+
+  /* z-index scale */
+  --z-base: 1;
+  --z-panel: 10;
+  --z-hud: 25;
+  --z-tabbar: 30;
+  --z-fx: 40;
+  --z-modal: 60;
+  --z-toast: 70;
+
+  /* safe areas */
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+
+  /* motion */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur-1: 120ms;
+  --dur-2: 240ms;
+
+  /* touch */
+  --touch: 44px;
+}
+
+/* ---------- 2. Reset and base ---------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--ivory);
+  background-color: var(--c-bg-0);
+  background-image:
+    radial-gradient(120% 70% at 50% 0%, rgba(120, 72, 24, 0.22) 0%, rgba(120, 72, 24, 0) 60%),
+    radial-gradient(100% 60% at 50% 100%, rgba(90, 52, 16, 0.16) 0%, rgba(0, 0, 0, 0) 70%),
+    linear-gradient(180deg, #0d0a07 0%, #1a130c 100%);
+  background-attachment: fixed;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  border-radius: 0;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--teal-300);
+  outline-offset: 2px;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- 3. Layout helpers and text roles ---------- */
+.row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.grow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+@media (max-width: 329px) {
+  .grid2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scroll::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.muted {
+  color: var(--ivory-2);
+}
+
+.dim {
+  color: var(--ivory-3);
+}
+
+.small {
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.big {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  color: var(--brass-50);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.85), 0 0 18px rgba(244, 210, 122, 0.12);
+  font-variant-numeric: tabular-nums;
+}
+
+.card-title {
+  margin: 0 0 var(--sp-3);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--brass-100);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.9);
+}
+
+/* section heading: small caps flanked by engraved rules */
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: var(--sp-4) 0 var(--sp-2);
+  font-family: var(--font-display);
+  font-variant-caps: all-small-caps;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  color: var(--brass-300);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.9);
+}
+
+.section-title::before,
+.section-title::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.7);
+}
+
+.section-title::before {
+  background: linear-gradient(90deg, transparent, rgba(217, 164, 65, 0.55));
+}
+
+.section-title::after {
+  background: linear-gradient(90deg, rgba(217, 164, 65, 0.55), transparent);
+}
+
+/* engraved rule: a dark groove under a faint highlight */
+.divider {
+  display: block;
+  height: 1px;
+  margin: var(--sp-3) 0;
+  border: 0;
+  background: linear-gradient(90deg, transparent, rgba(217, 164, 65, 0.5) 18%, rgba(217, 164, 65, 0.5) 82%, transparent);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.75), 0 2px 0 rgba(255, 220, 150, 0.04);
+}
+
+/* ---------- 4. Card: engraved brass-edged panel ---------- */
+.card {
+  position: relative;
+  isolation: isolate;
+  padding: var(--sp-4);
+  border-radius: var(--r-lg);
+  border: 1px solid var(--c-line);
+  background-color: #1c140c;
+  background-image:
+    linear-gradient(180deg, rgba(255, 226, 160, 0.07) 0%, rgba(255, 226, 160, 0) 28%),
+    linear-gradient(165deg, #2b2014 0%, #1c140c 55%, #15100a 100%);
+  box-shadow: var(--sh-bevel), var(--sh-drop);
+}
+
+/* inner engraved frame, drawn behind the content */
+.card::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: calc(var(--r-lg) - 4px);
+  border: 1px solid rgba(217, 164, 65, 0.12);
+  pointer-events: none;
+  z-index: -1;
+}
+
+/* ---------- 5. Pills, badges, dots ---------- */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid rgba(217, 164, 65, 0.35);
+  background: linear-gradient(180deg, rgba(64, 42, 16, 0.92), rgba(24, 16, 8, 0.96));
+  box-shadow: inset 0 1px 0 rgba(255, 236, 190, 0.1);
+  color: var(--brass-100);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.pill.teal {
+  border-color: rgba(63, 184, 166, 0.45);
+  color: var(--teal-300);
+}
+
+.pill.ember {
+  border-color: rgba(226, 89, 59, 0.5);
+  color: var(--ember-300);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #ff8a6b 0%, #e2593b 55%, #b8402a 100%);
+  color: #fff7ef;
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 1px 0 rgba(255, 220, 200, 0.5), 0 0 0 2px #1a130c, 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+/* notification dot */
+.dot {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffc7b3 0%, #e2593b 55%, #9e3219 100%);
+  box-shadow: 0 0 0 2px #1a130c, 0 0 8px 1px rgba(226, 89, 59, 0.6);
+}
+
+/* ---------- 6. Buttons: machined brass plates ---------- */
+.btn {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: var(--touch);
+  padding: 0 var(--sp-4);
+  border-radius: var(--r-md);
+  border: 1px solid #1a1007;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1;
+  white-space: nowrap;
+  color: #24160a;
+  /* engraved label: dark letters with a light lower lip */
+  text-shadow: 0 1px 0 rgba(255, 236, 180, 0.5), 0 -1px 0 rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  background-color: #a8742a;
+  background-image:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.035) 0 1px, rgba(0, 0, 0, 0.035) 1px 3px),
+    linear-gradient(180deg, #d4a24f 0%, #b8832f 40%, #8a5a1c 56%, #a8742a 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 200, 0.55),
+    inset 0 -2px 0 rgba(60, 36, 8, 0.5),
+    inset 0 0 0 1px rgba(255, 222, 140, 0.18),
+    0 2px 0 #1a1007,
+    0 6px 12px -3px rgba(0, 0, 0, 0.6);
+  transition: transform 90ms var(--ease), box-shadow 90ms var(--ease), filter 120ms var(--ease);
+}
+
+.btn.primary {
+  color: #2a1906;
+  background-color: #d9a441;
+  background-image:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0 1px, rgba(0, 0, 0, 0.03) 1px 3px),
+    linear-gradient(180deg, #fbe39a 0%, #e9b657 40%, #c88d33 58%, #e0ab4c 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 225, 0.8),
+    inset 0 -2px 0 rgba(90, 54, 12, 0.5),
+    inset 0 0 0 1px rgba(255, 236, 170, 0.3),
+    0 2px 0 #1a1007,
+    0 0 18px -2px rgba(244, 210, 122, 0.25),
+    0 6px 12px -3px rgba(0, 0, 0, 0.6);
+}
+
+.btn.danger {
+  color: #2a0d05;
+  text-shadow: 0 1px 0 rgba(255, 190, 170, 0.45), 0 -1px 0 rgba(0, 0, 0, 0.2);
+  background-color: #c4502f;
+  background-image:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.03) 0 1px, rgba(0, 0, 0, 0.04) 1px 3px),
+    linear-gradient(180deg, #f08a6c 0%, #e2593b 42%, #a83a22 58%, #c4502f 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 220, 200, 0.5),
+    inset 0 -2px 0 rgba(80, 18, 6, 0.55),
+    inset 0 0 0 1px rgba(255, 170, 140, 0.16),
+    0 2px 0 #2a0d05,
+    0 6px 12px -3px rgba(0, 0, 0, 0.6);
+}
+
+/* no plate: outlined engraving on the panel */
+.btn.ghost {
+  color: var(--brass-100);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.85);
+  background: transparent;
+  background-image: none;
+  border-color: transparent;
+  box-shadow: inset 0 0 0 1px rgba(217, 164, 65, 0.45);
+}
+
+/* pressed: the plate sinks 1px and the bevel turns inward */
+.btn:not(.is-disabled):not([disabled]):active,
+.btn.is-pressed:not(.is-disabled):not([disabled]) {
+  transform: translateY(1px);
+  filter: brightness(0.96);
+  box-shadow:
+    inset 0 2px 5px rgba(40, 22, 4, 0.75),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.25),
+    0 1px 0 #1a1007;
+}
+
+.btn.ghost:not(.is-disabled):not([disabled]):active,
+.btn.ghost.is-pressed:not(.is-disabled):not([disabled]) {
+  background: rgba(217, 164, 65, 0.08);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(217, 164, 65, 0.45);
+}
+
+/* affordable now: a slow warm glow behind the plate */
+.btn.afford::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  z-index: -1;
+  border-radius: calc(var(--r-md) + 4px);
+  box-shadow: 0 0 14px 2px rgba(244, 210, 122, 0.5);
+  opacity: 0;
+  pointer-events: none;
+  animation: afford 2.8s ease-in-out infinite;
+}
+
+/* disabled: desaturated but still legible */
+.btn.is-disabled,
+.btn[disabled],
+.btn[aria-disabled="true"] {
+  color: var(--ivory-2);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.65);
+  background-color: #3f382c;
+  background-image:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.02) 0 1px, rgba(0, 0, 0, 0.03) 1px 3px),
+    linear-gradient(180deg, #5d5447 0%, #4a4236 50%, #352f25 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 210, 0.12),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.4),
+    0 2px 0 #14100b;
+  cursor: default;
+  opacity: 0.9;
+}
+
+.btn.ghost.is-disabled,
+.btn.ghost[disabled],
+.btn.ghost[aria-disabled="true"] {
+  background-image: none;
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1px rgba(138, 127, 102, 0.4);
+  color: var(--ivory-3);
+  text-shadow: none;
+}
+
+.btn.is-disabled::after,
+.btn[disabled]::after {
+  display: none;
+}
+
+.btn.is-disabled:not(.ghost),
+.btn[disabled]:not(.ghost) {
+  filter: saturate(0.25);
+}
+
+/* ---------- 7. Segmented control ---------- */
+.seg {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 13px;
+  background: linear-gradient(180deg, #0a0704, #1c140b);
+  box-shadow: var(--sh-well);
+}
+
+.seg > button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--touch);
+  padding: 0 var(--sp-3);
+  border-radius: 10px;
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--ivory-2);
+  white-space: nowrap;
+  text-align: center;
+  transition: background-color 150ms var(--ease), color 150ms var(--ease), box-shadow 150ms var(--ease);
+}
+
+.seg > button.is-on,
+.seg > button[aria-pressed="true"] {
+  color: #24160a;
+  text-shadow: 0 1px 0 rgba(255, 236, 180, 0.5);
+  background-color: #c8913a;
+  background-image: linear-gradient(180deg, #f2d487 0%, #d9a441 45%, #a8742a 60%, #c8913a 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 225, 0.7), 0 1px 0 #1a1007, 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.seg > button:active {
+  background-color: rgba(217, 164, 65, 0.08);
+}
+
+.seg > button.is-on:active,
+.seg > button[aria-pressed="true"]:active {
+  background-color: #c8913a;
+}
+
+/* ---------- 8. Toggle (iOS-style switch, 52x32 visual, 44px hit area) ---------- */
+.toggle {
+  position: relative;
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 52px;
+  height: 32px;
+  padding: 0;
+  border-radius: 16px;
+  border: 1px solid #0a0704;
+  background: linear-gradient(180deg, #120c06, #2a1e10);
+  box-shadow: var(--sh-well);
+  transition: background-color 180ms var(--ease), box-shadow 180ms var(--ease);
+}
+
+/* stretches the tappable area to 64x44 */
+.toggle::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  left: -6px;
+  right: -6px;
+}
+
+.toggle::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fffaf0 0%, #d9d2c2 45%, #9c9484 100%);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6), inset 0 -1px 0 rgba(0, 0, 0, 0.2);
+  transition: transform 180ms var(--ease);
+}
+
+.toggle[aria-pressed="true"],
+.toggle.is-on {
+  border-color: #0c2a25;
+  background: linear-gradient(180deg, #4cc9b6, #1f7a6d);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.4), 0 0 10px rgba(63, 184, 166, 0.35);
+}
+
+.toggle[aria-pressed="true"]::after,
+.toggle.is-on::after {
+  transform: translateX(20px);
+}
+
+/* ---------- 9. Slider (range input, 44px hit area, brass thumb) ---------- */
+.slider {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: var(--touch);
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #0a0704, #2b1e10);
+  box-shadow: var(--sh-well);
+}
+
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  margin-top: -10px;
+  border-radius: 50%;
+  border: 1px solid #1a1007;
+  background: radial-gradient(circle at 35% 30%, #fff1c4 0%, #e8b65a 35%, #a8742a 75%, #6e4612 100%);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 250, 220, 0.7);
+}
+
+.slider::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #0a0704, #2b1e10);
+  box-shadow: var(--sh-well);
+}
+
+.slider::-moz-range-progress {
+  background: transparent;
+}
+
+.slider::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid #1a1007;
+  background: radial-gradient(circle at 35% 30%, #fff1c4 0%, #e8b65a 35%, #a8742a 75%, #6e4612 100%);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 250, 220, 0.7);
+}
+
+.slider:focus-visible {
+  outline-offset: -4px;
+  border-radius: var(--r-sm);
+}
+
+/* ---------- 10. Progress bar ---------- */
+.progress {
+  position: relative;
+  height: 10px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #0a0704, #241a0e);
+  box-shadow: var(--sh-well);
+}
+
+.progress > i {
+  position: relative;
+  display: block;
+  width: var(--p, 0%);
+  max-width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #6e4612, #b8832f 60%, #f4d27a);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 220, 0.55);
+  transition: width 240ms linear;
+}
+
+/* moving sheen across the fill */
+.progress > i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(100deg, transparent 38%, rgba(255, 252, 232, 0.55) 50%, transparent 62%);
+  background-size: 250% 100%;
+  background-repeat: no-repeat;
+  animation: sheen 2.6s linear infinite;
+  pointer-events: none;
+}
+
+/* ---------- 11. Locked state ---------- */
+.locked {
+  position: relative;
+  opacity: 0.6;
+  filter: grayscale(0.9) brightness(0.6);
+}
+
+/* padlock glyph in the top-right corner */
+.locked::after {
+  content: "";
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  width: 12px;
+  height: 11px;
+  margin-top: -5px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #a79c84, #5b5244);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+/* ---------- 12. Metal tiers (text gradients with a matching border) ---------- */
+.tag-metal-0,
+.tag-metal-1,
+.tag-metal-2,
+.tag-metal-3,
+.tag-metal-4 {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  -webkit-background-clip: text;
+  background-clip: text;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 1px solid;
+  border-radius: var(--r-pill);
+  padding: 1px 9px;
+}
+
+/* brass: warm gold */
+.tag-metal-0 {
+  background-image: linear-gradient(180deg, #fff3c4 0%, #f0c564 40%, #9a6a22 62%, #f4d27a 100%);
+  border-color: #8a5a1c;
+}
+
+/* steel: cool grey-white with a blue specular */
+.tag-metal-1 {
+  background-image: linear-gradient(180deg, #ffffff 0%, #c9d3dd 33%, #6f7c89 58%, #dfe7ee 80%, #9aa6b2 100%);
+  border-color: #6f7c89;
+}
+
+/* cobalt: deep blue with a cyan sheen */
+.tag-metal-2 {
+  background-image: linear-gradient(180deg, #d6f1ff 0%, #4f9be0 40%, #1b4a92 70%, #7fd0ff 100%);
+  border-color: #1b4a92;
+}
+
+/* titanium: iridescent anodised violet to teal */
+.tag-metal-3 {
+  background-image: linear-gradient(120deg, #d7b6ff 0%, #8fd9e0 35%, #a58cff 60%, #7fe3d2 80%, #c9a7ff 100%);
+  border-color: #7a6ad0;
+}
+
+/* star-iron: near-black with a drifting starfield and a white-gold glint */
+.tag-metal-4 {
+  background-image:
+    linear-gradient(100deg, transparent 38%, rgba(255, 252, 232, 0.95) 50%, transparent 62%),
+    radial-gradient(circle at 12px 14px, #ffffff 0 0.8px, transparent 1.2px),
+    radial-gradient(circle at 34px 30px, #fffbe6 0 0.6px, transparent 1px),
+    linear-gradient(180deg, #f7e2a0 0%, #b98a34 45%, #3a2a12 75%, #17110a 100%);
+  background-size: 300% 100%, 48px 48px, 48px 48px, 100% 100%;
+  background-position: 100% 0, 0 0, 0 0, 0 0;
+  background-repeat: no-repeat, repeat, repeat, no-repeat;
+  border-color: #2b2014;
+  box-shadow: inset 0 0 0 1px rgba(255, 232, 170, 0.18);
+  animation: starGlint 4.2s linear infinite;
+}
+
+/* ---------- 13. Resource colour utilities ---------- */
+.res-ticks { color: var(--c-ticks); }
+.res-cogs { color: var(--c-cogs); }
+.res-blueprints { color: var(--c-blueprints); }
+.res-sparks { color: var(--c-sparks); }
+.res-pulse { color: var(--c-pulse); }
+.res-steam { color: var(--c-steam); }
+.res-grip { color: var(--c-grip); }
+.res-reach { color: var(--c-reach); }
+.res-miles { color: var(--c-miles); }
+.res-thought { color: var(--c-thought); }
+
+/* ---------- 14. Utility animations ---------- */
+.fade-in {
+  animation: fadeIn var(--dur-2) var(--ease) both;
+}
+
+.pop {
+  animation: pop 260ms var(--ease);
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pop {
+  0%   { transform: scale(1); }
+  40%  { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+@keyframes afford {
+  0%, 100% { opacity: 0.2; }
+  50%      { opacity: 0.75; }
+}
+
+@keyframes sheen {
+  from { background-position: 100% 0; }
+  to   { background-position: 0% 0; }
+}
+
+@keyframes starGlint {
+  from { background-position: 100% 0, 0 0, 0 0, 0 0; }
+  to   { background-position: 0% 0, 48px 24px, -20px 10px, 0 0; }
+}
+
+/* ---------- 15. Hover, only where hover exists ---------- */
+@media (hover: hover) {
+  .btn:not(.is-disabled):not([disabled]):hover {
+    filter: brightness(1.06);
+  }
+
+  .btn.ghost:not(.is-disabled):not([disabled]):hover {
+    background: rgba(217, 164, 65, 0.06);
+    filter: none;
+  }
+
+  .seg > button:not(.is-on):not([aria-pressed="true"]):hover {
+    color: var(--ivory);
+  }
+}
+
+/* ---------- 16. Desktop: stronger focus rings on the phone column ---------- */
+@media (min-width: 600px) {
+  .btn:focus-visible,
+  .seg > button:focus-visible,
+  .toggle:focus-visible {
+    outline-width: 3px;
+    outline-offset: 3px;
+  }
+}
+
+/* ---------- 17. Reduced motion: system setting or the in-game switch ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+body.reduced-motion *,
+body.reduced-motion *::before,
+body.reduced-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}

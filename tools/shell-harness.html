@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0d0a07">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="idol">
+<meta name="format-detection" content="telephone=no">
+<title>idol</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d0a07'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23d9a441' stroke-width='3.4' stroke-dasharray='4.2 2.4'/%3E%3Ccircle cx='16' cy='16' r='3.2' fill='%23f4d27a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../src/30-base.css">
+<link rel="stylesheet" href="../src/31-shell.css">
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <div class="hud-top">
+      <h1 id="wordmark" class="wordmark" aria-label="idol">idol</h1>
+      <div id="chips" class="hud-chips"></div>
+    </div>
+    <div class="hud-hero">
+      <div class="hud-label">Ticks</div>
+      <div id="ticks" class="hero num" aria-live="off">0</div>
+      <div id="rate" class="hud-rate num"><b>0</b><span>Ticks/s</span></div>
+    </div>
+    <div id="currencies" class="hud-cur"></div>
+    <div id="challenge" class="chal" hidden></div>
+  </header>
+  <main id="stage">
+    <canvas id="gears"></canvas>
+    <div id="hint" class="hint" aria-live="polite"><i class="hint-fill"></i><span class="hint-text"></span></div>
+  </main>
+  <section id="panel"></section>
+  <nav id="tabbar"></nav>
+</div>
+<canvas id="fx"></canvas>
+<div id="modals"></div>
+<div id="toasts" aria-live="polite"></div>
+<noscript><p style="color:#f3e9d2;font-family:Georgia,serif;text-align:center;margin:40vh 1em 0">idol needs JavaScript to wind its mechanism.</p></noscript>
+<script src="../src/00-bignum.js"></script>
+<script src="../src/01-format.js"></script>
+<script src="../src/02-balance.js"></script>
+<script src="../src/03-state.js"></script>
+<script src="../src/04-sim.js"></script>
+<script src="../src/06-body.js"></script>
+<script src="../src/07-endgame.js"></script>
+<script src="../src/10-save.js"></script>
+<script src="../src/11-audio.js"></script>
+<script src="../src/20-render.js"></script>
+<script src="../src/21-fx.js"></script>
+<script src="../src/31-shell.js"></script>
+<script src="shell-mock.js"></script>
+<script src="../src/99-main.js"></script>
+</body>
+</html>

@@ -1,0 +1,403 @@
+/* idol — save / load / export / import / hard reset / offline catch-up. DOM-free; localStorage only inside functions. */
+(function (I) {
+  'use strict';
+  var BN = I.BN;
+  var B = I.BAL;
+
+  var KEY = 'idol.save.v1';
+  var KEY_BAK = 'idol.save.bak';
+  var PREFIX = 'IDOL1:';
+  var MIN_OFFLINE_SECS = 10;
+
+  /* ---------- storage (feature-detected, never throws) ---------- */
+  function store_() {
+    try {
+      var ls = globalThis.localStorage;
+      return ls && typeof ls.getItem === 'function' ? ls : null;
+    } catch (e) { return null; }
+  }
+  function lsGet(k) { try { var ls = store_(); return ls ? ls.getItem(k) : null; } catch (e) { return null; } }
+  function lsSet(k, v) { try { var ls = store_(); if (!ls) return false; ls.setItem(k, v); return true; } catch (e) { return false; } }
+  function lsDel(k) { try { var ls = store_(); if (ls) ls.removeItem(k); return true; } catch (e) { return false; } }
+
+  /* ---------- small helpers ---------- */
+  function isNum(x) { return typeof x === 'number' && x === x && x !== Infinity && x !== -Infinity; }
+  function isObj(x) { return x !== null && typeof x === 'object' && !Array.isArray(x) && !(x instanceof BN.BN); }
+  function clamp(x, lo, hi) { return x < lo ? lo : (x > hi ? hi : x); }
+  function hasOwn(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function ids(list) { var o = {}; list.forEach(function (d) { o[d.id] = d; }); return o; }
+
+  /* ---------- serialisation ---------- */
+  function serialize(s) {
+    return JSON.stringify(s, function (key, value) {
+      if (key.length && key.charCodeAt(0) === 95) return undefined;     // '_' runtime caches
+      if (typeof value === 'number' && !isFinite(value)) return 0;
+      return value;
+    });
+  }
+
+  /* ---------- merge over the template ---------- */
+  /* Objects whose keys are data (ids), not schema: handled by rules, not by walking the template. */
+  var DICT_PATHS = { 'workshop': 1, 'mind': 1, 'creatures': 1, 'journeys.done': 1, 'dreams.done': 1, 'seen': 1 };
+  var FREE_ARRAYS = { 'stats.graph': 1, 'buffs': 1 };
+
+  function mergeNode(tpl, src, path) {
+    if (BN.isBN(tpl)) {
+      if (typeof src === 'string' || typeof src === 'number' || BN.isBN(src) || isObj(src)) return BN.from(src);
+      return tpl;
+    }
+    if (path === 'buyMode') return src === 'max' || isNum(src) ? src : tpl;     // 1 | 10 | 'max'
+    if (typeof tpl === 'number') return isNum(src) ? src : tpl;
+    if (typeof tpl === 'boolean') return typeof src === 'boolean' ? src : tpl;
+    if (typeof tpl === 'string') return typeof src === 'string' ? src : tpl;
+    if (tpl === null) return src === undefined ? null : src;           // validated by the path rules
+    if (Array.isArray(tpl)) {
+      if (FREE_ARRAYS[path]) return Array.isArray(src) ? src : [];
+      var out = [];
+      for (var i = 0; i < tpl.length; i++) out.push(mergeNode(tpl[i], Array.isArray(src) ? src[i] : undefined, path + '.' + i));
+      return out;
+    }
+    if (isObj(tpl)) {
+      var o = {};
+      var from = isObj(src) ? src : {};
+      if (DICT_PATHS[path]) {
+        for (var k in from) { if (hasOwn(from, k) && k.charCodeAt(0) !== 95) o[k] = from[k]; }
+        return o;
+      }
+      for (var key in tpl) {
+        if (!hasOwn(tpl, key) || key.charCodeAt(0) === 95) continue;
+        o[key] = mergeNode(tpl[key], from[key], path ? path + '.' + key : key);
+      }
+      return o;
+    }
+    return tpl;
+  }
+
+  /* ---------- sanitising (after the merge: shapes are right, values may not be) ---------- */
+  function nonNeg(x, def) { return isNum(x) && x >= 0 ? x : def; }
+  function int0(x, hi) { return clamp(Math.floor(isNum(x) ? x : 0), 0, hi == null ? 1e15 : hi); }
+
+  function sanitise(s, fresh) {
+    var k, i, t;
+    s.v = fresh.v;
+
+    for (k in fresh.time) s.time[k] = nonNeg(s.time[k], fresh.time[k]);
+    if (!(s.time.created > 0)) s.time.created = fresh.time.created;
+
+    /* Ticks cannot exceed the cap before Lucid */
+    if (!s.lucid) {
+      var cap = BN.pow10(B.CAP_E);
+      if (s.res.ticks.gt(cap)) s.res.ticks = cap;
+      for (k in s.tot) if (/^ticks/.test(k) && s.tot[k].gt(cap)) s.tot[k] = cap;
+    }
+
+    /* trains */
+    for (t in s.trains) {
+      var tr = s.trains[t];
+      for (i = 0; i < tr.length; i++) {
+        var g = tr[i];
+        g.lvl = int0(g.lvl, 1e6);
+        g.temper = t === 'main' ? int0(g.temper, B.MAX_TEMPER) : 0;
+        g.phase = isNum(g.phase) ? g.phase - Math.floor(g.phase) : 0;
+        if (g.mult.isZero()) g.mult = BN.ONE;
+      }
+    }
+    if (s.trains.main[0].lvl < 1) s.trains.main[0].lvl = 1;
+
+    for (k in s.globals) s.globals[k] = int0(s.globals[k]);
+    s.chambers = s.chambers.map(function (c) { return int0(c); });
+    s.built = int0(s.built, B.PARTS.length);
+
+    s.crank.held = false;
+    s.crank.momentum = clamp(s.crank.momentum, 0, 1);
+    s.overwind.charge = clamp(s.overwind.charge, 0, 1);
+    s.overwind.hold = 0;
+    s.overwind.active = nonNeg(s.overwind.active, 0);
+
+    s.warp.factor = clamp(Math.round(s.warp.factor), B.WARP_MIN, B.WARP_MAX);
+
+    for (k in s.counts) s.counts[k] = int0(s.counts[k]);
+
+    /* id dictionaries: unknown ids are dropped */
+    var ws = {}, wsDefs = ids(B.WORKSHOP), v;
+    for (k in s.workshop) {
+      if (!hasOwn(wsDefs, k)) continue;
+      v = s.workshop[k];
+      v = int0(v, wsDefs[k].max);
+      if (v > 0) ws[k] = v;
+    }
+    s.workshop = ws;
+    function setOf(dict, defs) {
+      var o = {}, d = ids(defs);
+      for (var id in dict) if (hasOwn(d, id) && dict[id]) o[id] = true;
+      return o;
+    }
+    s.mind = setOf(s.mind, B.MIND);
+    s.creatures = setOf(s.creatures, B.CREATURES);
+    s.journeys.done = setOf(s.journeys.done, B.JOURNEYS);
+    s.dreams.done = setOf(s.dreams.done, B.DREAMS);
+    var jd = ids(B.JOURNEYS), dd = ids(B.DREAMS);
+    if (typeof s.journeys.active !== 'string' || !hasOwn(jd, s.journeys.active)) s.journeys.active = null;
+    if (typeof s.dreams.active !== 'string' || !hasOwn(dd, s.dreams.active)) s.dreams.active = null;
+    if (s.journeys.active && s.dreams.active) s.journeys.active = null;
+    var seen = {};
+    for (k in s.seen) { v = s.seen[k]; if (v === true || typeof v === 'string' || isNum(v)) seen[k] = v; }
+    s.seen = seen;
+
+    /* automation */
+    ['gears', 'globals', 'trains'].forEach(function (a) { s.auto[a].t = nonNeg(s.auto[a].t, 0); });
+    ['rewind', 'overhaul'].forEach(function (a) {
+      var o = s.auto[a];
+      if (o.mode !== 'gain' && o.mode !== 'time') o.mode = 'gain';
+      if (!(o.value > 0)) o.value = fresh.auto[a].value;
+      o.value = Math.min(o.value, 1e12);
+    });
+
+    if (s.buyMode !== 1 && s.buyMode !== 10 && s.buyMode !== 'max') s.buyMode = 1;
+
+    s.golden.next = nonNeg(s.golden.next, fresh.golden.next);
+    s.golden.life = 0;                                                  // nothing is on screen after a reload
+
+    var bd = ids(B.BUFFS);
+    s.buffs = s.buffs.filter(function (b) {
+      return isObj(b) && typeof b.id === 'string' && hasOwn(bd, b.id) && bd[b.id].eff && isNum(b.t) && b.t > 0;
+    }).slice(0, 64).map(function (b) { return { id: b.id, t: Math.min(b.t, 1e6) }; });
+
+    /* stats */
+    var st = s.stats;
+    st.graph = st.graph.filter(function (p) { return Array.isArray(p) && isNum(p[0]) && isNum(p[1]); })
+      .slice(-240).map(function (p) { return [p[0], p[1]]; });
+    ['bestRateE', 'fastRewind', 'fastOverhaul', 'fastAwaken', 'maxTicksE'].forEach(function (f) { st[f] = nonNeg(st[f], 0); });
+
+    /* settings */
+    var se = s.settings;
+    se.volume = clamp(se.volume, 0, 1);
+    if (['suffix', 'sci', 'eng'].indexOf(se.notation) < 0) se.notation = fresh.settings.notation;
+
+    s.dev.speed = clamp(s.dev.speed, 0, 1000);
+    return s;
+  }
+
+  function fromObject(obj) {
+    if (!isObj(obj)) throw new Error('That is not a saved mechanism.');
+    var fresh = I.newState(0);
+    var s = mergeNode(fresh, obj, '');
+    return sanitise(s, I.newState(0));
+  }
+
+  function parse(str) {
+    var obj;
+    if (typeof str !== 'string' || !str.length) throw new Error('The save is empty.');
+    try { obj = JSON.parse(str); } catch (e) { throw new Error('The save is damaged and cannot be read.'); }
+    return fromObject(obj);
+  }
+
+  /* ---------- base64 (pure JS, URL-safe alphabet, no padding; decoder also accepts + / =) ---------- */
+  var ALPHA = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  var REV = (function () {
+    var r = {};
+    for (var i = 0; i < 64; i++) r[ALPHA.charAt(i)] = i;
+    r['+'] = 62; r['/'] = 63;
+    return r;
+  })();
+
+  function utf8Bytes(str) {
+    var out = [];
+    for (var i = 0; i < str.length; i++) {
+      var c = str.charCodeAt(i);
+      if (c >= 0xd800 && c < 0xdc00 && i + 1 < str.length) {
+        var d = str.charCodeAt(i + 1);
+        if (d >= 0xdc00 && d < 0xe000) { c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00); i++; }
+      }
+      if (c < 0x80) out.push(c);
+      else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+      else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+      else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    }
+    return out;
+  }
+  function utf8Decode(b) {
+    var s = '';
+    for (var i = 0; i < b.length;) {
+      var c = b[i++], n = 0, cp;
+      if (c < 0x80) cp = c;
+      else if (c >= 0xc0 && c < 0xe0) { cp = c & 31; n = 1; }
+      else if (c >= 0xe0 && c < 0xf0) { cp = c & 15; n = 2; }
+      else if (c >= 0xf0 && c < 0xf8) { cp = c & 7; n = 3; }
+      else throw new Error('bad utf8');
+      while (n-- > 0) {
+        if (i >= b.length || (b[i] & 0xc0) !== 0x80) throw new Error('bad utf8');
+        cp = (cp << 6) | (b[i++] & 63);
+      }
+      if (cp >= 0x10000) { cp -= 0x10000; s += String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 1023)); }
+      else s += String.fromCharCode(cp);
+    }
+    return s;
+  }
+  function b64enc(str) {
+    var b = utf8Bytes(str), out = '', i;
+    for (i = 0; i + 2 < b.length; i += 3) {
+      var n = (b[i] << 16) | (b[i + 1] << 8) | b[i + 2];
+      out += ALPHA.charAt(n >> 18) + ALPHA.charAt((n >> 12) & 63) + ALPHA.charAt((n >> 6) & 63) + ALPHA.charAt(n & 63);
+    }
+    var rest = b.length - i;
+    if (rest === 1) {
+      out += ALPHA.charAt(b[i] >> 2) + ALPHA.charAt((b[i] & 3) << 4);
+    } else if (rest === 2) {
+      var m = (b[i] << 8) | b[i + 1];
+      out += ALPHA.charAt(m >> 10) + ALPHA.charAt((m >> 4) & 63) + ALPHA.charAt((m & 15) << 2);
+    }
+    return out;
+  }
+  function b64dec(text) {
+    text = text.replace(/=+$/, '');
+    if (text.length % 4 === 1) throw new Error('bad length');
+    var bytes = [], acc = 0, bits = 0;
+    for (var i = 0; i < text.length; i++) {
+      var v = REV[text.charAt(i)];
+      if (v === undefined) throw new Error('bad char');
+      acc = (acc << 6) | v; bits += 6;
+      if (bits >= 8) { bits -= 8; bytes.push((acc >> bits) & 255); acc &= (1 << bits) - 1; }
+    }
+    return utf8Decode(bytes);
+  }
+
+  /* FNV-1a, 32 bit, over UTF-16 code units; 8 hex digits */
+  function checksum(str) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return ('00000000' + (h >>> 0).toString(16)).slice(-8);
+  }
+
+  function exportString(s) {
+    var payload = b64enc(serialize(s));
+    return PREFIX + payload + '.' + checksum(payload);
+  }
+
+  function importString(str) {
+    if (typeof str !== 'string') throw new Error('Paste the save code first.');
+    var t = str.replace(/[\s"'`]+/g, '');
+    if (!t) throw new Error('Paste the save code first.');
+    if (t.indexOf(PREFIX) !== 0) throw new Error('That does not look like an idol save code (it should start with ' + PREFIX + ').');
+    var body = t.slice(PREFIX.length);
+    var dot = body.lastIndexOf('.');
+    if (dot < 0) throw new Error('This save code is incomplete: the end of it is missing.');
+    var payload = body.slice(0, dot), sum = body.slice(dot + 1).toLowerCase();
+    if (!payload) throw new Error('This save code is empty.');
+    if (sum !== checksum(payload)) throw new Error('This save code is damaged or was edited: its checksum does not match.');
+    var json;
+    try { json = b64dec(payload); } catch (e) { throw new Error('This save code is damaged and cannot be decoded.'); }
+    return parse(json);
+  }
+
+  /* ---------- persistence ---------- */
+  function validJSON(str) {
+    if (typeof str !== 'string' || str.charAt(0) !== '{') return false;
+    try { return isObj(JSON.parse(str)); } catch (e) { return false; }
+  }
+
+  var api = {};
+
+  api.serialize = serialize;
+  api.parse = parse;
+  api.exportString = exportString;
+  api.importString = importString;
+  api.KEY = KEY;
+  api.KEY_BAK = KEY_BAK;
+  api.available = function () { return !!store_(); };
+  api.lastLoad = null;                    // 'main' | 'backup' | null: where the last load() got its state
+
+  /* write the save; the previous good one rotates into the backup slot. returns true when the write landed */
+  api.store = function (s, nowMs) {
+    if (!s) return false;
+    if (isNum(nowMs)) { s.time.lastSave = nowMs; s.time.lastSeen = nowMs; }
+    var str;
+    try { str = serialize(s); } catch (e) { if (typeof console !== 'undefined') console.error('idol save: serialise failed', e); return false; }
+    var prev = lsGet(KEY);
+    if (prev && prev !== str && validJSON(prev)) lsSet(KEY_BAK, prev);
+    if (!lsSet(KEY, str)) return false;
+    I.emit('saved');
+    return true;
+  };
+
+  api.load = function (nowMs) {
+    var slots = [['main', KEY], ['backup', KEY_BAK]];
+    for (var i = 0; i < slots.length; i++) {
+      var raw = lsGet(slots[i][1]);
+      if (!raw) continue;
+      try {
+        var s = parse(raw);
+        api.lastLoad = slots[i][0];
+        return s;
+      } catch (e) {
+        if (typeof console !== 'undefined') console.error('idol save: ' + slots[i][0] + ' slot unreadable:', e.message);
+      }
+    }
+    api.lastLoad = null;
+    return null;
+  };
+
+  api.wipe = function () {
+    lsDel(KEY);
+    lsDel(KEY_BAK);
+    api.lastLoad = null;
+    return true;
+  };
+
+  /* ---------- offline catch-up ---------- */
+  var RES_KEYS = ['ticks', 'cogs', 'blueprints', 'sparks', 'pulse', 'steam', 'grip', 'reach', 'miles', 'thought'];
+  var TOT_OF = { ticks: 'ticks', cogs: 'cogs', blueprints: 'blueprints', sparks: 'sparks', steam: 'steam' };
+
+  api.offline = function (s, nowMs) {
+    if (!s || !isNum(nowMs)) return null;
+    var seen = s.time.lastSeen > 0 ? s.time.lastSeen : (s.time.lastSave > 0 ? s.time.lastSave : nowMs);
+    var away = (nowMs - seen) / 1000;
+    s.time.lastSeen = nowMs;                                            // also repairs clock skew
+    if (!(away >= MIN_OFFLINE_SECS)) return null;
+
+    I.dirty(s);
+    var M = I.mods(s);
+    var capSecs = ((B.OFFLINE_HOURS || 0) + ((M && M.offlineHrs) || 0)) * 3600;
+    var secs = Math.min(away, capSecs);
+    var capped = away > capSecs;
+
+    var before = {}, totBefore = {}, k;
+    for (k = 0; k < RES_KEYS.length; k++) {
+      before[RES_KEYS[k]] = s.res[RES_KEYS[k]];
+      if (TOT_OF[RES_KEYS[k]]) totBefore[RES_KEYS[k]] = s.tot[TOT_OF[RES_KEYS[k]]];
+    }
+    var rw0 = s.counts.rewinds, oh0 = s.counts.overhauls;
+
+    s._offline = true;
+    try {
+      I.sim.advance(s, secs, B.OFFLINE_STEPS);
+    } finally {
+      delete s._offline;
+    }
+    I.dirty(s);
+
+    var gained = {};
+    for (k = 0; k < RES_KEYS.length; k++) {
+      var r = RES_KEYS[k];
+      /* earned totals when the game tracks them (resets and automation spending would hide the real gain) */
+      var dRes = s.res[r].sub(before[r]);
+      gained[r] = totBefore[r] ? s.tot[TOT_OF[r]].sub(totBefore[r]) : dRes;
+      /* the all-time totals clamp at the Tick cap, so once they are pinned the held balance tells the real story */
+      if (dRes.gt(gained[r])) gained[r] = dRes;
+    }
+    return {
+      secs: secs,
+      away: away,
+      capped: capped,
+      before: before,
+      gained: gained,
+      rewinds: Math.max(0, s.counts.rewinds - rw0),
+      overhauls: Math.max(0, s.counts.overhauls - oh0)
+    };
+  };
+
+  I.save = api;
+})(globalThis.IDOL = globalThis.IDOL || {});

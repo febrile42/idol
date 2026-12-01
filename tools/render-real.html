@@ -1,0 +1,12 @@
+<!doctype html><meta charset=utf-8><style>html,body{margin:0;background:#0d0a07}#stage{width:390px;height:390px;margin:0 auto}canvas{width:100%;height:100%;display:block}</style>
+<div id=stage><canvas id=gears></canvas></div>
+<script src="../src/00-bignum.js"></script><script src="../src/01-format.js"></script><script src="../src/02-balance.js"></script><script src="../src/03-state.js"></script><script src="../src/04-sim.js"></script><script src="../src/20-render.js"></script>
+<script>
+var I=IDOL, s=I.newState(0); I.S=s; I.view={train:'main'};
+s.res.ticks=I.BN.from(1e9);
+for (var k=0;k<5;k++){ I.act(s,{k:'gear',t:'main',i:k,n:'max'}); }
+I.act(s,{k:'pawl'}); I.sim.setHold(s,true);
+I.render.init(document.getElementById('gears'));
+var now=0; window.run=function(sec){ for(var k=0;k<sec*60;k++){ now+=16.667; I.sim.step(s,0.0166); I.render.draw(s,I.view,now,16.667);} return [s.trains.main.map(function(g){return g.lvl;}), I.sim.speed(s,'main',0).log10()]; };
+window.__ready=true;
+</script>

@@ -1,0 +1,174 @@
+/* idol — panel-settings styles: the Settings rows inside the More tab, the save-code modals and the
+   Workbench (dev) panel. Tokens come from 30-base.css; nothing here restyles the shared kit. */
+
+.st-root { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.st-root [hidden],
+.st-root .st-row[hidden] { display: none !important; }
+.st-card { margin: 0; }
+
+/* rows inside a card, hairline between them */
+.st-list { display: flex; flex-direction: column; }
+.st-list > * + * {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--c-line-hi);
+}
+
+.st-row {
+  min-height: var(--touch);
+  justify-content: space-between;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.st-row .st-toggle { cursor: pointer; }
+.st-text { flex: 1 1 auto; min-width: 0; }
+.st-label {
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ivory);
+}
+.st-desc {
+  margin-top: 3px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ivory-3);
+}
+.st-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ivory-3);
+}
+
+.st-stack { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.st-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+.st-val,
+.st-saved {
+  font-family: var(--font-num);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--brass-100);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.st-saved { color: var(--ivory-2); font-weight: 500; }
+.st-slider { margin: 0; }
+
+.st-seg { display: flex; width: 100%; }
+.st-seg > button { font-size: 13px; padding: 0 4px; }
+.st-example {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ivory-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.st-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+.st-actions .btn { width: 100%; min-width: 0; }
+.st-actions .btn.wide { grid-column: 1 / -1; }
+.st-reset { flex: 0 0 auto; min-width: 112px; }
+
+.st-credits {
+  margin: 4px 0 10px;
+  text-align: center;
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+  color: var(--ivory-3);
+}
+.st-credits b {
+  font-family: var(--font-display);
+  font-weight: 600;
+  color: var(--brass-300);
+}
+
+/* modal bodies: save code, import, typed confirmation */
+.st-wrap { display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.st-wrap .modal-text { margin: 0; text-align: left; }
+.st-code {
+  display: block;
+  width: 100%;
+  min-height: 150px;
+  max-height: 40vh;
+  box-sizing: border-box;
+  padding: 12px;
+  resize: vertical;
+  border-radius: var(--r-md);
+  border: 1px solid var(--c-line);
+  background: var(--c-well);
+  box-shadow: var(--sh-well);
+  color: var(--ivory-2);
+  font: 16px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-all;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.st-code:focus,
+.st-input:focus { outline: 2px solid var(--teal); outline-offset: 2px; }
+.st-err {
+  min-height: 18px;
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: var(--ember);
+}
+.st-input {
+  display: block;
+  width: 100%;
+  min-height: var(--touch);
+  box-sizing: border-box;
+  padding: 0 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--c-line);
+  background: var(--c-well);
+  box-shadow: var(--sh-well);
+  color: var(--ivory);
+  font: 600 16px var(--font-body);
+  letter-spacing: 0.2em;
+  text-align: center;
+  text-transform: uppercase;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.st-input::placeholder { color: var(--ivory-3); letter-spacing: 0.2em; }
+
+/* Workbench (dev) */
+.st-dev { display: flex; flex-direction: column; gap: 10px; }
+.st-dev-h {
+  margin-top: 4px;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--brass-300);
+}
+.st-dev-seg { gap: 2px; }
+.st-dev-seg > button { min-width: 0; padding: 0; font-size: 11px; letter-spacing: 0; }
+.st-dev-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.st-dev-btn {
+  min-height: var(--touch);
+  padding: 0 6px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.st-dev-fps { min-height: var(--touch); cursor: default; }
+.st-dev-fps .st-fps { color: var(--teal-300); }

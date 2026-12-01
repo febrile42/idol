@@ -1,0 +1,739 @@
+/* idol — Mechanism tab. Lane: panel-mech. Contract §8.
+   The screen the player lives on: the Ratchet Pawl card before the Pawl, then a sticky buy-mode / Overwind header,
+   one row per main gear (buy, Temper, Perfected, teaser, sealed), the four Movements and a Rewind teaser.
+   Registers I.ui.panels.mech = { mount, update, onShow, onHide }. DOM is built once; every write is cached.
+   Rows are derived from state on every update (never one-way), events only trigger animations. */
+(function (I) {
+  'use strict';
+
+  var ui = I.ui = I.ui || {};
+  ui.panels = ui.panels || {};
+  var B = I.BAL || {};
+  var doc = typeof document !== 'undefined' ? document : null;
+  var TAU = Math.PI * 2;
+  var errSeen = {};
+
+  /* ---------- helpers ---------- */
+  function errOnce(tag, e) {
+    if (errSeen[tag]) return;
+    errSeen[tag] = 1;
+    console.error('[idol/mech ' + tag + ']', e);
+  }
+  function el(tag, cls, text) {
+    var e = doc.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function setText(n, t) { if (n._t !== t) { n._t = t; n.textContent = t; } }
+  function setCls(n, c, on) {
+    var k = '_c' + c;
+    on = !!on;
+    if (n[k] !== on) { n[k] = on; n.classList.toggle(c, on); }
+  }
+  function setHidden(n, h) { h = !!h; if (n._h !== h) { n._h = h; n.hidden = h; } }
+  function setVar(n, prop, v) {
+    var k = '_v' + prop;
+    if (n[k] !== v) { n[k] = v; n.style.setProperty(prop, v); }
+  }
+  function setAttr(n, a, v) {
+    var k = '_a' + a;
+    if (n[k] !== v) { n[k] = v; n.setAttribute(a, v); }
+  }
+  function num(x) { return x && typeof x.toNumber === 'function' ? x.toNumber() : Number(x) || 0; }
+  function fmt(x, o) { return I.fmt ? I.fmt(x, o) : String(num(x)); }
+  function clamp01(x) { return x > 0 ? (x < 1 ? x : 1) : 0; }
+  function nowMs() { return typeof performance !== 'undefined' ? performance.now() : Date.now(); }
+  function haptic(k) { try { if (I.haptic) I.haptic(k); } catch (e) { /* optional */ } }
+  function emitUi(type) { try { I.emit('ui', { type: type }); } catch (e) { errOnce('emit', e); } }
+  function icon(n) { return ui.icon ? ui.icon(n) : ''; }
+  function pctText(f) {
+    var t = I.fmtPct ? I.fmtPct(f) : String(Math.round(f * 1000) / 10) + '%';
+    return t.charAt(0) === '-' ? '−' + t.slice(1) : t;
+  }
+  function pctPlain(frac) { return String(Math.floor(clamp01(frac) * 100)) + '%'; }
+  function speedText(sp) {
+    var x = num(sp);
+    if (!(x > 0)) return '0 rev/s';
+    if (x < 0.095) return (Math.round(x * 1000) / 1000) + ' rev/s';
+    return fmt(sp) + ' rev/s';
+  }
+  function once(node, cls, ms) {
+    node.classList.remove(cls);
+    void node.offsetWidth;
+    node.classList.add(cls);
+    var done = false;
+    function end() {
+      if (done) return;
+      done = true;
+      node.classList.remove(cls);
+      node.removeEventListener('animationend', onEnd);
+    }
+    function onEnd(e) { if (e.target === node) end(); }
+    node.addEventListener('animationend', onEnd);
+    setTimeout(end, ms || 1100);
+  }
+
+  /* ---------- metal palettes for the mini gear icons (mirrors the main renderer's tiers) ---------- */
+  var METAL = [
+    { hi: '#f8e08f', mid: '#d9a441', lo: '#9a6620', deep: '#4a2e0a', rim: '#fff0b8', hub: '#fff3c4' },
+    { hi: '#f1f6fb', mid: '#aab6c3', lo: '#68768a', deep: '#222a35', rim: '#eaf3ff', hub: '#d9eaff' },
+    { hi: '#79a8ff', mid: '#2f5cc4', lo: '#1a3584', deep: '#071030', rim: '#a8e3ff', hub: '#a6f2ff' },
+    { hi: '#c9b9e6', mid: '#836cad', lo: '#4c3f74', deep: '#181129', rim: '#e0d3ff', hub: '#efe6ff' },
+    { hi: '#323a58', mid: '#171c30', lo: '#0c0f1b', deep: '#030409', rim: '#ffeeb0', hub: '#fff1c8' }
+  ];
+  var DIM = { hi: '#5a4a38', mid: '#3c3226', lo: '#261e16', deep: '#120e0a', rim: '#8f7a58', hub: '#b79d70' };
+  var ICON_PX = 44;
+
+  function gearPath(g, cx, cy, ro, ri, n) {
+    var step = TAU / n, i, k, a, pts, d;
+    g.beginPath();
+    for (i = 0; i < n; i++) {
+      a = i * step - Math.PI / 2;
+      pts = [[a - step * 0.31, ri], [a - step * 0.17, ro], [a + step * 0.17, ro], [a + step * 0.31, ri]];
+      for (k = 0; k < 4; k++) {
+        d = pts[k];
+        if (i === 0 && k === 0) g.moveTo(cx + Math.cos(d[0]) * d[1], cy + Math.sin(d[0]) * d[1]);
+        else g.lineTo(cx + Math.cos(d[0]) * d[1], cy + Math.sin(d[0]) * d[1]);
+      }
+    }
+    g.closePath();
+  }
+  function rnd(seed) {
+    var x = seed >>> 0;
+    return function () { x = (x * 1664525 + 1013904223) >>> 0; return x / 4294967296; };
+  }
+  /* one small gear on a 44 CSS px canvas: mode 'metal' | 'dim' (unowned) | 'ghost' (locked outline) */
+  function drawGearIcon(cv, teeth, metal, mode, dpr, seed) {
+    var S = ICON_PX, px = Math.round(S * dpr), g = cv.getContext('2d');
+    if (cv.width !== px) { cv.width = px; cv.height = px; }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, px, px);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var c = S / 2, ro = 19.6, ri = 16.0;
+    var n = Math.max(8, Math.min(18, Math.round(8 + (teeth - 12) / 52 * 10)));
+    var P = mode === 'dim' ? DIM : METAL[Math.max(0, Math.min(4, metal))];
+    var gr, i, a;
+    if (mode === 'ghost') {
+      gearPath(g, c, c, ro, ri, n);
+      g.lineJoin = 'round';
+      g.setLineDash([3, 2.4]);
+      g.strokeStyle = 'rgba(217,164,65,0.55)';
+      g.lineWidth = 1.2;
+      g.stroke();
+      g.setLineDash([1.2, 3.4]);
+      g.beginPath(); g.arc(c, c, ri * 0.62, 0, TAU); g.strokeStyle = 'rgba(217,164,65,0.34)'; g.stroke();
+      g.setLineDash([]);
+      g.beginPath(); g.arc(c, c, 3, 0, TAU); g.strokeStyle = 'rgba(217,164,65,0.4)'; g.stroke();
+      return;
+    }
+    /* body with a soft drop shadow */
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,0.7)';
+    g.shadowBlur = 4;
+    g.shadowOffsetY = 1.6;
+    gr = g.createLinearGradient(c - ro, c - ro, c + ro, c + ro);
+    if (metal === 3 && mode !== 'dim') {
+      gr.addColorStop(0, '#d7b6ff'); gr.addColorStop(0.3, '#8fd9e0'); gr.addColorStop(0.55, '#8467c7'); gr.addColorStop(0.8, '#6fd0c4'); gr.addColorStop(1, '#4c3f74');
+    } else {
+      gr.addColorStop(0, P.hi); gr.addColorStop(0.38, P.mid); gr.addColorStop(0.72, P.lo); gr.addColorStop(1, P.deep);
+    }
+    gearPath(g, c, c, ro, ri, n);
+    g.fillStyle = gr;
+    g.fill();
+    g.restore();
+    /* lit rim: bright upper-left, faint lower-right */
+    gr = g.createLinearGradient(c - ro, c - ro, c + ro, c + ro);
+    gr.addColorStop(0, P.rim); gr.addColorStop(0.45, 'rgba(255,255,255,0.05)'); gr.addColorStop(1, 'rgba(255,255,255,0.28)');
+    gearPath(g, c, c, ro, ri, n);
+    g.lineJoin = 'round';
+    g.lineWidth = 0.9;
+    g.strokeStyle = gr;
+    g.globalAlpha = mode === 'dim' ? 0.6 : 0.95;
+    g.stroke();
+    if (metal === 4 && mode !== 'dim') {
+      g.lineWidth = 1.5; g.strokeStyle = 'rgba(255,226,150,0.85)';
+      gearPath(g, c, c, ro - 0.4, ri, n); g.stroke();
+    }
+    g.globalAlpha = 1;
+    /* face disc with a turned groove */
+    gr = g.createRadialGradient(c - ri * 0.3, c - ri * 0.36, 0, c, c, ri);
+    gr.addColorStop(0, P.hi); gr.addColorStop(0.55, P.mid); gr.addColorStop(1, P.lo);
+    if (metal === 4 && mode !== 'dim') { gr = g.createRadialGradient(c - 3, c - 4, 0, c, c, ri); gr.addColorStop(0, '#2a3252'); gr.addColorStop(0.6, '#151a2c'); gr.addColorStop(1, '#090b14'); }
+    g.beginPath(); g.arc(c, c, ri * 0.93, 0, TAU);
+    g.fillStyle = gr; g.globalAlpha = 0.9; g.fill(); g.globalAlpha = 1;
+    g.beginPath(); g.arc(c, c, ri * 0.93, 0, TAU);
+    g.strokeStyle = 'rgba(0,0,0,0.38)'; g.lineWidth = 0.9; g.stroke();
+    g.beginPath(); g.arc(c, c, ri * 0.93 - 0.9, 0, TAU);
+    g.strokeStyle = 'rgba(255,255,255,0.14)'; g.lineWidth = 0.6; g.stroke();
+    /* five spoke windows punched through to the background */
+    var step = TAU / 5, r1 = ri * 0.32, r2 = ri * 0.72, w = step * 0.3;
+    g.save();
+    g.globalCompositeOperation = 'destination-out';
+    g.fillStyle = '#000';
+    for (i = 0; i < 5; i++) {
+      a = i * step + step / 2 - Math.PI / 2;
+      g.beginPath();
+      g.arc(c, c, r2, a - w, a + w);
+      g.arc(c, c, r1, a + w * 0.9, a - w * 0.9, true);
+      g.closePath();
+      g.fill();
+    }
+    g.restore();
+    /* window edges: a catch-light below, a shadow above */
+    g.lineWidth = 0.8;
+    for (i = 0; i < 5; i++) {
+      a = i * step + step / 2 - Math.PI / 2;
+      g.beginPath();
+      g.arc(c, c, r2, a - w, a + w);
+      g.arc(c, c, r1, a + w * 0.9, a - w * 0.9, true);
+      g.closePath();
+      g.strokeStyle = 'rgba(0,0,0,0.5)';
+      g.stroke();
+    }
+    /* hub */
+    gr = g.createRadialGradient(c - 1.6, c - 1.8, 0, c, c, ri * 0.3);
+    gr.addColorStop(0, P.hi); gr.addColorStop(0.6, P.mid); gr.addColorStop(1, P.deep);
+    g.beginPath(); g.arc(c, c, ri * 0.28, 0, TAU);
+    g.fillStyle = gr; g.fill();
+    g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 0.8; g.stroke();
+    g.beginPath(); g.arc(c, c, 1.6, 0, TAU);
+    g.fillStyle = P.hub; g.fill();
+    if (metal === 4 && mode !== 'dim') {
+      var r = rnd(seed * 977 + 13), k;
+      g.fillStyle = 'rgba(255,248,220,0.9)';
+      for (k = 0; k < 9; k++) {
+        a = r() * TAU;
+        var rr = ri * (0.35 + r() * 0.55);
+        g.globalAlpha = 0.35 + r() * 0.6;
+        g.beginPath(); g.arc(c + Math.cos(a) * rr, c + Math.sin(a) * rr, 0.35 + r() * 0.45, 0, TAU); g.fill();
+      }
+      g.globalAlpha = 1;
+    }
+  }
+
+  /* ---------- state helpers ---------- */
+  function mods(s) { try { return I.mods(s); } catch (e) { errOnce('mods', e); return s._m || {}; } }
+  function challengeName(s) {
+    try {
+      var ch = I.challenge && I.challenge.active ? I.challenge.active(s) : null;
+      if (ch && ch.def) return ch.def;
+    } catch (e) { errOnce('challenge', e); }
+    return null;
+  }
+  function gearDefs() { return B.GEARS || []; }
+  function metalName(t) { return (B.METALS && B.METALS[t]) || 'Metal'; }
+
+  /* row layout from state: 'active' | 'teaser' | 'sealed' | 'hidden' for each main gear.
+     A gear is shown when owned or unlocked (Temper drops levels below the unlock threshold, so ownership counts);
+     the first gear past the last shown one is the teaser. Gears past M.gearLimit show as sealed. */
+  function layoutOf(s, M) {
+    var gs = s.trains.main, n = gs.length, lim = M.gearLimit == null ? n : M.gearLimit, last = 0, i, out = [];
+    for (i = 0; i < n; i++) if (gs[i].lvl > 0 || I.sim.unlocked(s, 'main', i)) last = i;
+    for (i = 0; i < n; i++) {
+      var st = 'hidden', own = gs[i].lvl > 0 || I.sim.unlocked(s, 'main', i);
+      if (i >= lim) {
+        if (i <= last || (i === last + 1 && i === lim)) st = 'sealed';
+      } else if (own) st = 'active';
+      else if (i <= last + 1) st = 'teaser';
+      out.push(st);
+    }
+    return out;
+  }
+
+  /* ====================================================================
+     Panel
+     ==================================================================== */
+  var P = {
+    root: null, pawl: null, main: null, head: null, rows: [], globals: [], rw: null,
+    primed: false, visible: false, hasPawl: null, dpr: 1, eventsBound: false, glNote: null
+  };
+
+  var PAWL_SVG = (function () {
+    var N = 12, cx = 34, cy = 40, Ro = 24, Rr = 19, d = '', k, s = TAU / N;
+    function pt(r, a) { return (cx + Math.cos(a) * r).toFixed(2) + ' ' + (cy + Math.sin(a) * r).toFixed(2); }
+    for (k = 0; k < N; k++) {
+      var a = k * s - Math.PI / 2;
+      d += (k === 0 ? 'M' : 'L') + pt(Rr, a) + 'L' + pt(Ro, a + s * 0.8) + 'L' + pt(Rr, a + s * 0.86) + 'L' + pt(Rr, a + s);
+    }
+    d += 'Z';
+    var holes = '';
+    for (k = 0; k < 5; k++) {
+      var h = k * TAU / 5 - Math.PI / 2 + 0.31, w = 0.5;
+      holes += 'M' + pt(6.4, h - w) + 'A6.4 6.4 0 0 1 ' + pt(6.4, h + w) + 'L' + pt(14, h + w * 0.8) + 'A14 14 0 0 0 ' + pt(14, h - w * 0.8) + 'Z';
+    }
+    /* pawl: a lever from its pivot to a tip seated in a valley of the wheel */
+    var ta = -Math.PI / 2 + s + s * 0.93, tx = cx + Math.cos(ta) * (Rr + 0.6), ty = cy + Math.sin(ta) * (Rr + 0.6);
+    var px = 68, py = 9, dx = tx - px, dy = ty - py, L = Math.sqrt(dx * dx + dy * dy), ux = dx / L, uy = dy / L, nx = -uy, ny = ux;
+    function P2(x, y) { return x.toFixed(2) + ' ' + y.toFixed(2); }
+    var lever = 'M' + P2(px + nx * 3.6, py + ny * 3.6) + 'L' + P2(tx - ux * 6 + nx * 2.4, ty - uy * 6 + ny * 2.4) +
+      'L' + P2(tx + ux * 1.2 + nx * 0.4, ty + uy * 1.2 + ny * 0.4) + 'L' + P2(tx - ux * 3 - nx * 1.6, ty - uy * 3 - ny * 1.6) +
+      'L' + P2(px - nx * 3.6, py - ny * 3.6) + 'Z';
+    return '<svg viewBox="0 0 76 72" aria-hidden="true" focusable="false">' +
+      '<defs><linearGradient id="mechPawlG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f8e08f"/><stop offset=".4" stop-color="#d9a441"/><stop offset=".75" stop-color="#9a6620"/><stop offset="1" stop-color="#4a2e0a"/></linearGradient>' +
+      '<linearGradient id="mechPawlS" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e6eef6"/><stop offset=".5" stop-color="#8795a4"/><stop offset="1" stop-color="#3a444f"/></linearGradient></defs>' +
+      '<g class="mech-pawl-wheel"><path d="' + d + holes + '" fill="url(#mechPawlG)" fill-rule="evenodd" stroke="#fff0b8" stroke-opacity=".55" stroke-width=".8" stroke-linejoin="round"/>' +
+      '<circle cx="' + cx + '" cy="' + cy + '" r="3.8" fill="#fff3c4" stroke="#4a2e0a" stroke-width=".8"/></g>' +
+      '<path d="' + lever + '" fill="url(#mechPawlS)" stroke="#161b22" stroke-width=".9" stroke-linejoin="round"/>' +
+      '<circle cx="' + px + '" cy="' + py + '" r="3.6" fill="#d9a441" stroke="#4a2e0a" stroke-width=".9"/>' +
+      '<circle cx="' + px + '" cy="' + py + '" r="1.2" fill="#fff3c4"/></svg>';
+  })();
+
+  var FORGE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 8.5h13.2c0 2.3-1.6 3.3-3.4 3.6.7.9.7 1.900.1 2.900H16v2.500H8v-2.500h2.600c-.600-1-.600-2 .1-2.900C8.500 11.800 7.200 10.800 7 9.900c-1.500-.1-2.500-.4-3.500-1.400zM16.700 8.500c1.800 0 3.400-.7 4.300-2" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  /* ---------- Pawl card ---------- */
+  function buildPawl() {
+    var c = el('section', 'mech-pawl card');
+    c.setAttribute('aria-label', 'Ratchet Pawl');
+    c.innerHTML =
+      '<div class="mech-pawl-top"><div class="mech-pawl-art">' + PAWL_SVG + '</div>' +
+      '<div class="mech-pawl-txt"><h2 class="mech-pawl-title">Ratchet Pawl</h2>' +
+      '<p class="mech-pawl-sub">Winds the Heart Gear forever</p></div></div>' +
+      '<div class="mech-pawl-prog"><div class="progress"><i></i></div>' +
+      '<div class="mech-pawl-nums num"><span class="mech-pawl-have"></span><span class="mech-pawl-need"></span></div></div>';
+    var cost = I.BAL.PAWL_COST;
+    var buy = ui.buyButton({
+      action: { k: 'pawl' },
+      title: 'Fit the Pawl',
+      desc: 'The Heart turns without your hand',
+      showPct: false
+    });
+    buy.classList.add('mech-pawl-buy');
+    c.appendChild(buy);
+    var hint = el('p', 'mech-hint');
+    c.appendChild(hint);
+    c._bar = c.querySelector('.progress > i');
+    c._have = c.querySelector('.mech-pawl-have');
+    c._need = c.querySelector('.mech-pawl-need');
+    c._buy = buy;
+    c._hint = hint;
+    c._cost = cost;
+    return c;
+  }
+  function updatePawl(s) {
+    var c = P.pawl, cost = c._cost, have = s.res.ticks, f = 0;
+    try { f = clamp01(have.div(cost).toNumber()); } catch (e) { f = 0; }
+    setVar(c._bar, '--p', (Math.round(f * 1000) / 10) + '%');
+    setText(c._have, fmt(have));
+    setText(c._need, '/ ' + fmt(cost) + ' Ticks');
+    setCls(c, 'is-ready', f >= 1);
+    setText(c._hint, f >= 1
+      ? 'Fit the Pawl and the Heart Gear turns on its own.'
+      : 'Hold the mainspring above to wind the Heart Gear.');
+    c._buy.update(s);
+  }
+
+  /* ---------- sticky header ---------- */
+  function buildHead() {
+    var h = el('div', 'mech-head');
+    h.appendChild(ui.buyModeToggle());
+    var ow = el('div', 'mech-ow');
+    ow.innerHTML = '<span class="mech-ow-fill"></span><span class="mech-ow-ic"></span><span class="mech-ow-lbl">Overwind</span><b class="mech-ow-val num"></b>';
+    ow._fill = ow.querySelector('.mech-ow-fill');
+    ow._val = ow.querySelector('.mech-ow-val');
+    ow._lbl = ow.querySelector('.mech-ow-lbl');
+    ow.querySelector('.mech-ow-ic').innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-dasharray="3.4 2.6"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/></svg>';
+    h.appendChild(ow);
+    h._ow = ow;
+    return h;
+  }
+  function updateHead(s, M) {
+    var ow = P.head._ow, o = s.overwind || {}, st, val, f = 0;
+    var dur = B.OVERWIND || { cd: 60, dur: 20 };
+    if (M.noOverwind) { st = 'sealed'; val = 'Sealed'; }
+    else if (o.active > 0) {
+      st = 'active';
+      val = Math.ceil(o.active) + 's';
+      var total = dur.dur + (M.owDur || 0);
+      f = total > 0 ? clamp01(o.active / total) : 1;
+    } else if (o.charge >= 1) { st = 'ready'; val = 'Ready'; f = 1; }
+    else { st = 'charge'; f = clamp01(o.charge || 0); val = pctPlain(f); }
+    setAttr(ow, 'data-st', st);
+    setText(ow._val, val);
+    var fw = Math.round(f * 200) / 200;
+    if (ow._f !== fw) { ow._f = fw; ow._fill.style.transform = 'scaleX(' + fw + ')'; }
+    setAttr(ow, 'title', st === 'ready' ? 'Hold the gears to Overwind' : st === 'sealed' ? 'No Overwind in this challenge' : 'Overwind');
+  }
+
+  /* ---------- gear rows ---------- */
+  function statCell(label) {
+    var c = el('div', 'mech-stat');
+    var l = el('span', 'mech-stat-l', label), v = el('b', 'mech-stat-v num');
+    c.appendChild(l); c.appendChild(v);
+    c._v = v;
+    return c;
+  }
+
+  function buildRow(i) {
+    var def = gearDefs()[i] || { name: 'Gear ' + (i + 1), teeth: 12 };
+    var r = el('article', 'mech-row');
+    r.setAttribute('data-i', i);
+    r.hidden = true;
+    r.innerHTML =
+      '<div class="mech-hd"><span class="mech-ico"><canvas></canvas></span>' +
+      '<div class="mech-id">' +
+      '<div class="mech-nm"><span class="mech-name"></span><span class="mech-tag mech-a"></span></div>' +
+      '<div class="mech-lvrow mech-a"><span class="mech-lv num"></span><span class="mech-lvbar"><i></i></span></div>' +
+      '<div class="mech-lvrow mech-t"><span class="mech-tlv num"></span><span class="mech-lvbar"><i></i></span></div>' +
+      '<div class="mech-note mech-t"></div>' +
+      '<div class="mech-note mech-s"></div>' +
+      '</div></div>' +
+      '<div class="mech-stats mech-a"></div>' +
+      '<div class="mech-slot mech-a"><div class="mech-buyslot"></div></div>';
+    r._def = def;
+    r._cv = r.querySelector('canvas');
+    r._ico = r.querySelector('.mech-ico');
+    r._name = r.querySelector('.mech-name');
+    r._tag = r.querySelector('.mech-tag');
+    r._lv = r.querySelector('.mech-lv');
+    r._bar = r.querySelector('.mech-lvrow.mech-a .mech-lvbar i');
+    r._tlv = r.querySelector('.mech-tlv');
+    r._tbar = r.querySelector('.mech-lvrow.mech-t .mech-lvbar i');
+    r._tnote = r.querySelector('.mech-note.mech-t');
+    r._snote = r.querySelector('.mech-note.mech-s');
+    setText(r._name, def.name);
+    var stats = r.querySelector('.mech-stats');
+    r._sMult = statCell('Multiplier'); r._sSpeed = statCell('Speed'); r._sTeeth = statCell('Teeth');
+    stats.appendChild(r._sMult); stats.appendChild(r._sSpeed); stats.appendChild(r._sTeeth);
+    var slot = r.querySelector('.mech-slot');
+    r._buyslot = r.querySelector('.mech-buyslot');
+    r._buy = ui.buyButton({
+      action: { k: 'gear', t: 'main', i: i },
+      title: function (s) {
+        var inf = I.info(s, { k: 'gear', t: 'main', i: i });
+        var n = inf && inf.n > 0 ? inf.n : 1;
+        return n === 1 ? 'Level up' : 'Level up ×' + fmt(n, { int: true });
+      },
+      desc: function (s) {
+        var g = s.trains.main[i], inf = I.info(s, { k: 'gear', t: 'main', i: i });
+        var n = inf && inf.n > 0 ? inf.n : 1;
+        return 'Level ' + g.lvl + ' → ' + (g.lvl + n);
+      },
+      showPct: true
+    });
+    r._buyslot.appendChild(r._buy);
+    r._buyslot.classList.add('mech-buyslot');
+
+    /* Temper */
+    var tp = el('button', 'mech-temper');
+    tp.type = 'button';
+    tp.hidden = true;
+    tp.innerHTML =
+      '<span class="mt-stripe"></span>' +
+      '<span class="mt-l1"><span class="mt-title">' + FORGE_SVG + '<span class="mt-name">Temper</span><span class="mt-next"></span></span>' +
+      '<span class="mt-pct num"><b></b><em>Ticks/s</em></span></span>' +
+      '<span class="mt-l2"></span><span class="mt-l3"></span>';
+    tp._next = tp.querySelector('.mt-next');
+    tp._pctB = tp.querySelector('.mt-pct b');
+    tp._pct = tp.querySelector('.mt-pct');
+    tp._l2 = tp.querySelector('.mt-l2');
+    tp._l3 = tp.querySelector('.mt-l3');
+    tp.addEventListener('click', function () {
+      var s = I.S, ok = false;
+      if (!s) return;
+      try { ok = !!I.act(s, { k: 'temper', i: i }); } catch (e) { errOnce('temper', e); }
+      if (ok) haptic('big');
+      else {
+        emitUi('deny'); haptic('tap');
+        once(tp, 'is-deny', 400);
+      }
+      if (ok) updateRow(r, s, mods(s), r._st);
+    });
+    tp.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    r._temper = tp;
+    r._buyslot.parentNode.appendChild(tp);
+
+    var pf = el('div', 'mech-perfect');
+    pf.hidden = true;
+    pf.innerHTML = icon('check') + '<span>Perfected</span><em></em>';
+    r._perfect = pf;
+    r._perfectEm = pf.querySelector('em');
+    r._buyslot.parentNode.appendChild(pf);
+
+    r._st = 'hidden'; r._slot = ''; r._metal = -1; r._mode = '';
+    r._tpAt = 0; r._tpRev = -1; r._tpPct = null;
+    return r;
+  }
+
+  function ensureRow(i) {
+    var r = P.rows[i];
+    if (r) return r;
+    r = P.rows[i] = buildRow(i);
+    var before = null, j;
+    for (j = i + 1; j < P.rows.length; j++) if (P.rows[j]) { before = P.rows[j]; break; }
+    P.gears.insertBefore(r, before);
+    return r;
+  }
+
+  function drawIcon(r, mode, metal) {
+    var key = mode + '|' + metal + '|' + P.dpr;
+    if (r._iconKey === key) return;
+    r._iconKey = key;
+    var i = +r.getAttribute('data-i');
+    try { drawGearIcon(r._cv, r._def.teeth, metal, mode, P.dpr, i + 1); } catch (e) { errOnce('icon', e); }
+  }
+
+  function spinFor(r, speedNum, on, i) {
+    var period = 0;
+    if (on && speedNum > 0) period = Math.max(1.8, Math.min(14, 14 / (1 + 2.2 * Math.log10(1 + speedNum * 4))));
+    period = Math.round(period * 2) / 2;
+    if (r._spin !== period) {
+      r._spin = period;
+      r._cv.style.animationDuration = period ? period + 's' : '';
+      r._cv.style.animationDirection = i % 2 ? 'reverse' : 'normal';
+      setCls(r._ico, 'is-spin', period > 0);
+    }
+  }
+
+  function updateRow(r, s, M, st) {
+    var i = +r.getAttribute('data-i'), g = s.trains.main[i], B_ = B, prev = r._st;
+    if (st !== prev) {
+      r._st = st;
+      setAttr(r, 'data-st', st);
+      setHidden(r, st === 'hidden');
+      if (st !== 'hidden' && P.primed && P.visible) {
+        once(r, prev === 'teaser' && st === 'active' ? 'mech-unlock' : 'mech-enter', 1000);
+      }
+    }
+    if (st === 'hidden') return;
+    var def = r._def;
+    if (st === 'teaser') {
+      var pg = s.trains.main[i - 1], pd = gearDefs()[i - 1] || { name: 'the previous gear' };
+      var need = B_.UNLOCK_LVL;
+      setText(r._tnote, 'Unlocks when ' + pd.name + ' reaches level ' + need);
+      setText(r._tlv, 'Lv ' + Math.min(pg ? pg.lvl : 0, need) + '/' + need);
+      var tf = pg ? clamp01(pg.lvl / need) : 0, tfr = Math.round(tf * 200) / 200;
+      if (r._tbar._f !== tfr) { r._tbar._f = tfr; r._tbar.style.transform = 'scaleX(' + tfr + ')'; }
+      drawIcon(r, 'ghost', 0);
+      spinFor(r, 0, false, i);
+      return;
+    }
+    if (st === 'sealed') {
+      var cd = challengeName(s);
+      setText(r._snote, 'Sealed by ' + (cd && cd.name ? cd.name : 'this challenge'));
+      drawIcon(r, 'ghost', 0);
+      spinFor(r, 0, false, i);
+      return;
+    }
+
+    /* active */
+    var cap = I.sim.cap(s, i), lvl = g.lvl, owned = lvl > 0, temper = g.temper || 0;
+    var atCap = lvl >= cap;
+    setAttr(r, 'data-m', String(temper));
+    var tagCls = 'mech-tag mech-a tag-metal-' + Math.min(4, temper);
+    if (r._tag._k !== tagCls) { r._tag._k = tagCls; r._tag.className = tagCls; }
+    setText(r._tag, metalName(temper));
+    drawIcon(r, owned ? 'metal' : 'dim', temper);
+    setText(r._lv, 'Lv ' + lvl + '/' + cap);
+    var lf = Math.round(clamp01(lvl / cap) * 200) / 200;
+    if (r._bar._f !== lf) { r._bar._f = lf; r._bar.style.transform = 'scaleX(' + lf + ')'; }
+    setCls(r, 'is-cap', atCap);
+
+    var sp = I.sim.speed(s, 'main', i);
+    setText(r._sMult._v, '×' + fmt(I.sim.gearMult(s, 'main', i)));
+    setText(r._sSpeed._v, owned ? speedText(sp) : '—');
+    var outer = i >= s.trains.main.length - 1;
+    setText(r._sTeeth._v, outer ? '—' : '+' + fmt(g.teeth, { int: true }));
+    spinFor(r, num(sp), owned && !!(s.pawl || i > 0), i);
+
+    var slot = atCap ? ((g.temper || 0) < B_.MAX_TEMPER ? 'temper' : 'perfect') : 'buy';
+    if (r._slot !== slot) {
+      r._slot = slot;
+      setHidden(r._buyslot, slot !== 'buy');
+      setHidden(r._temper, slot !== 'temper');
+      setHidden(r._perfect, slot !== 'perfect');
+    }
+    if (slot === 'buy') r._buy.update(s);
+    else if (slot === 'temper') updateTemper(r, s, i, g);
+    else setText(r._perfectEm, metalName(temper) + ' at its fullest');
+  }
+
+  function updateTemper(r, s, i, g) {
+    var tp = r._temper, next = Math.min(4, (g.temper || 0) + 1);
+    setText(tp._next, '→ ' + metalName(next));
+    setText(tp._l2, 'Level → ' + B.TEMPER_DROP + ' · Cap +' + B.TEMPER_CAP_ADD + ' · Gain ×' + fmt(B.TEMPER_GAIN, { int: true }) + ' → ' + metalName(next));
+    setText(tp._l3, 'Every level then costs ×' + fmt(B.TEMPER_COST_MUL, { int: true }));
+    setAttr(tp, 'data-n', String(next));
+    var t = nowMs();
+    if (r._tpRev !== s._rev || t - r._tpAt > 250) {
+      r._tpRev = s._rev; r._tpAt = t;
+      var p = null;
+      try { p = I.econ && I.econ.pct ? I.econ.pct(s, { k: 'temper', i: i }) : null; } catch (e) { errOnce('pct', e); }
+      r._tpPct = p;
+    }
+    var p2 = r._tpPct;
+    if (p2 == null) setHidden(tp._pct, true);
+    else {
+      setHidden(tp._pct, false);
+      setText(tp._pctB, pctText(p2));
+      var sign = p2 > 0.0005 ? 'up' : p2 < -0.0005 ? 'down' : 'flat';
+      setAttr(tp._pct, 'data-sign', sign);
+    }
+    tp.setAttribute('aria-label', 'Temper to ' + metalName(next));
+  }
+
+  /* ---------- Movements ---------- */
+  function buildGlobals() {
+    var order = B.GLOBAL_ORDER || ['bell', 'ratchet', 'oil', 'esc'];
+    var wrap = el('div', 'mech-globals');
+    order.forEach(function (id) {
+      var def = B.GLOBALS[id];
+      var b = ui.buyButton({
+        action: { k: 'global', id: id },
+        title: function (s) { return def.name + ' · Lv ' + (s.globals[id] || 0); },
+        desc: def.desc,
+        showPct: true
+      });
+      b.classList.add('mech-glob');
+      wrap.appendChild(b);
+      P.globals.push(b);
+    });
+    return wrap;
+  }
+  function updateGlobals(s, M) {
+    for (var i = 0; i < P.globals.length; i++) P.globals[i].update(s);
+    var blocked = !!(M.noGlobals || M.noBell || M.noOil);
+    var cd = blocked ? challengeName(s) : null;
+    var note = P.glNote;
+    setHidden(note, !blocked);
+    if (blocked) setText(note, cd ? cd.name + ': ' + (cd.rule || 'Some Movements are held still.') : 'Some Movements are held still.');
+  }
+
+  /* ---------- Rewind teaser ---------- */
+  function buildRewind() {
+    var c = el('section', 'mech-rw card');
+    c.hidden = true;
+    c.innerHTML =
+      '<div class="mech-rw-top"><h3 class="mech-rw-title">Rewind</h3><span class="mech-rw-nums num"></span></div>' +
+      '<div class="progress"><i></i></div>' +
+      '<p class="mech-rw-txt"></p>' +
+      '<button type="button" class="btn mech-rw-btn"><span></span></button>';
+    c._bar = c.querySelector('.progress > i');
+    c._nums = c.querySelector('.mech-rw-nums');
+    c._txt = c.querySelector('.mech-rw-txt');
+    c._btn = c.querySelector('.mech-rw-btn');
+    c._btnL = c._btn.querySelector('span');
+    c._btn.addEventListener('click', function () {
+      haptic('tap');
+      if (ui.go) ui.go('workshop');
+    });
+    return c;
+  }
+  function updateRewind(s) {
+    var c = P.rw, T = s.tot.ticksRewind, show = !!T && T.gte(1e7);
+    setHidden(c, !show);
+    if (!show) return;
+    var at = B.REWIND_AT || 1e10, hi = Math.log10(at), lo = hi - 4;
+    var l = T.log10(), f = clamp01((l - lo) / (hi - lo));
+    var ready = T.gte(at);
+    setVar(c._bar, '--p', (Math.round(f * 1000) / 10) + '%');
+    setText(c._nums, fmt(T) + ' / ' + fmt(at));
+    var txt;
+    if (ready) {
+      var g = null;
+      try { g = I.layers && I.layers.cogGain ? I.layers.cogGain(s) : null; } catch (e) { errOnce('cog', e); }
+      txt = g && !g.isZero() ? 'Winding back now would leave ' + fmt(g, { int: true }) + (g.eq(1) ? ' Cog' : ' Cogs') + ' in the Workshop.' : 'The mechanism could wind back to the start.';
+    } else txt = 'A Rewind returns the mechanism to the start and leaves Cogs behind.';
+    setText(c._txt, txt);
+    setText(c._btnL, ready ? 'Open the Workshop' : 'Visit the Workshop');
+    setCls(c._btn, 'primary', ready);
+    setCls(c, 'is-ready', ready);
+  }
+
+  /* ---------- mount / update ---------- */
+  function mount(host) {
+    P.dpr = Math.min(3, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+    var root = el('div', 'mech');
+    P.root = root;
+    P.pawl = buildPawl();
+    root.appendChild(P.pawl);
+
+    var main = el('div', 'mech-main');
+    main.hidden = true;
+    P.main = main;
+    P.head = buildHead();
+    main.appendChild(P.head);
+    P.gears = el('div', 'mech-gears');
+    main.appendChild(P.gears);
+    var st = el('h3', 'section-title mech-sec', 'Movements');
+    main.appendChild(st);
+    P.glNote = el('p', 'mech-glnote');
+    P.glNote.hidden = true;
+    main.appendChild(P.glNote);
+    main.appendChild(buildGlobals());
+    P.rw = buildRewind();
+    main.appendChild(P.rw);
+    root.appendChild(main);
+    host.appendChild(root);
+
+    if (!P.eventsBound && I.on) {
+      P.eventsBound = true;
+      I.on('temper', function (e) {
+        var s = I.S, r = e && P.rows[e.i];
+        if (!r || !s || !P.visible) return;
+        try { updateRow(r, s, mods(s), r._st); } catch (err) { errOnce('temperEvt', err); }
+        once(r, 'mech-flash', 1100);
+        once(r._ico, 'mech-ping', 800);
+      });
+      I.on('pawl', function () {
+        if (P.visible && I.S) update(I.S);
+      });
+    }
+    if (I.S) update(I.S);
+  }
+
+  function update(s) {
+    if (!P.root || !s || !s.trains) return;
+    var M = mods(s), has = !!s.pawl;
+    if (P.hasPawl !== has) {
+      var first = P.hasPawl === null;
+      P.hasPawl = has;
+      if (has) {
+        setHidden(P.main, false);
+        if (first || !P.visible) { setHidden(P.pawl, true); }
+        else {
+          P.pawl.classList.add('is-leaving');
+          setTimeout(function () { P.pawl.classList.remove('is-leaving'); setHidden(P.pawl, !!(I.S && I.S.pawl)); }, 420);
+          once(P.main, 'mech-reveal', 1100);
+        }
+      } else {
+        setHidden(P.main, true);
+        setHidden(P.pawl, false);
+        P.pawl.classList.remove('is-leaving');
+      }
+    }
+    if (!has) {
+      updatePawl(s);
+      P.primed = true;
+      return;
+    }
+    if (P.pawl._h !== true && !P.pawl.classList.contains('is-leaving')) setHidden(P.pawl, true);
+
+    var lay = layoutOf(s, M), n = lay.length, i;
+    for (i = 0; i < n; i++) {
+      if (lay[i] === 'hidden' && !P.rows[i]) continue;
+      updateRow(ensureRow(i), s, M, lay[i]);
+    }
+    updateHead(s, M);
+    updateGlobals(s, M);
+    updateRewind(s);
+    P.primed = true;
+  }
+
+  ui.panels.mech = {
+    mount: mount,
+    update: function (s) {
+      try { update(s); } catch (e) { errOnce('update', e); }
+    },
+    onShow: function () {
+      P.visible = true;
+      /* rows that appeared while another tab was open should not all replay at once */
+      P.primed = false;
+      try { if (I.S) update(I.S); } catch (e) { errOnce('onShow', e); }
+      P.primed = true;
+    },
+    onHide: function () { P.visible = false; }
+  };
+  P.visible = false;
+
+})(globalThis.IDOL = globalThis.IDOL || {});

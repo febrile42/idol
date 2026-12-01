@@ -1,0 +1,445 @@
+/* idol — Mechanism tab styles. Lane: panel-mech. Everything is scoped under .mech-* so no shared class is restyled. */
+
+.mech {
+  position: relative;
+  --mech-ease: var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1));
+}
+
+/* ---------- Ratchet Pawl card (before the Pawl) ---------- */
+.mech-pawl {
+  padding: 16px 14px 14px;
+  border-color: rgba(217, 164, 65, 0.4);
+  background-image:
+    radial-gradient(120% 90% at 18% 0%, rgba(244, 210, 122, 0.12), rgba(244, 210, 122, 0) 60%),
+    linear-gradient(165deg, #2f2214 0%, #1c140c 55%, #15100a 100%);
+  box-shadow: var(--sh-bevel), var(--sh-drop), 0 0 28px -8px rgba(244, 210, 122, 0.22);
+  transition: opacity 360ms var(--mech-ease), transform 360ms var(--mech-ease), max-height 360ms var(--mech-ease), margin 360ms var(--mech-ease), padding 360ms var(--mech-ease);
+}
+.mech-pawl.is-leaving {
+  opacity: 0;
+  transform: translateY(-10px) scale(0.97);
+  pointer-events: none;
+}
+.mech-pawl-top { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.mech-pawl-art {
+  flex: 0 0 auto;
+  width: 76px; height: 72px;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.7)) drop-shadow(0 0 10px rgba(244, 210, 122, 0.18));
+}
+.mech-pawl-art svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.mech-pawl-wheel { transform-origin: 34px 40px; animation: mech-click 9.6s steps(12, end) infinite; }
+@keyframes mech-wheel { to { transform: rotate(360deg); } }
+@keyframes mech-click { to { transform: rotate(-360deg); } }
+.mech-pawl-txt { min-width: 0; }
+.mech-pawl-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 0.005em;
+  color: var(--brass-50);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.85), 0 0 18px rgba(244, 210, 122, 0.16);
+}
+.mech-pawl-sub {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 15px;
+  line-height: 1.3;
+  color: var(--ivory-2);
+}
+.mech-pawl-prog { margin-bottom: 12px; }
+.mech-pawl-prog .progress { height: 12px; }
+.mech-pawl-nums {
+  display: flex; justify-content: flex-end; align-items: baseline; gap: 5px;
+  margin-top: 6px;
+  font-size: 13px; font-weight: 600;
+  color: var(--ivory-3);
+}
+.mech-pawl-have { color: var(--brass-100); font-size: 15px; font-weight: 700; }
+.mech-pawl.is-ready .mech-pawl-have { color: var(--teal-300); }
+.mech-hint {
+  margin: 12px 2px 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--ivory-3);
+}
+
+/* ---------- main section ---------- */
+.mech-main { position: relative; }
+.mech-reveal { animation: mech-reveal 700ms var(--mech-ease) both; }
+@keyframes mech-reveal { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+/* sticky sub-header: negative margins reach under the panel's 12px side padding */
+.mech-head {
+  position: sticky;
+  top: -12px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: -12px -12px 10px;
+  padding: 10px 12px 9px;
+  background: linear-gradient(180deg, #16100a 0%, #130d08 100%);
+  border-bottom: 1px solid rgba(217, 164, 65, 0.2);
+  box-shadow: 0 10px 14px -10px rgba(0, 0, 0, 0.9);
+}
+.mech-head .seg.buymode { flex: 0 0 auto; width: auto; }
+.mech-head .seg.buymode > button { min-height: 44px; min-width: 52px; padding: 0 10px; }
+
+/* Overwind status pill */
+.mech-ow {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 13px;
+  overflow: hidden;
+  isolation: isolate;
+  color: var(--ivory-2);
+  border: 1px solid rgba(217, 164, 65, 0.25);
+  background: linear-gradient(180deg, #0a0704, #1a120a);
+  box-shadow: var(--sh-well);
+  white-space: nowrap;
+}
+.mech-ow-fill {
+  position: absolute; inset: 0; z-index: -1;
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, rgba(138, 90, 28, 0.55), rgba(217, 164, 65, 0.4));
+  box-shadow: inset -2px 0 0 rgba(244, 210, 122, 0.45);
+  transition: transform 240ms linear;
+}
+.mech-ow-ic { flex: 0 0 auto; display: inline-flex; width: 18px; height: 18px; color: var(--brass-300); }
+.mech-ow-ic svg { width: 100%; height: 100%; }
+.mech-ow-lbl {
+  flex: 1 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis;
+  font-family: var(--font-display);
+  font-variant-caps: all-small-caps;
+  font-size: 15px; font-weight: 600; letter-spacing: 0.12em;
+}
+.mech-ow-val { flex: 0 0 auto; font-size: 14px; font-weight: 700; color: var(--ivory); }
+.mech-ow[data-st="charge"] .mech-ow-ic svg { animation: mech-wheel 9s linear infinite; }
+.mech-ow[data-st="ready"] {
+  color: var(--brass-50);
+  border-color: rgba(244, 210, 122, 0.7);
+  box-shadow: var(--sh-well), 0 0 16px rgba(244, 210, 122, 0.3);
+  animation: mech-ready 1.8s ease-in-out infinite;
+}
+.mech-ow[data-st="ready"] .mech-ow-fill { background: linear-gradient(90deg, rgba(138, 90, 28, 0.5), rgba(244, 210, 122, 0.45)); }
+.mech-ow[data-st="ready"] .mech-ow-val { color: var(--brass-100); }
+.mech-ow[data-st="ready"] .mech-ow-ic { color: var(--brass-100); }
+@keyframes mech-ready { 50% { box-shadow: var(--sh-well), 0 0 22px rgba(244, 210, 122, 0.55); border-color: rgba(255, 232, 160, 0.95); } }
+.mech-ow[data-st="active"] {
+  color: var(--brass-50);
+  border-color: rgba(255, 240, 190, 0.9);
+  box-shadow: var(--sh-well), 0 0 22px rgba(244, 210, 122, 0.6);
+}
+.mech-ow[data-st="active"] .mech-ow-fill { background: linear-gradient(90deg, #7a4d14, #b8832f 70%, #d9a441); box-shadow: inset -2px 0 0 rgba(255, 240, 190, 0.8); }
+.mech-ow[data-st="active"] .mech-ow-lbl, .mech-ow[data-st="active"] .mech-ow-val { color: #fff8e0; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85); }
+.mech-ow[data-st="active"] .mech-ow-ic { color: var(--brass-50); }
+.mech-ow[data-st="active"] .mech-ow-ic svg { animation: mech-wheel 1.6s linear infinite; }
+.mech-ow[data-st="sealed"] { color: var(--ivory-3); border-style: dashed; }
+.mech-ow[data-st="sealed"] .mech-ow-ic { color: var(--ivory-3); }
+.mech-ow[data-st="sealed"] .mech-ow-val { color: var(--ivory-3); font-weight: 600; }
+
+/* ---------- gear rows ---------- */
+.mech-gears { display: flex; flex-direction: column; gap: 10px; }
+.mech-row {
+  --mt: #d9a441;
+  --mt-hi: #f4d27a;
+  position: relative;
+  padding: 12px 12px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--c-line);
+  background-color: #1c140c;
+  background-image:
+    linear-gradient(180deg, rgba(255, 226, 160, 0.06) 0%, rgba(255, 226, 160, 0) 26%),
+    linear-gradient(165deg, #2a1f13 0%, #1c140c 58%, #15100a 100%);
+  box-shadow: var(--sh-bevel), var(--sh-drop);
+  overflow: hidden;
+  isolation: isolate;
+}
+.mech-row[data-m="1"] { --mt: #9fb3c8; --mt-hi: #e4efff; }
+.mech-row[data-m="2"] { --mt: #4f9be0; --mt-hi: #a8e3ff; }
+.mech-row[data-m="3"] { --mt: #a58cff; --mt-hi: #8fe9d8; }
+.mech-row[data-m="4"] { --mt: #e8c76a; --mt-hi: #fff1c8; }
+/* metal-tinted hairline across the top edge */
+.mech-row[data-st="active"]::before {
+  content: "";
+  position: absolute; left: 14px; right: 14px; top: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, var(--mt) 30%, var(--mt-hi) 50%, var(--mt) 70%, transparent);
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.mech-hd { display: flex; align-items: center; gap: 12px; }
+.mech-ico {
+  position: relative;
+  flex: 0 0 auto;
+  width: 44px; height: 44px;
+}
+.mech-ico canvas { display: block; width: 44px; height: 44px; }
+.mech-ico.is-spin canvas { animation: mech-wheel 8s linear infinite; }
+.mech-ping { animation: mech-ping 700ms var(--mech-ease); }
+@keyframes mech-ping { 0% { transform: scale(1); filter: brightness(1); } 28% { transform: scale(1.34); filter: brightness(1.9) saturate(1.3); } 100% { transform: scale(1); filter: brightness(1); } }
+
+.mech-id { flex: 1 1 auto; min-width: 0; }
+.mech-nm { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mech-name {
+  min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: 18px; font-weight: 600; line-height: 1.15;
+  letter-spacing: 0.005em;
+  color: var(--ivory);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.8);
+}
+.mech-tag { flex: 0 0 auto; font-size: 9.5px; line-height: 1.5; padding: 0 8px; }
+
+.mech-lvrow { display: flex; align-items: center; gap: 9px; margin-top: 6px; }
+.mech-lv, .mech-tlv {
+  flex: 0 0 auto;
+  min-width: 56px;
+  font-size: 12px; font-weight: 700; letter-spacing: 0.02em;
+  color: var(--ivory-2);
+}
+.mech-lvbar {
+  position: relative;
+  flex: 1 1 auto;
+  height: 5px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #0a0704, #241a0e);
+  box-shadow: var(--sh-well);
+}
+.mech-lvbar i {
+  position: absolute; inset: 0;
+  display: block;
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  border-radius: 3px;
+  background: linear-gradient(90deg, #6e4612, var(--mt) 60%, var(--mt-hi));
+  box-shadow: inset 0 1px 0 rgba(255, 250, 220, 0.5);
+  transition: transform 240ms linear;
+}
+.mech-row.is-cap .mech-lv { color: var(--mt-hi); }
+.mech-row.is-cap .mech-lvbar i { box-shadow: inset 0 1px 0 rgba(255, 250, 220, 0.6), 0 0 8px var(--mt); }
+
+/* stats strip */
+.mech-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 11px;
+}
+.mech-stat {
+  min-width: 0;
+  padding: 6px 9px 7px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, rgba(8, 5, 2, 0.55), rgba(34, 23, 12, 0.35));
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 226, 160, 0.05);
+}
+.mech-stat-l {
+  display: block;
+  font-size: 9.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--ivory-3);
+}
+.mech-stat-v {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: 15.5px; font-weight: 600; line-height: 1.2;
+  color: var(--brass-50);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.8);
+}
+
+.mech-slot { margin-top: 10px; }
+/* the gear buy button states its levels in its title; the shell's own ×n marker would repeat it */
+.mech-row .buy-n { display: none; }
+
+/* Temper: a forge-lit plate that is plainly not a purchase */
+.mech-temper {
+  --tm: #9fb3c8;
+  --tm-hi: #e4efff;
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 12px 10px 18px;
+  border-radius: 12px;
+  border: 1px solid rgba(226, 89, 59, 0.55);
+  text-align: left;
+  color: var(--ivory-2);
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(90% 140% at 100% 0%, rgba(226, 89, 59, 0.2), rgba(226, 89, 59, 0) 60%),
+    linear-gradient(180deg, #3a1d12 0%, #2a150d 55%, #1d0f09 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 190, 150, 0.2), 0 2px 0 #0a0603, 0 8px 16px -8px rgba(0, 0, 0, 0.8), 0 0 18px -4px rgba(226, 89, 59, 0.45);
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  transition: transform 90ms var(--mech-ease), filter 120ms;
+  animation: mech-forge 2.6s ease-in-out infinite;
+}
+@keyframes mech-forge {
+  50% { box-shadow: inset 0 1px 0 rgba(255, 190, 150, 0.3), 0 2px 0 #0a0603, 0 8px 16px -8px rgba(0, 0, 0, 0.8), 0 0 26px -2px rgba(255, 120, 80, 0.75); border-color: rgba(255, 150, 110, 0.85); }
+}
+.mech-temper[data-n="1"] { --tm: #9fb3c8; --tm-hi: #e4efff; }
+.mech-temper[data-n="2"] { --tm: #4f9be0; --tm-hi: #a8e3ff; }
+.mech-temper[data-n="3"] { --tm: #a58cff; --tm-hi: #8fe9d8; }
+.mech-temper[data-n="4"] { --tm: #e8c76a; --tm-hi: #fff1c8; }
+.mt-stripe {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 6px;
+  background: linear-gradient(180deg, var(--tm-hi), var(--tm) 45%, #10151c);
+  box-shadow: 1px 0 0 rgba(0, 0, 0, 0.5);
+}
+.mt-l1 { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 22px; }
+.mt-title { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.mt-title svg { flex: 0 0 auto; width: 19px; height: 19px; color: #ff9b7e; }
+.mt-name {
+  font-family: var(--font-display);
+  font-size: 17px; font-weight: 600; letter-spacing: 0.02em;
+  color: #ffe9dc;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.75);
+}
+.mt-next {
+  font-family: var(--font-display);
+  font-size: 15px; font-weight: 600; font-style: italic;
+  color: var(--tm-hi);
+  white-space: nowrap;
+}
+.mt-pct { flex: 0 0 auto; display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.mt-pct b { font-size: 14px; font-weight: 700; }
+.mt-pct em { font-style: normal; font-size: 11px; color: var(--ivory-3); }
+.mt-pct[data-sign="up"] b { color: var(--teal-300); }
+.mt-pct[data-sign="down"] b { color: var(--ember-300); }
+.mt-pct[data-sign="flat"] b { color: var(--ivory-3); }
+.mt-l2 { display: block; margin-top: 4px; font-size: 12.5px; line-height: 1.35; color: var(--ivory-2); }
+.mt-l3 { display: block; margin-top: 1px; font-size: 11.5px; line-height: 1.3; color: var(--ivory-3); }
+.mech-temper:active { transform: translateY(1px) scale(0.992); filter: brightness(0.94); }
+.mech-temper.is-deny { animation: mech-deny 300ms var(--mech-ease); }
+@keyframes mech-deny { 0%, 100% { transform: none; } 18% { transform: translateX(-5px); } 45% { transform: translateX(4px); } 72% { transform: translateX(-2px); } }
+@media (hover: hover) { .mech-temper:hover { filter: brightness(1.08); } }
+
+/* Perfected: quiet */
+.mech-perfect {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 11px;
+  border: 1px dashed rgba(63, 184, 166, 0.3);
+  font-family: var(--font-display);
+  font-size: 15px; font-weight: 600; letter-spacing: 0.06em;
+  color: var(--ivory-2);
+}
+.mech-perfect .ico { width: 15px; height: 15px; color: var(--teal); }
+.mech-perfect em { font-size: 12px; font-style: italic; font-weight: 400; letter-spacing: 0; color: var(--ivory-3); }
+
+/* teaser and sealed rows */
+.mech-row[data-st="teaser"], .mech-row[data-st="sealed"] {
+  padding: 11px 12px;
+  border-style: dashed;
+  border-color: #3a2c19;
+  background-image: linear-gradient(165deg, #17110a, #110c07);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+.mech-row[data-st="teaser"] .mech-name, .mech-row[data-st="sealed"] .mech-name { color: var(--ivory-3); font-size: 16px; }
+.mech-row[data-st="teaser"] .mech-tlv { color: var(--ivory-3); }
+.mech-note { margin-top: 3px; font-size: 12.5px; line-height: 1.35; color: var(--ivory-3); font-style: italic; }
+.mech-row[data-st="sealed"] .mech-note { color: var(--ember-300); opacity: 0.85; font-style: normal; font-weight: 600; font-size: 12px; letter-spacing: 0.03em; }
+.mech-row[data-st="teaser"] .mech-lvbar i { background: linear-gradient(90deg, #4a3519, #8a5a1c); box-shadow: none; }
+/* state switches: each state shows only its own parts */
+.mech-row[data-st="active"] .mech-t, .mech-row[data-st="active"] .mech-s,
+.mech-row[data-st="teaser"] .mech-a, .mech-row[data-st="teaser"] .mech-s,
+.mech-row[data-st="sealed"] .mech-a, .mech-row[data-st="sealed"] .mech-t { display: none; }
+.mech-row[data-st="teaser"] .mech-ico, .mech-row[data-st="sealed"] .mech-ico { opacity: 0.8; }
+.mech-row[data-st="sealed"] .mech-ico::after {
+  content: "";
+  position: absolute; right: -2px; bottom: -2px;
+  width: 15px; height: 15px; border-radius: 50%;
+  background: #1c140c center / 9px 9px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='5' y='10.5' width='14' height='10' rx='2.3' fill='%23ff9b7e'/%3E%3Cpath d='M8 10.5V8a4 4 0 0 1 8 0v2.5' fill='none' stroke='%23ff9b7e' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E");
+  border: 1px solid rgba(226, 89, 59, 0.5);
+}
+
+/* entrance and temper flash */
+.mech-enter { animation: mech-enter 560ms var(--mech-ease) both; }
+@keyframes mech-enter {
+  0% { opacity: 0; transform: translateY(14px) scale(0.97); }
+  60% { opacity: 1; }
+  100% { opacity: 1; transform: none; }
+}
+.mech-unlock { animation: mech-unlock 900ms var(--mech-ease) both; }
+@keyframes mech-unlock {
+  0% { transform: scale(0.97); box-shadow: var(--sh-bevel), 0 0 0 0 rgba(244, 210, 122, 0.7); }
+  35% { transform: scale(1.012); box-shadow: var(--sh-bevel), 0 0 26px 2px rgba(244, 210, 122, 0.55); border-color: rgba(244, 210, 122, 0.8); }
+  100% { transform: none; box-shadow: var(--sh-bevel), var(--sh-drop); }
+}
+.mech-flash::after {
+  content: "";
+  position: absolute; inset: 0; z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, var(--mt-hi) 48%, rgba(255, 255, 255, 0.95) 50%, var(--mt-hi) 52%, transparent 70%);
+  mix-blend-mode: screen;
+  opacity: 0;
+  animation: mech-flash 1000ms ease-out;
+}
+@keyframes mech-flash {
+  0% { opacity: 0.95; transform: translateX(-70%); }
+  100% { opacity: 0; transform: translateX(70%); }
+}
+
+/* ---------- Movements ---------- */
+.mech-sec { margin: 20px 2px 10px; }
+.mech-glnote {
+  margin: -2px 4px 10px;
+  font-size: 12.5px; line-height: 1.4; text-align: center; font-style: italic;
+  color: var(--ember-300);
+}
+.mech-globals { display: flex; flex-direction: column; gap: 10px; }
+
+/* ---------- Rewind teaser ---------- */
+.mech-rw { margin-top: 18px; padding: 14px 14px 14px; }
+.mech-rw-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 9px; }
+.mech-rw-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 13px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase;
+  color: var(--brass-100);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.9);
+}
+.mech-rw-nums { font-size: 12px; font-weight: 600; color: var(--ivory-3); white-space: nowrap; }
+.mech-rw-txt { margin: 9px 0 12px; font-size: 13px; line-height: 1.4; color: var(--ivory-2); }
+.mech-rw-btn { width: 100%; }
+.mech-rw.is-ready { border-color: rgba(244, 210, 122, 0.55); }
+.mech-rw.is-ready .mech-rw-title { color: var(--brass-50); }
+
+/* narrow phones */
+@media (max-width: 389px) {
+  .mech-head { gap: 8px; }
+  .mech-head .seg.buymode > button { min-width: 44px; padding: 0 6px; }
+  .mech-ow { padding: 0 10px; gap: 6px; }
+  .mech-ow-lbl { font-size: 13.5px; letter-spacing: 0.08em; }
+}
+@media (max-width: 359px) {
+  .mech-name { font-size: 16.5px; }
+  .mech-stat-v { font-size: 14px; }
+  .mech-stat { padding: 6px 7px 7px; }
+  .mt-name { font-size: 16px; }
+  .mt-next { font-size: 13.5px; }
+}
+
+/* reduced motion: gears still turn (contract), but the decorative loops stop */
+body.reduced-motion .mech-temper, body.reduced-motion .mech-ow[data-st="ready"] { animation: none; }
+body.reduced-motion .mech-pawl-wheel { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .mech-temper, .mech-ow[data-st="ready"], .mech-pawl-wheel { animation: none; }
+}

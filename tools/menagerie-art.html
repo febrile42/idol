@@ -1,0 +1,14 @@
+<!doctype html><meta charset=utf-8>
+<style>html,body{margin:0;background:#0d0a07}#g{display:flex;flex-wrap:wrap;gap:8px;padding:8px}canvas{display:block;background:#000}</style>
+<div id=g></div>
+<script src="../src/00-bignum.js"></script><script src="../src/01-format.js"></script><script src="../src/02-balance.js"></script>
+<script src="../src/35-menagerie.js"></script>
+<script>
+var q = new URLSearchParams(location.search), ids = (q.get('ids') || IDOL.menagerie.ids.join(',')).split(','), ts = (q.get('t') || '1').split(',').map(Number), w = +(q.get('w') || 640), owned = q.get('sil') ? false : true, poke = +(q.get('poke') || 0);
+var g = document.getElementById('g');
+ids.forEach(function (id) { ts.forEach(function (t) {
+  var c = document.createElement('canvas'); c.width = w * 2; c.height = w * 2 * 180 / 320; c.style.width = w + 'px'; c.style.height = (w * 180 / 320) + 'px'; g.appendChild(c);
+  IDOL.menagerie.draw(id, c.getContext('2d'), w, w * 180 / 320, t, { owned: owned, dpr: 2, poke: poke });
+}); });
+window.__ready = true;
+</script>

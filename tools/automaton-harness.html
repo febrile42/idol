@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>idol automaton harness</title>
+<link rel="stylesheet" href="../src/30-base.css">
+<link rel="stylesheet" href="../src/31-shell.css">
+<link rel="stylesheet" href="../src/34-automaton.css">
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <div class="hud-top"><h1 id="wordmark" class="wordmark" aria-label="idol">idol</h1><div id="chips" class="hud-chips"></div></div>
+    <div class="hud-hero"><div class="hud-label">Ticks</div><div id="ticks" class="hero num" aria-live="off">0</div><div id="rate" class="hud-rate num"><b>0</b><span>Ticks/s</span></div></div>
+    <div id="currencies" class="hud-cur"></div>
+    <div id="challenge" class="chal" hidden></div>
+  </header>
+  <main id="stage"><canvas id="gears"></canvas><div id="hint" class="hint" aria-live="polite"><i class="hint-fill"></i><span class="hint-text"></span></div></main>
+  <section id="panel"></section>
+  <nav id="tabbar"></nav>
+</div>
+<canvas id="fx"></canvas>
+<div id="modals"></div>
+<div id="toasts" aria-live="polite"></div>
+<script src="../src/00-bignum.js"></script>
+<script src="../src/01-format.js"></script>
+<script src="../src/02-balance.js"></script>
+<script src="../src/03-state.js"></script>
+<script src="../src/04-sim.js"></script>
+<script src="../src/05-layers.js"></script>
+<script src="../src/06-body.js"></script>
+<script src="../src/07-endgame.js"></script>
+<script src="../src/10-save.js"></script>
+<script src="../src/11-audio.js"></script>
+<script src="../src/20-render.js"></script>
+<script src="../src/21-fx.js"></script>
+<script src="../src/31-shell.js"></script>
+<script src="../src/34-automaton.js"></script>
+<script>
+(function (I) {
+  var BN = I.BN, q = {};
+  location.hash.slice(1).split('&').forEach(function (kv) { var a = kv.split('='); if (a[0]) q[a[0]] = a[1]; });
+  try { localStorage.clear(); } catch (e) {}
+  I.save.load = function () {
+    var s = I.newState(Date.now());
+    s.pawl = true; s.seen['tab:automaton'] = true; s.seen['tab:workshop'] = true;
+    s.counts.rewinds = 6; s.counts.overhauls = +(q.oh || 2);
+    s.built = +(q.built || 0);
+    for (var i = 0; i < s.built; i++) { var p = I.BAL.PARTS[i]; if (s.trains[p.id]) s.trains[p.id][0].lvl = 1; s.seen['cine:' + p.id] = true; }
+    s.res.ticks = BN.from(q.ticks || '3.4e35'); s.tot.ticks = BN.from(q.ticks || '3.4e35'); s.tot.ticksOverhaul = BN.from(q.toh || '3.4e35'); s.tot.ticksRewind = BN.from('1e20');
+    s.res.cogs = BN.from('2.1e9'); s.tot.cogs = BN.from('2.1e9');
+    s.res.blueprints = BN.from(q.bp || 3); s.tot.blueprints = BN.from(q.bp || 3);
+    s.res.pulse = BN.from(q.pulse || 0); s.res.steam = BN.from(q.steam || 0); s.tot.steam = BN.from(q.steam || 0);
+    s.res.grip = BN.from(q.grip || 0); s.res.reach = BN.from(q.reach || 0); s.res.miles = BN.from(q.miles || 0); s.res.thought = BN.from(q.thought || 0);
+    if (q.ch) s.chambers = q.ch.split(',').map(Number);
+    if (q.lv) { var pts = q.lv.split(','); for (var k = 0; k < pts.length; k++) { var pr = pts[k].split(':'); s.trains[pr[0]][+pr[1]].lvl = +pr[2]; } }
+    if (q.warp) { s.warp.on = true; s.warp.factor = +q.warp; }
+    s.workshop.hand = 1;
+    return s;
+  };
+  window.addEventListener('error', function (e) { (window.__errs = window.__errs || []).push(String(e.message)); });
+})(globalThis.IDOL);
+</script>
+<script src="../src/99-main.js"></script>
+</body>
+</html>

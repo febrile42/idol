@@ -1,0 +1,444 @@
+/* idol — prestige layers: Rewind / Overhaul / Awaken resets and gains, the Workshop, and the automation hook.
+   DOM-free, deterministic (no clocks, no Math.random). See CONTRACT sections 6 ("Layers API", "Reset rules",
+   "Automation hook"). Exports I.layers. Registers the actions rewind, overhaul, awaken, workshop, setAuto. */
+(function (I) {
+  'use strict';
+  var BN = I.BN;
+  var B = I.BAL;
+  var ZERO = BN.ZERO, ONE = BN.ONE;
+
+  var EPS = 1e-12;                       // guards floor() against float noise at exact powers
+  var AWAKEN_TOL = 1e-6;                 // Ticks clamp at 10^CAP_E, so compare in log space with a hair of slack
+  var MIN_RUN = 0.5;                     // auto-Rewind / auto-Overhaul never fire in the first 0.5 s of a run
+  var MAX_PASSES = 20;                   // automation passes per step when a step is longer than the interval
+  var SPINE_BUILT = 0;                   // `built` count at which the Spine exists (PARTS index + 1)
+  B.PARTS.forEach(function (p, k) { if (p.id === 'spine') SPINE_BUILT = k + 1; });
+
+  var L = I.layers = I.layers || {};
+
+  /* ====================================================================== */
+  /* small helpers                                                          */
+  /* ====================================================================== */
+
+  function fmtSafe(x) {
+    try { if (I.fmt) return I.fmt(x, { notation: 'suffix' }); } catch (e) { /* fall through */ }
+    return BN.from(x).log10() < 6 ? String(BN.from(x).toNumber()) : BN.from(x).toJSON();
+  }
+  function num(x, dflt) { x = +x; return x === x ? x : dflt; }
+  /* BN arithmetic carries float noise in the mantissa (87 - 27 = 59.99999999999999); currencies that are whole
+     numbers by design are snapped back to the integer when they are small enough for that to be exact */
+  function snap(x) {
+    if (x.m === 0 || x.e >= 15) return x;
+    var n = x.toNumber(), r = Math.round(n);
+    return Math.abs(n - r) <= 1e-9 * Math.max(1, n) ? BN.from(r) : x;
+  }
+  function rewindFloor() { return BN.from(B.REWIND_AT); }
+  function overhaulFloor() { return BN.pow10(B.OVERHAUL_AT_E); }
+
+  /* ====================================================================== */
+  /* gains and availability                                                 */
+  /* ====================================================================== */
+
+  /* Cogs = floor( sqrt(ticks earned this Rewind / REWIND_AT) * M.cogs ) */
+  L.cogGain = function (s) {
+    var T = s.tot.ticksRewind;
+    if (T.lt(rewindFloor())) return ZERO;
+    return T.div(B.REWIND_AT).sqrt().mul(I.mods(s).cogs).floor();
+  };
+
+  /* Blueprints = floor( 10^((log10(T) - OVERHAUL_AT_E) / BP_DIV) * M.blueprints ), T earned this Overhaul */
+  L.bpGain = function (s) {
+    var T = s.tot.ticksOverhaul;
+    if (T.lt(overhaulFloor())) return ZERO;
+    var x = (T.log10() - B.OVERHAUL_AT_E) / B.BP_DIV;
+    return BN.pow10(x).mul(I.mods(s).blueprints).mul(1 + EPS).floor();
+  };
+
+  /* Sparks = floor( M.sparks * (lucid ? 10^((log10(T) - 308) / SPARK_DIV) : 1) ), T earned this Awaken */
+  L.sparkGain = function (s) {
+    if (!L.canAwaken(s)) return ZERO;
+    var m = I.mods(s).sparks;
+    if (s.lucid) {
+      var x = (s.tot.ticksAwaken.log10() - Math.floor(B.CAP_E)) / B.SPARK_DIV;
+      m = m.mul(BN.pow10(x));
+    }
+    return m.mul(1 + EPS).floor();
+  };
+
+  L.canRewind = function (s) { return s.tot.ticksRewind.gte(rewindFloor()); };
+  L.canOverhaul = function (s) { return s.tot.ticksOverhaul.gte(overhaulFloor()); };
+  L.canAwaken = function (s) {
+    return s.built >= B.PARTS.length && s.res.ticks.log10() >= B.CAP_E - AWAKEN_TOL;
+  };
+
+  /* ====================================================================== */
+  /* resets                                                                 */
+  /* ====================================================================== */
+
+  function zeroGear(g, lvl, temper) {
+    g.lvl = lvl; g.teeth = ZERO; g.mult = ONE; g.revs = ZERO; g.temper = temper;   // phase is kept: the picture does not snap
+  }
+
+  /* Rewind-style reset of the main train, globals, crank/overwind. `keeps` applies the Rewind keeps (M.keepLvl etc.);
+     startGears always applies. M is the modifier set in force when the reset was triggered. */
+  function resetMainTrain(s, M, keeps) {
+    var gears = s.trains.main, i, g, temper, lvl, cap;
+    for (i = 0; i < gears.length; i++) {
+      g = gears[i];
+      temper = (keeps && M.keepTemper) ? g.temper : 0;
+      lvl = (keeps && M.keepLvl > 0) ? Math.min(g.lvl, M.keepLvl) : 0;
+      cap = B.BASE_CAP + B.TEMPER_CAP_ADD * temper + M.capAdd;
+      if (lvl > cap) lvl = cap;
+      if (i < M.startGears && lvl < B.UNLOCK_LVL) lvl = B.UNLOCK_LVL;
+      if (i === 0 && lvl < 1) lvl = 1;
+      zeroGear(g, lvl, temper);
+    }
+    if (!(keeps && M.keepGlobals)) {
+      for (var id in s.globals) s.globals[id] = 0;
+    }
+    if (s.overwind.active > 0) I.emit('overwind', { on: false });
+    s.overwind.charge = 0; s.overwind.hold = 0; s.overwind.active = 0;
+    if (!s.pawl) s.crank.momentum = 0;
+    s.res.ticks = BN.from(M.startTicks);
+  }
+
+  function resetBodyTrains(s) {
+    for (var id in B.TRAINS) {
+      var gears = s.trains[id];
+      for (var i = 0; i < gears.length; i++) zeroGear(gears[i], 0, 0);
+    }
+  }
+
+  function markSeen(s, tier) {
+    if (!s.seen) s.seen = {};
+    s.seen['unlock:' + tier] = true;
+  }
+
+  /* Perform a reset unconditionally (callers check availability). opts.noGain: challenge start/exit — the same
+     wipe, but no gain, no counts, no records. Returns the gain (a BN). */
+  L.reset = function (s, tier, opts) {
+    var noGain = !!(opts && opts.noGain);
+    if (tier !== 'rewind' && tier !== 'overhaul' && tier !== 'awaken') return false;
+    var M = I.mods(s);                               // what was in force when the player pulled the lever
+    var T = s.time, C = s.counts, St = s.stats;
+    var gain = noGain ? ZERO : (tier === 'rewind' ? L.cogGain(s) : tier === 'overhaul' ? L.bpGain(s) : L.sparkGain(s));
+    var elapsed = tier === 'rewind' ? T.rewind : tier === 'overhaul' ? T.overhaul : T.awaken;
+    var prevOverhauls = C.overhauls;
+
+    /* every tier: the main train goes back to the start */
+    resetMainTrain(s, M, tier === 'rewind');
+    s.tot.ticksRewind = ZERO; T.rewind = 0;
+
+    if (tier !== 'rewind') {
+      s.res.cogs = BN.from(M.startCogs);
+      if (!M.keepWorkshop || tier === 'awaken') s.workshop = {};
+      s.tot.ticksOverhaul = ZERO; T.overhaul = 0;
+    }
+    if (tier === 'awaken') {
+      s.res.blueprints = ZERO;
+      s.built = 0;
+      resetBodyTrains(s);
+      s.res.pulse = ZERO; s.res.steam = ZERO; s.res.grip = ZERO; s.res.reach = ZERO; s.res.miles = ZERO; s.res.thought = ZERO;
+      if (!M.keepChambers) s.chambers = s.chambers.map(function () { return 0; });
+      if (!M.keepMind) s.mind = {};
+      if (!M.keepSpine) C.overhauls = 0;
+      s.warp.on = false;
+      s.tot.ticksAwaken = ZERO; T.awaken = 0;
+    }
+
+    /* bookkeeping and the payout */
+    if (!noGain) {
+      if (tier === 'rewind') {
+        C.rewinds++;
+        if (!St.fastRewind || elapsed < St.fastRewind) St.fastRewind = elapsed;
+        I.sim.addRes(s, 'cogs', gain);
+      } else if (tier === 'overhaul') {
+        C.overhauls++;
+        if (!St.fastOverhaul || elapsed < St.fastOverhaul) St.fastOverhaul = elapsed;
+        I.sim.addRes(s, 'blueprints', gain);
+      } else {
+        C.awakens++;
+        if (!St.fastAwaken || elapsed < St.fastAwaken) St.fastAwaken = elapsed;
+        I.sim.addRes(s, 'sparks', gain);
+      }
+    }
+    /* the Pawl is never cleared: it is kept forever once counts.rewinds >= 1, and the first Rewind bumps that itself */
+    s.res.cogs = snap(s.res.cogs); s.res.blueprints = snap(s.res.blueprints); s.res.sparks = snap(s.res.sparks);
+    markSeen(s, tier);
+    I.dirty(s);
+    I.emit('reset', { tier: tier, gain: gain });
+
+    if (tier === 'overhaul' && !noGain && s.built >= SPINE_BUILT && SPINE_BUILT > 0) {
+      for (var k = 0; k < B.VERTEBRAE.length; k++) {
+        var at = B.VERTEBRAE[k].at;
+        if (at > prevOverhauls && at <= C.overhauls) I.emit('vertebra', { n: k + 1, at: at });
+      }
+    }
+    return gain;
+  };
+
+  /* ====================================================================== */
+  /* actions: rewind / overhaul / awaken                                    */
+  /* ====================================================================== */
+
+  function lockedText(s, tier) {
+    if (tier === 'rewind') return L.canRewind(s) ? null : 'Earn ' + fmtSafe(B.REWIND_AT) + ' Ticks in one run';
+    if (tier === 'overhaul') return L.canOverhaul(s) ? null : 'Earn ' + fmtSafe(overhaulFloor()) + ' Ticks in one Overhaul';
+    if (s.built < B.PARTS.length) return 'Build every part of the body first';
+    return L.canAwaken(s) ? null : 'Reach the limit of Ticks (' + fmtSafe(BN.pow10(B.CAP_E)) + ')';
+  }
+  var CAN = { rewind: 'canRewind', overhaul: 'canOverhaul', awaken: 'canAwaken' };
+  ['rewind', 'overhaul', 'awaken'].forEach(function (tier) {
+    I.cans[tier] = function (s) { return L[CAN[tier]](s); };
+    I.infos[tier] = function (s) {
+      var ok = L[CAN[tier]](s);
+      return { n: ok ? 1 : 0, max: false, locked: ok ? null : lockedText(s, tier) };
+    };
+    I.actions[tier] = function (s) {
+      if (!L[CAN[tier]](s)) return false;
+      L.reset(s, tier);
+      return true;
+    };
+  });
+
+  /* ====================================================================== */
+  /* Workshop                                                               */
+  /* ====================================================================== */
+
+  function wsDef(id) {
+    for (var k = 0; k < B.WORKSHOP.length; k++) if (B.WORKSHOP[k].id === id) return B.WORKSHOP[k];
+    return null;
+  }
+  /* prices are whole Cogs: round away float noise (1727.9999999999998 -> 1728), never below 1 */
+  function wsRound(x) {
+    var v = x.mul(1 + EPS).floor();
+    return v.lt(1) ? ONE : v;
+  }
+  function wsRaw(def, lvl) { return BN.from(def.cost).mul(def.growth === 1 ? ONE : BN.from(def.growth).pow(lvl)); }
+  function wsAt(def, lvl) { return wsRound(wsRaw(def, lvl)); }
+  function wsSum(def, lvl, n) {
+    if (n <= 0) return ZERO;
+    if (n === 1) return wsAt(def, lvl);
+    var first = wsRaw(def, lvl);
+    if (def.growth <= 1 + EPS) return wsRound(first.mul(n));
+    return wsRound(first.mul(BN.from(def.growth).pow(n).sub(1)).div(def.growth - 1));
+  }
+  /* levels (<= room) that `budget` pays for starting at lvl */
+  function wsAfford(def, lvl, budget, room) {
+    if (!(room > 0)) return 0;
+    var first = wsAt(def, lvl);
+    if (budget.lt(first)) return 0;
+    var n;
+    if (def.growth <= 1 + EPS) n = budget.div(first).floor().toNumber();
+    else n = Math.floor(budget.mul(def.growth - 1).div(first).l1p() / Math.log10(def.growth));
+    if (!(n >= 1)) n = 1;
+    if (n > room) n = room;
+    var guard = 0;
+    while (n > 1 && wsSum(def, lvl, n).gt(budget) && guard++ < 200) n--;
+    guard = 0;
+    while (n < room && guard++ < 6 && wsSum(def, lvl, n + 1).lte(budget)) n++;
+    return n;
+  }
+
+  /* cost (Cogs) of the next level of Workshop item `id`; null for an unknown id */
+  L.workshopCost = function (s, id) {
+    var def = wsDef(id);
+    return def ? wsAt(def, s.workshop[id] || 0) : null;
+  };
+
+  /* want: 1 (default), a count, or 'max' */
+  function wsPlan(s, a) {
+    var def = wsDef(a.id);
+    if (!def) return { n: 0, max: false, locked: 'No such upgrade', cost: null };
+    var lvl = s.workshop[def.id] || 0;
+    var room = def.max - lvl;
+    var max = room <= 0;
+    var locked = I.mods(s).noWorkshop ? 'Sealed in this challenge' : null;
+    var want = a.n === undefined ? 1 : a.n;
+    var wanted = want === 'max' ? room : (want >= 1 ? Math.min(Math.floor(want), room) : 1);
+    var n = (max || locked) ? 0 : wsAfford(def, lvl, s.res.cogs, wanted);
+    var cost = max ? null : (n > 0 ? wsSum(def, lvl, n) : wsAt(def, lvl));
+    return { n: n, max: max, locked: locked, cost: cost, def: def, lvl: lvl };
+  }
+  I.infos.workshop = function (s, a) {
+    var p = wsPlan(s, a);
+    return { n: p.n, max: p.max, locked: p.locked };
+  };
+  I.costs.workshop = function (s, a) {
+    var p = wsPlan(s, a);
+    return p.cost ? { res: 'cogs', amt: p.cost } : null;
+  };
+  I.cans.workshop = function (s, a) {
+    var p = wsPlan(s, a);
+    return !p.locked && !p.max && p.n > 0;
+  };
+  I.actions.workshop = function (s, a) {
+    var p = wsPlan(s, a);
+    if (p.locked || p.max || p.n <= 0) return false;
+    s.res.cogs = snap(s.res.cogs.sub(p.cost));
+    s.workshop[p.def.id] = p.lvl + p.n;
+    I.dirty(s);
+    I.emit('buy', { k: 'workshop', id: p.def.id, n: p.n });
+    return p.n;
+  };
+
+  /* ====================================================================== */
+  /* setAuto                                                                */
+  /* ====================================================================== */
+
+  /* patch is shallow-merged into s.auto[key], keeping only the fields the UI may set (on, mode, value) */
+  I.cans.setAuto = function (s, a) { return !!(a && s.auto && s.auto[a.key]); };
+  I.actions.setAuto = function (s, a) {
+    var cfg = s.auto && s.auto[a.key], patch = a.patch;
+    if (!cfg || !patch || typeof patch !== 'object') return false;
+    if ('on' in patch) cfg.on = !!patch.on;
+    if (a.key === 'rewind' || a.key === 'overhaul') {
+      if (patch.mode === 'gain' || patch.mode === 'time') cfg.mode = patch.mode;
+      if ('value' in patch) {
+        var v = +patch.value;
+        if (v === v && v > 0 && v < Infinity) cfg.value = v;
+      }
+    }
+    return true;
+  };
+
+  /* ====================================================================== */
+  /* automation                                                             */
+  /* ====================================================================== */
+
+  function isOn(s, key) { var c = s.auto && s.auto[key]; return !c || c.on !== false; }
+  function armed(s, key) { var c = s.auto && s.auto[key]; return !!(c && c.on); }
+
+  /* Spend `res` over `acts` (bulk): each action gets an equal share of what is left, so an uncapped target
+     (a global, a body-train gear) cannot swallow the whole budget. Without bulk: one level each. */
+  function buyEach(s, res, acts, bulk) {
+    var j;
+    if (!bulk) {
+      for (j = 0; j < acts.length; j++) {
+        acts[j].n = 1;
+        I.act(s, acts[j]);
+      }
+      return;
+    }
+    for (j = 0; j < acts.length; j++) {
+      var real = s.res[res];
+      if (real.isZero()) break;
+      var left = acts.length - j;
+      var share = left > 1 ? real.div(left) : real;
+      acts[j].n = 'max';
+      s.res[res] = share;
+      try { I.act(s, acts[j]); } finally { s.res[res] = real.sub(share.sub(s.res[res])); }
+    }
+  }
+
+  function autoGears(s, M) {
+    var gears = s.trains.main, bulk = M.autoBulk ? 'max' : 1;
+    for (var i = 0; i < gears.length; i++) {
+      if (s.res.ticks.isZero()) break;
+      var ok = I.act(s, { k: 'gear', t: 'main', i: i, n: bulk });
+      if (!ok && gears[i].lvl === 0) break;            // not owned and not buyable: nothing further out is either
+    }
+  }
+
+  function autoGlobals(s, M) {
+    var acts = [];
+    for (var k = 0; k < B.GLOBAL_ORDER.length; k++) acts.push({ k: 'global', id: B.GLOBAL_ORDER[k] });
+    buyEach(s, 'ticks', acts, !!M.autoBulk);
+  }
+
+  function autoTrains(s, M) {
+    if (!I.actions.gear || s.res.blueprints.isZero()) return;
+    var acts = [], sim = I.sim;
+    for (var id in B.TRAINS) {
+      if (!sim.trainActive(s, id)) continue;
+      var gears = s.trains[id];
+      for (var i = 0; i < gears.length; i++) {
+        if (!sim.usable(s, id, i) || !sim.unlocked(s, id, i)) break;
+        acts.push({ k: 'gear', t: id, i: i });
+      }
+    }
+    if (acts.length) buyEach(s, 'blueprints', acts, !!M.autoBulk);
+  }
+
+  function autoParts(s) {
+    if (!I.actions.build) return;
+    for (var g = 0; g <= B.PARTS.length; g++) {
+      if (!I.can(s, { k: 'build' }) || !I.act(s, { k: 'build' })) break;
+    }
+  }
+
+  function autoTemper(s) {
+    var gears = s.trains.main;
+    for (var i = 0; i < gears.length; i++) if (gears[i].lvl > 0) I.act(s, { k: 'temper', i: i });
+  }
+
+  /* fire the player's auto-Rewind / auto-Overhaul if its condition holds; true when a reset happened */
+  function autoReset(s, tier) {
+    var cfg = s.auto[tier];
+    var clock = tier === 'rewind' ? s.time.rewind : s.time.overhaul;
+    if (clock < MIN_RUN) return false;
+    if (!(tier === 'rewind' ? L.canRewind(s) : L.canOverhaul(s))) return false;
+    var value = num(cfg.value, 0);
+    if (cfg.mode === 'time') {
+      if (!(value > 0) || clock < value) return false;
+    } else {
+      var gain = tier === 'rewind' ? L.cogGain(s) : L.bpGain(s);
+      var held = tier === 'rewind' ? s.res.cogs : s.res.blueprints;
+      if (gain.lt(BN.from(value > 0 ? value : 0).mul(held).max(1))) return false;
+    }
+    return !!I.act(s, { k: tier });
+  }
+
+  function runPass(s) {
+    var M = I.mods(s);
+    if (M.autoOverhaul && armed(s, 'overhaul') && !s.journeys.active && autoReset(s, 'overhaul')) return;   // never mid-Journey: it would wipe the goal's progress
+    if (M.autoRewind && armed(s, 'rewind') && autoReset(s, 'rewind')) return;
+    if (M.autoTemper && isOn(s, 'temper')) autoTemper(s);
+    if (M.autoGears && isOn(s, 'gears')) autoGears(s, M);
+    if (M.autoGlobals && isOn(s, 'globals')) autoGlobals(s, M);
+    if (M.autoTrains && isOn(s, 'trains')) autoTrains(s, M);
+    if (M.autoParts && isOn(s, 'parts')) autoParts(s);
+  }
+
+  function firstAvailable(s) {
+    var seen = s.seen || (s.seen = {}), C = s.counts;
+    var tiers = [['rewind', C.rewinds, L.canRewind], ['overhaul', C.overhauls, L.canOverhaul], ['awaken', C.awakens, L.canAwaken]];
+    for (var k = 0; k < tiers.length; k++) {
+      var key = 'unlock:' + tiers[k][0];
+      if (seen[key]) continue;
+      if (tiers[k][1] >= 1) { seen[key] = true; continue; }          // already used it: nothing to announce
+      if (tiers[k][2](s)) {
+        seen[key] = true;
+        if (!s._offline) I.emit('unlock', { what: tiers[k][0] });
+      }
+    }
+  }
+
+  function autoStep(s, dt) {
+    firstAvailable(s);
+    var M = I.mods(s);
+    var iv = Math.max(B.STEP, B.AUTO_INTERVAL * M.autoInt);
+    var t = (s._at !== undefined ? s._at : num(s.auto.gears && s.auto.gears.t, 0)) + dt;
+    var any = M.autoGears || M.autoGlobals || M.autoTemper || M.autoTrains || M.autoParts || M.autoRewind || M.autoOverhaul;
+    var due = Math.floor((t + 1e-9) / iv);
+    if (!any) {
+      due = 0;
+      if (t > iv) t = iv;                              // nothing installed: keep one pass in the bank for when something is
+    } else if (due > 0) {
+      t -= due * iv;
+      if (t < 0) t = 0;
+    }
+    s._at = t;
+    var A = s.auto;
+    if (A.gears) A.gears.t = t;
+    if (A.globals) A.globals.t = t;
+    if (A.trains) A.trains.t = t;
+    if (due <= 0) return;
+    var passes = due < MAX_PASSES ? due : MAX_PASSES;
+    var run = function () { for (var p = 0; p < passes; p++) runPass(s); };
+    if (s._offline) I.mute(run); else run();
+  }
+  I.hooks.step.push(autoStep);
+
+  L.autoStep = autoStep;                               // exposed for tests and tools
+})(globalThis.IDOL = globalThis.IDOL || {});

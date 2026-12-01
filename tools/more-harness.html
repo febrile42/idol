@@ -1,0 +1,30 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../src/30-base.css"><link rel="stylesheet" href="../src/31-shell.css"><link rel="stylesheet" href="../src/36-more.css">
+<style>html,body{margin:0;height:100%;background:#0d0a07} #app{position:relative;height:100dvh;max-width:480px;margin:0 auto;display:flex;flex-direction:column} #panel{position:relative;flex:1;min-height:0}</style>
+</head><body><div id="app"><section id="panel"><div class="panel" id="p-more"></div></section></div>
+<script src="../src/00-bignum.js"></script><script src="../src/01-format.js"></script><script src="../src/02-balance.js"></script>
+<script src="../src/03-state.js"></script><script src="../src/04-sim.js"></script><script src="../src/05-layers.js"></script><script src="../src/06-body.js"></script><script src="../src/07-endgame.js"></script>
+<script src="../src/31-shell.js"></script><script src="../src/36-more.js"></script>
+<script>
+(function(I){var BN=I.BN;var q=location.hash.slice(1)||'full';
+var s=I.S=I.newState(Date.now());
+if(q!=='empty'){
+ s.pawl=true;s.counts={rewinds:5,overhauls:2,awakens:0,golden:17,overwinds:9,tempers:6};
+ s.time.played=86400*0.4;s.time.rewind=1240;s.time.overhaul=7300;s.time.awaken=7300;
+ s.tot.ticks=BN.from('3.4e47');s.tot.ticksRewind=BN.from('2.2e31');
+ s.stats.heartRevs=BN.from(8123456);s.stats.bestRateE=29.4;s.stats.maxTicksE=46.9;s.stats.fastRewind=612;s.stats.fastOverhaul=5100;
+ var g=[];for(var i=0;i<200;i++){var t=i*(34560/200);var v=0.2+i*0.14+Math.sin(i/6)*0.5-(i>70&&i<76?(i-70)*1.5:0)-(i>76&&i<130?8.1-(i-76)*0.12*0:0)*0;
+  g.push([Math.round(t*10)/10,Math.round(Math.max(-0.5,v)*100)/100]);}
+ // resets drop
+ for(i=0;i<200;i++){var p=g[i];if(i>=70&&i<110)p[1]=Math.max(0.1,p[1]-8+(i-70)*0.2);if(i>=140)p[1]=Math.max(0.1,p[1]-10+(i-140)*0.19);}
+ s.stats.graph=g;s.stats.marks=[[g[70][0],'rewind'],[g[110][0],'rewind'],[g[140][0],'overhaul']];
+ for(i=0;i<5;i++){var gr=s.trains.main[i];gr.lvl=20-i*3;gr.mult=BN.from(1e3*Math.pow(40,i));gr.teeth=BN.from(50*i);}
+ s.trains.main[1].temper=2;
+ s.workshop={mainspring:5,fineoil:3,jewels:2};
+}
+I.dirty(s);
+window.__s=s;
+var p=document.getElementById('p-more');I.ui.panels.more.mount(p);I.ui.panels.more.onShow();I.ui.panels.more.update(s);
+if(q==='settings'||q==='sset'){I.ui.moreViews.settings={mount:function(e){e.innerHTML='<div class="card"><h3 class="card-title">Settings stub</h3></div>'},update:function(){}};I.ui.panels.more.go('settings');}
+})(globalThis.IDOL);
+</script></body></html>

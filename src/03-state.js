@@ -1,0 +1,159 @@
+/* idol — state shape, event bus, action registries and dispatchers, util. DOM-free. */
+(function (I) {
+  'use strict';
+  var BN = I.BN;
+  var B = I.BAL;
+
+  /* ---------- event bus ---------- */
+  var listeners = {};
+  var muted = 0;
+
+  /* subscribe; returns an unsubscribe function */
+  I.on = function (evt, fn) {
+    (listeners[evt] || (listeners[evt] = [])).push(fn);
+    return function () { I.off(evt, fn); };
+  };
+  I.off = function (evt, fn) {
+    var l = listeners[evt];
+    if (!l) return;
+    var k = l.indexOf(fn);
+    if (k >= 0) listeners[evt] = l.slice(0, k).concat(l.slice(k + 1));    // copy-on-write: safe while emitting
+  };
+  /* true when emitting evt would reach anybody (lets hot paths skip building payloads) */
+  I.listening = function (evt) {
+    var l = listeners[evt];
+    return muted === 0 && !!l && l.length > 0;
+  };
+  I.emit = function (evt, data) {
+    if (muted !== 0) return;
+    var l = listeners[evt];
+    if (!l) return;
+    for (var k = 0; k < l.length; k++) {
+      try { l[k](data, evt); } catch (err) { if (typeof console !== 'undefined') console.error('idol event "' + evt + '" handler failed:', err); }
+    }
+  };
+  /* run fn with every event suppressed; returns fn's value */
+  I.mute = function (fn) {
+    muted++;
+    try { return fn(); } finally { muted--; }
+  };
+
+  /* ---------- registries and dispatchers ---------- */
+  I.actions = I.actions || {};
+  I.costs = I.costs || {};
+  I.cans = I.cans || {};
+  I.infos = I.infos || {};
+  I.hooks = I.hooks || {};
+  I.hooks.step = I.hooks.step || [];
+
+  /* every ownership change goes through here: bumps the revision (pct cache) and forces a mods refresh */
+  I.dirty = function (s) {
+    s._rev = (s._rev | 0) + 1;
+    s._dm = true;
+  };
+
+  I.act = function (s, a) {
+    var h = a && I.actions[a.k];
+    if (!h) return false;
+    var r = h(s, a);
+    if (r) I.dirty(s);
+    return r || false;
+  };
+  I.costOf = function (s, a) {
+    var h = a && I.costs[a.k];
+    return h ? (h(s, a) || null) : null;
+  };
+  I.info = function (s, a) {
+    var h = a && I.infos[a.k];
+    if (h) return h(s, a);
+    return { n: 1, max: false, locked: null };
+  };
+  /* default: not maxed, not locked, at least one level to buy, and the cost is in hand */
+  I.can = function (s, a) {
+    if (!a) return false;
+    var h = I.cans[a.k];
+    if (h) return !!h(s, a);
+    if (!I.actions[a.k]) return false;
+    var inf = I.info(s, a);
+    if (inf.max || inf.locked || inf.n <= 0) return false;
+    var c = I.costOf(s, a);
+    if (c && !I.hasRes(s, c.res, c.amt)) return false;
+    return true;
+  };
+  I.hasRes = function (s, res, amt) {
+    var have = s.res[res];
+    return !!have && have.gte(amt);
+  };
+
+  /* ---------- util ---------- */
+  function cloneVal(v) {
+    if (v === null || typeof v !== 'object') return v;
+    if (v instanceof BN.BN) return v;                       // immutable: share
+    var out, k;
+    if (Array.isArray(v)) {
+      out = new Array(v.length);
+      for (k = 0; k < v.length; k++) out[k] = cloneVal(v[k]);
+      return out;
+    }
+    out = {};
+    for (k in v) {
+      if (k.charCodeAt(0) === 95) continue;                 // '_' runtime caches
+      out[k] = cloneVal(v[k]);
+    }
+    return out;
+  }
+  I.util = I.util || {};
+  I.util.clone = cloneVal;
+  I.util.isBN = BN.isBN;
+  I.util.clamp = function (x, lo, hi) { return x < lo ? lo : (x > hi ? hi : x); };
+
+  /* ---------- fresh state ---------- */
+  function newGear(lvl) {
+    return { lvl: lvl, teeth: BN.ZERO, mult: BN.ONE, revs: BN.ZERO, phase: 0, temper: 0 };
+  }
+  function newTrain(n, firstLvl) {
+    var t = [];
+    for (var i = 0; i < n; i++) t.push(newGear(i === 0 ? firstLvl : 0));
+    return t;
+  }
+
+  I.newState = function (nowMs) {
+    nowMs = nowMs || 0;
+    var trains = { main: newTrain(B.GEARS.length, 1) };
+    for (var id in B.TRAINS) trains[id] = newTrain(B.TRAINS[id].length, 0);
+    return {
+      v: 1,
+      time: { created: nowMs, lastSave: nowMs, lastSeen: nowMs, played: 0, rewind: 0, overhaul: 0, awaken: 0 },
+      res: { ticks: BN.ZERO, cogs: BN.ZERO, blueprints: BN.ZERO, sparks: BN.ZERO, pulse: BN.ZERO, steam: BN.ZERO,
+             grip: BN.ZERO, reach: BN.ZERO, miles: BN.ZERO, thought: BN.ZERO },
+      tot: { ticks: BN.ZERO, ticksRewind: BN.ZERO, ticksOverhaul: BN.ZERO, ticksAwaken: BN.ZERO,
+             cogs: BN.ZERO, blueprints: BN.ZERO, sparks: BN.ZERO, steam: BN.ZERO },
+      pawl: false,
+      trains: trains,
+      globals: { bell: 0, ratchet: 0, oil: 0, esc: 0 },
+      crank: { held: false, momentum: 0 },
+      overwind: { charge: 0, hold: 0, active: 0 },
+      workshop: {},
+      built: 0,
+      chambers: [0, 0, 0, 0],
+      warp: { on: false, factor: 2 },
+      mind: {},
+      journeys: { done: {}, active: null },
+      dreams: { done: {}, active: null },
+      creatures: {},
+      lucid: false,
+      counts: { rewinds: 0, overhauls: 0, awakens: 0, golden: 0, overwinds: 0, tempers: 0 },
+      auto: {
+        gears: { on: true, t: 0 }, globals: { on: true, t: 0 }, temper: { on: true }, trains: { on: true, t: 0 }, parts: { on: true },
+        rewind: { on: false, mode: 'gain', value: 2 }, overhaul: { on: false, mode: 'gain', value: 2 }
+      },
+      buyMode: 1,
+      golden: { next: 150, life: 0 },
+      buffs: [],
+      stats: { graph: [], bestRateE: 0, fastRewind: 0, fastOverhaul: 0, fastAwaken: 0, maxTicksE: 0, heartRevs: BN.ZERO },
+      settings: { sound: true, volume: 0.7, haptics: true, notation: 'suffix', reducedMotion: false },
+      seen: {},
+      dev: { speed: 1 }
+    };
+  };
+})(globalThis.IDOL = globalThis.IDOL || {});

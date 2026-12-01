@@ -1,0 +1,55 @@
+<!doctype html><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;background:#0d0a07;height:100%}#stage{width:var(--w,390px);height:var(--h,390px);margin:0 auto;position:relative}canvas{width:100%;height:100%;display:block;touch-action:none}</style>
+<div id=stage><canvas id=gears></canvas></div>
+<script src="../src/02-balance.js"></script>
+<script>
+var I = globalThis.IDOL; var q = new URLSearchParams(location.search);
+var W=q.get('w')||'390', H=q.get('h')||'390'; document.getElementById('stage').style.setProperty('--w',W+'px'); document.getElementById('stage').style.setProperty('--h',H+'px');
+function bn(x){ return { log10:function(){return x>0?Math.log10(x):-Infinity;}, toNumber:function(){return x;} }; }
+var SPD = {};   // SPD[t][i] = rev/s
+I.sim = {
+  speed:function(s,t,i){ return bn((SPD[t]||[])[i]||0); },
+  timeMul:function(){return 1;},
+  usable:function(){return true;},
+  unlocked:function(s,t,i){ if(i===0) return true; var a=s.trains[t]; return a[i-1].lvl >= (t==='main'?I.BAL.UNLOCK_LVL:I.BAL.TRAIN_UNLOCK_LVL); },
+  trainActive:function(s,t){ if(t==='main') return true; var idx=I.BAL.PARTS.map(function(p){return p.id;}).indexOf(t); return s.built>idx; },
+  cap:function(s,i){ return I.BAL.BASE_CAP + I.BAL.TEMPER_CAP_ADD*s.trains.main[i].temper; }
+};
+if (q.get('nosim')) { delete I.sim; }
+function gear(lvl,temper,phase){ return {lvl:lvl,teeth:{m:1,e:1},mult:{m:1,e:0},revs:{m:0,e:0},phase:phase||0,temper:temper||0}; }
+function trainArr(n,lvls){ var a=[]; for(var i=0;i<n;i++) a.push(gear(lvls[i]||0,0,0)); return a; }
+var s = { pawl:false, crank:{held:false,momentum:0}, overwind:{charge:0,hold:0,active:0}, built:0, settings:{reducedMotion:false}, trains:{}, counts:{} };
+['heart','lungs','larm','rarm','legs','head'].forEach(function(t){ s.trains[t]=trainArr(I.BAL.TRAINS[t].length,[]); });
+var sc = q.get('sc')||'fresh';
+if (sc==='fresh'){ s.trains.main=trainArr(8,[1]); SPD.main=[0,0,0,0,0,0,0,0]; s.crank={held:true,momentum:0.62}; SPD.main[0]=0.62; }
+if (sc==='fresh2'){ s.trains.main=trainArr(8,[1]); SPD.main=[0]; s.crank={held:false,momentum:0}; }
+if (sc==='mid'){ s.pawl=true; s.trains.main=trainArr(8,[18,14,22,12,4]); var tp=[0,1,2,3,1]; s.trains.main.forEach(function(g,i){g.temper=tp[i]||0;}); s.trains.main[2].lvl=30; s.trains.main[2].temper=1;
+  s.trains.main[4].lvl=5; s.overwind.charge=0.62; SPD.main=[3.2,45,9,0.31,0.012,0,0,0]; s.trains.main[5].lvl=0; s.trains.main[0].temper=0;
+  // gear 5 unlocked but unowned (gear 4 lvl>=10)
+  s.trains.main[4].lvl=11; }
+if (sc==='mid2'){ s.pawl=true; s.trains.main=trainArr(8,[18,14,22,12,11]); var tp2=[0,1,2,3,1]; s.trains.main.forEach(function(g,i){g.temper=tp2[i]||0;}); SPD.main=[3.2,45,0.8,0.31,2e12,0,0,0]; s.overwind.charge=1; s.overwind.hold=1.2; }
+if (sc==='full'){ s.pawl=true; s.trains.main=trainArr(8,[40,40,40,40,40,40,40,40]); s.trains.main.forEach(function(g){g.temper=4;}); SPD.main=[1e12,3e8,5e4,900,70,6.5,0.6,0.05]; s.overwind={charge:0,hold:0,active:12}; }
+if (sc==='metals'){ s.pawl=true; s.trains.main=trainArr(8,[30,30,30,30,30,30,30,30]); s.trains.main.forEach(function(g,i){g.temper=Math.min(4,[0,0,1,2,3,4,0,1][i]);}); SPD.main=[0.4,0.2,0.1,0.07,0.05,0.04,0.03,0.02]; }
+if (sc==='blur'){ s.pawl=true; s.trains.main=trainArr(8,[30,30,30,30,30,30,30,30]); s.trains.main.forEach(function(g,i){g.temper=[0,1,2,3,4,0,1,2][i];}); SPD.main=[12,30,100,1e4,1e8,1e12,0.5,7]; }
+if (sc==='rest'){ s.pawl=true; s.trains.main=trainArr(8,[12,12,12,12,12,12,12,12]); s.trains.main.forEach(function(g,i){g.temper=[0,1,0,1,2,0,1,0][i];}); SPD.main=[]; }
+if (sc==='train'){ var t=q.get('train'); s.built=7; s.trains[t]=trainArr(I.BAL.TRAINS[t].length,[8,7,6,5,4,3]); SPD[t]=[0.9,0.6,0.3,0.15,0.08,0.04]; }
+if (q.get('hs')) SPD.main[0]=+q.get('hs');
+var view = { train: q.get('train')||'main' };
+I.view = view;
+var __phaseT=0, __simAcc=0, __now=0;
+function simStep(dt){ // 20Hz sim steps
+  __simAcc += dt; while(__simAcc>=0.05){ __simAcc-=0.05;
+    Object.keys(SPD).forEach(function(t){ SPD[t].forEach(function(v,i){ var g=s.trains[t][i]; if(!g||!v) return; var r=v*0.05; g.phase = r>1e3 ? Math.random() : (g.phase + r) % 1; }); });
+    if (s.overwind.active>0) s.overwind.active=Math.max(0,s.overwind.active-0.05);
+  }
+}
+window.advance = function(ms, step){ step=step||16.667; var n=Math.round(ms/step); for(var k=0;k<n;k++){ __now+=step; simStep(step/1000); I.render.draw(s, view, __now, step); } return __now; };
+window.setView = function(t){ view.train=t; };
+window.S = s; window.SPD = SPD;
+</script>
+<script src="../src/20-render.js"></script>
+<script>
+I.render.init(document.getElementById('gears'));
+window.__ready = true;
+</script>

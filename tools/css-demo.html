@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>idol — component sheet</title>
+<link rel="stylesheet" href="../src/30-base.css">
+<style>
+  /* demo only: let the sheet scroll so the full-page screenshot captures every component */
+  html, body { height: auto; overflow: visible; }
+  .wrap { max-width: 390px; margin: 0 auto; padding: 16px 16px 40px; }
+  .swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .sw { height: 34px; border-radius: 8px; box-shadow: var(--sh-bevel); }
+  .sw-label { font-size: 10px; color: var(--ivory-3); margin-top: 3px; text-align: center; }
+  .stack > * + * { margin-top: 10px; }
+  .btn-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .btn-col .btn { width: 100%; }
+  .btn.wide { width: 100%; }
+  .res-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+  .res-list .row { font-size: 14px; }
+  .ico { width: 14px; height: 14px; border-radius: 50%; background: currentColor; box-shadow: inset 0 0 0 2px rgba(0,0,0,.35); flex: 0 0 auto; }
+  .bigline { display: flex; align-items: baseline; justify-content: space-between; }
+  .list-scroll { height: 96px; }
+  .list-scroll .row { height: 40px; border-bottom: 1px solid rgba(217,164,65,.12); }
+  .mt { margin-top: 10px; }
+  .toggle-line { min-height: var(--touch); }
+  #fade { opacity: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="section-title">Palette</div>
+  <div class="swatches">
+    <div><div class="sw" style="background:#0d0a07"></div><div class="sw-label">bg-0</div></div>
+    <div><div class="sw" style="background:#1a130c"></div><div class="sw-label">bg-1</div></div>
+    <div><div class="sw" style="background:#33241a"></div><div class="sw-label">bg-3</div></div>
+    <div><div class="sw" style="background:#f4d27a"></div><div class="sw-label">brass-100</div></div>
+    <div><div class="sw" style="background:#8a5a1c"></div><div class="sw-label">brass-500</div></div>
+    <div><div class="sw" style="background:#3fb8a6"></div><div class="sw-label">teal</div></div>
+    <div><div class="sw" style="background:#e2593b"></div><div class="sw-label">ember</div></div>
+    <div><div class="sw" style="background:#f3e9d2"></div><div class="sw-label">ivory</div></div>
+    <div><div class="sw" style="background:#c4b898"></div><div class="sw-label">ivory-2</div></div>
+    <div><div class="sw" style="background:#8a7f66"></div><div class="sw-label">ivory-3</div></div>
+  </div>
+
+  <div class="section-title">Card and headline numerals</div>
+  <div class="card stack">
+    <div class="card-title">Mainspring</div>
+    <div class="bigline">
+      <span class="big num">1.23K</span>
+      <span class="pill teal num">+12.4%</span>
+    </div>
+    <div class="small muted">Ticks per second, <span class="num">45.6M</span> earned this Rewind.</div>
+    <div class="divider"></div>
+    <div class="row">
+      <span class="dim small grow">Next gear in</span>
+      <span class="num">3m 05s</span>
+    </div>
+  </div>
+
+  <div class="section-title">Buttons</div>
+  <div class="card stack">
+    <button class="btn primary wide afford">Buy Second Wheel</button>
+    <div class="btn-col">
+      <button class="btn">Temper</button>
+      <button class="btn is-pressed">Pressed</button>
+      <button class="btn danger">Rewind</button>
+      <button class="btn ghost">Details</button>
+      <button class="btn is-disabled">Locked</button>
+      <button class="btn" disabled>Disabled</button>
+    </div>
+    <button class="btn primary wide">Build Heart</button>
+  </div>
+
+  <div class="section-title">Segmented and toggle</div>
+  <div class="card stack">
+    <div class="seg" role="group" aria-label="Buy amount">
+      <button class="is-on">1</button>
+      <button>10</button>
+      <button>Max</button>
+    </div>
+    <div class="row toggle-line">
+      <span class="grow">Auto-buy gears</span>
+      <button class="toggle" aria-pressed="true" aria-label="Auto-buy gears"></button>
+    </div>
+    <div class="row toggle-line">
+      <span class="grow">Reduced motion</span>
+      <button class="toggle" aria-pressed="false" aria-label="Reduced motion"></button>
+    </div>
+  </div>
+
+  <div class="section-title">Slider and progress</div>
+  <div class="card stack">
+    <input class="slider" type="range" min="0" max="100" value="40" aria-label="Volume">
+    <div class="progress"><i style="--p:35%"></i></div>
+    <div class="progress"><i style="--p:82%"></i></div>
+  </div>
+
+  <div class="section-title">Locked and metal tiers</div>
+  <div class="grid2">
+    <div class="card locked"><div class="card-title">Workshop</div><div class="small dim">Rewind once to open.</div></div>
+    <div class="card"><div class="card-title">Automaton</div><div class="small muted">Overhaul to open.</div></div>
+  </div>
+  <div class="card stack mt">
+    <div class="row">
+      <span class="tag-metal-0">Brass</span>
+      <span class="tag-metal-1">Steel</span>
+      <span class="tag-metal-2">Cobalt</span>
+    </div>
+    <div class="row">
+      <span class="tag-metal-3">Titanium</span>
+      <span class="tag-metal-4">Star-Iron</span>
+    </div>
+  </div>
+
+  <div class="section-title">Resources and status</div>
+  <div class="card">
+    <div class="res-list">
+      <div class="row"><span class="ico res-ticks"></span><span class="res-ticks">Ticks</span></div>
+      <div class="row"><span class="ico res-cogs"></span><span class="res-cogs">Cogs</span></div>
+      <div class="row"><span class="ico res-blueprints"></span><span class="res-blueprints">Blueprints</span></div>
+      <div class="row"><span class="ico res-sparks"></span><span class="res-sparks">Sparks</span></div>
+      <div class="row"><span class="ico res-pulse"></span><span class="res-pulse">Pulse</span></div>
+      <div class="row"><span class="ico res-steam"></span><span class="res-steam">Steam</span></div>
+      <div class="row"><span class="ico res-grip"></span><span class="res-grip">Grip</span></div>
+      <div class="row"><span class="ico res-reach"></span><span class="res-reach">Reach</span></div>
+      <div class="row"><span class="ico res-miles"></span><span class="res-miles">Miles</span></div>
+      <div class="row"><span class="ico res-thought"></span><span class="res-thought">Thought</span></div>
+    </div>
+    <div class="divider"></div>
+    <div class="row">
+      <span class="pill">Tier 2</span>
+      <span class="pill teal">Overwind ready</span>
+      <span class="pill ember">Reset</span>
+      <span class="grow"></span>
+      <span class="badge num">3</span>
+      <span class="dot"></span>
+    </div>
+  </div>
+
+  <div class="section-title">Scroll and grid</div>
+  <div class="card">
+    <div class="scroll list-scroll">
+      <div class="row">Heart Gear <span class="grow"></span><span class="num muted">lvl 25</span></div>
+      <div class="row">Second Wheel <span class="grow"></span><span class="num muted">lvl 12</span></div>
+      <div class="row">Third Wheel <span class="grow"></span><span class="num muted">lvl 7</span></div>
+      <div class="row">Centre Wheel <span class="grow"></span><span class="num muted">lvl 3</span></div>
+      <div class="row">Great Wheel <span class="grow"></span><span class="num dim">locked</span></div>
+    </div>
+  </div>
+
+  <div class="section-title">Motion</div>
+  <div class="card row">
+    <span class="grow">Fade and pop</span>
+    <span class="num pop">9.87K</span>
+  </div>
+  <div class="card fade-in mt"><span class="muted small">Fades in on load.</span></div>
+
+  <div class="section-title">Screen reader only</div>
+  <div class="card"><span class="sr-only">Hidden label</span><span class="small muted">The hidden label above is in the DOM but not drawn.</span></div>
+
+</div>
+</body>
+</html>
