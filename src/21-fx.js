@@ -314,6 +314,8 @@
   }
   function drawPopups() {
     if (!popLive) return;
+    var appEl = document.getElementById('app'), ar = appEl ? appEl.getBoundingClientRect() : null;
+    var bl = ar ? ar.left : 0, br = ar ? ar.right : (window.innerWidth || 400);
     ctx.lineJoin = 'round'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (var i = 0; i < MAXPOP; i++) {
       var p = POP[i];
@@ -324,6 +326,9 @@
       var sc = 1 + 0.32 * Math.pow(max(0, 1 - k / 0.14), 2);
       var px = p.sz * sc;
       var x = p.x + p.dir * p.arc * sin(kk * PI * 0.85) * 0.9 + p.dir * p.arc * 0.25 * kk;
+      var hw = p.txt.length * px * 0.3 + 8;            // keep long engraved popups inside the app column
+      if (hw * 2 > br - bl) { px *= (br - bl) / (hw * 2); hw = (br - bl) / 2; }
+      x = clamp(x, bl + hw, br - hw);
       var y = p.y - p.k.rise * (k * 0.6 + kk * 0.4);   // mostly linear: an eased rise bunches successive popups at the top
       if (y - p.sz * 0.6 < p.minY + 18) a *= clamp((y - p.sz * 0.6 - p.minY) / 18, 0, 1);
       if (p.k.halo > 0) {
