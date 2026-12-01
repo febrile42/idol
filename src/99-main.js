@@ -13,7 +13,7 @@
   var AWAY_AT = 10;            // a frame gap longer than this many seconds counts as being away
 
   var s = null;                // live state (also I.S)
-  var last = 0, acc = 0, uiAcc = 0, saveAcc = 0, sampleAcc = 0, played = 0;
+  var last = 0, lastT = 0, acc = 0, uiAcc = 0, saveAcc = 0, sampleAcc = 0, played = 0;
   var holding = false, keyHold = false, ptrHold = false;
   var hiddenAt = 0;
   var rafId = 0;
@@ -167,11 +167,17 @@
     /* One wall-clock ledger for every way time passes (frames, a hidden tab, sleep): each frame credits exactly
        the time since the previous credited frame, so no gap can be counted by two paths. */
     var wallNow = Date.now();
-    if (!last) { last = wallNow; }
+    if (!last) { last = wallNow; lastT = t; }
     var realDt = (wallNow - last) / 1000;
     var prevWall = last;
     last = wallNow;
+    /* Ordinary frames are timed by the frame clock: it is vsync-aligned, where the wall clock reports when this
+       callback happened to run and jitters by several ms whenever the main thread is busy (e.g. during a scroll),
+       which shows up as stuttering gears and popups. The wall clock only measures real gaps (hidden tab, sleep). */
+    if (realDt < 1) realDt = (t - lastT) / 1000;
+    lastT = t;
     if (!(realDt > 0)) realDt = 0;
+    if (realDt > 1 && (wallNow - prevWall) < 1000) realDt = (wallNow - prevWall) / 1000;
     var B = bal(), STEP = B.STEP || 0.05;
 
     if (realDt >= AWAY_AT) {
