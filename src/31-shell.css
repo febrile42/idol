@@ -718,9 +718,3 @@ body.reduced-motion .hint[data-k] { animation: none; }
 /* compact HUD controls keep their slim look but get a 44 px hit area */
 .hud-warp, .chal-leave { position: relative; }
 .hud-warp::after, .chal-leave::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }
-
-/* ---------- scrolling stays smooth ---------- */
-/* each card is its own layout island, so a number changing inside one never re-lays-out the list */
-.panel .card { contain: layout style; }
-/* decorative loops (sheens, glows, spinning icons) rest while the list is moving */
-#panel.is-scrolling *, #panel.is-scrolling *::before, #panel.is-scrolling *::after { animation-play-state: paused !important; }

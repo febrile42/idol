@@ -1635,12 +1635,6 @@ body.reduced-motion .hint[data-k] { animation: none; }
 .hud-warp, .chal-leave { position: relative; }
 .hud-warp::after, .chal-leave::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }
 
-/* ---------- scrolling stays smooth ---------- */
-/* each card is its own layout island, so a number changing inside one never re-lays-out the list */
-.panel .card { contain: layout style; }
-/* decorative loops (sheens, glows, spinning icons) rest while the list is moving */
-#panel.is-scrolling *, #panel.is-scrolling *::before, #panel.is-scrolling *::after { animation-play-state: paused !important; }
-
 /* 32-mech.css */
 /* idol — Mechanism tab styles. Lane: panel-mech. Everything is scoped under .mech-* so no shared class is restyled. */
 
@@ -12819,26 +12813,12 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       if (toggles[i].isConnected) toggles[i].update(s);
     }
     var p = ui.panels[ui.tab];
-    /* while a finger is scrolling the list, leave its DOM alone: text writes there force layout and paint in the
-       middle of the scroll, which is what makes it stutter. It catches up the moment the scroll rests. */
-    if (p && p.update && !ui.scrolling) { try { p.update(s); } catch (e3) { errOnce('panel.update:' + ui.tab, e3); } }
+    if (p && p.update) { try { p.update(s); } catch (e3) { errOnce('panel.update:' + ui.tab, e3); } }
   };
-  ui.scrolling = false;
-  var scrollTimer = 0;
-  function onPanelScroll() {
-    if (!ui.scrolling) { ui.scrolling = true; if (D.panel) D.panel.classList.add('is-scrolling'); }
-    clearTimeout(scrollTimer);
-    scrollTimer = setTimeout(function () {
-      ui.scrolling = false;
-      if (D.panel) D.panel.classList.remove('is-scrolling');
-      try { ui.update(curState()); } catch (e) { errOnce('scroll.catchup', e); }
-    }, 160);
-  }
 
   ui.init = function () {
     if (built || !doc) return;
     D.app = byId('app'); D.hud = byId('hud'); D.stage = byId('stage'); D.panel = byId('panel'); D.tabbar = byId('tabbar');
-    if (D.panel) D.panel.addEventListener('scroll', onPanelScroll, { capture: true, passive: true });
     D.ticks = byId('ticks'); D.rate = byId('rate'); D.rateB = D.rate.querySelector('b');
     D.chips = byId('chips'); D.cur = byId('currencies'); D.chal = byId('challenge');
     D.hint = byId('hint'); D.hintText = D.hint.querySelector('.hint-text'); D.hintFill = D.hint.querySelector('.hint-fill');
@@ -19252,7 +19232,6 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 
   var s = null;                // live state (also I.S)
   var last = 0, acc = 0, uiAcc = 0, saveAcc = 0, sampleAcc = 0, played = 0;
-  var drawSkip = false, skippedMs = 0;
   var holding = false, keyHold = false, ptrHold = false;
   var hiddenAt = 0;
   var rafId = 0;
@@ -19442,15 +19421,8 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     var ms = Math.min(realDt * 1000, 250);
     /* behind an opaque cinematic the gear canvas cannot be seen: keep stepping the sim, skip its drawing */
     var hidden = !!(I.fx && I.fx.cinematicOpaque && I.fx.cinematicOpaque());
-    /* while the list is being scrolled the canvases draw every other frame: the scroll gets the frame budget */
-    var scrolling = !!(I.ui && I.ui.scrolling);
-    drawSkip = scrolling ? !drawSkip : false;
-    if (drawSkip) { skippedMs += ms; }
-    else {
-      var dms = Math.min(ms + skippedMs, 250); skippedMs = 0;
-      if (I.render && I.render.draw && !hidden) guard('render', function () { I.render.draw(s, I.view, t, dms); });
-      if (I.fx && I.fx.frame) guard('fx', function () { I.fx.frame(t, dms); });
-    }
+    if (I.render && I.render.draw && !hidden) guard('render', function () { I.render.draw(s, I.view, t, ms); });
+    if (I.fx && I.fx.frame) guard('fx', function () { I.fx.frame(t, ms); });
     if (I.audio && I.audio.frame) guard('audio', function () { I.audio.frame(s, ms); });
 
     uiAcc += realDt;
