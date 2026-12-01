@@ -813,12 +813,26 @@
       if (toggles[i].isConnected) toggles[i].update(s);
     }
     var p = ui.panels[ui.tab];
-    if (p && p.update) { try { p.update(s); } catch (e3) { errOnce('panel.update:' + ui.tab, e3); } }
+    /* while a finger is scrolling the list, leave its DOM alone: text writes there force layout and paint in the
+       middle of the scroll, which is what makes it stutter. It catches up the moment the scroll rests. */
+    if (p && p.update && !ui.scrolling) { try { p.update(s); } catch (e3) { errOnce('panel.update:' + ui.tab, e3); } }
   };
+  ui.scrolling = false;
+  var scrollTimer = 0;
+  function onPanelScroll() {
+    if (!ui.scrolling) { ui.scrolling = true; if (D.panel) D.panel.classList.add('is-scrolling'); }
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(function () {
+      ui.scrolling = false;
+      if (D.panel) D.panel.classList.remove('is-scrolling');
+      try { ui.update(curState()); } catch (e) { errOnce('scroll.catchup', e); }
+    }, 160);
+  }
 
   ui.init = function () {
     if (built || !doc) return;
     D.app = byId('app'); D.hud = byId('hud'); D.stage = byId('stage'); D.panel = byId('panel'); D.tabbar = byId('tabbar');
+    if (D.panel) D.panel.addEventListener('scroll', onPanelScroll, { capture: true, passive: true });
     D.ticks = byId('ticks'); D.rate = byId('rate'); D.rateB = D.rate.querySelector('b');
     D.chips = byId('chips'); D.cur = byId('currencies'); D.chal = byId('challenge');
     D.hint = byId('hint'); D.hintText = D.hint.querySelector('.hint-text'); D.hintFill = D.hint.querySelector('.hint-fill');

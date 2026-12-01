@@ -14,6 +14,7 @@
 
   var s = null;                // live state (also I.S)
   var last = 0, acc = 0, uiAcc = 0, saveAcc = 0, sampleAcc = 0, played = 0;
+  var drawSkip = false, skippedMs = 0;
   var holding = false, keyHold = false, ptrHold = false;
   var hiddenAt = 0;
   var rafId = 0;
@@ -203,8 +204,15 @@
     var ms = Math.min(realDt * 1000, 250);
     /* behind an opaque cinematic the gear canvas cannot be seen: keep stepping the sim, skip its drawing */
     var hidden = !!(I.fx && I.fx.cinematicOpaque && I.fx.cinematicOpaque());
-    if (I.render && I.render.draw && !hidden) guard('render', function () { I.render.draw(s, I.view, t, ms); });
-    if (I.fx && I.fx.frame) guard('fx', function () { I.fx.frame(t, ms); });
+    /* while the list is being scrolled the canvases draw every other frame: the scroll gets the frame budget */
+    var scrolling = !!(I.ui && I.ui.scrolling);
+    drawSkip = scrolling ? !drawSkip : false;
+    if (drawSkip) { skippedMs += ms; }
+    else {
+      var dms = Math.min(ms + skippedMs, 250); skippedMs = 0;
+      if (I.render && I.render.draw && !hidden) guard('render', function () { I.render.draw(s, I.view, t, dms); });
+      if (I.fx && I.fx.frame) guard('fx', function () { I.fx.frame(t, dms); });
+    }
     if (I.audio && I.audio.frame) guard('audio', function () { I.audio.frame(s, ms); });
 
     uiAcc += realDt;
