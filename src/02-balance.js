@@ -133,7 +133,7 @@
   B.JOURNEYS = [
     { id: 'j1', name: 'The Silent Road',  rule: 'Bell Cams do nothing.',                 atE: 1,  goalE: 110, rules: [['noBell', 1]],                    reward: 'Bell Cams ring ×10 louder',            eff: [['bell', function () { return 10; }]] },
     { id: 'j2', name: 'The Long Climb',   rule: 'Every gear turns at half speed.',       atE: 4,  goalE: 114, rules: [['speedRule', 0.5]],               reward: 'All gears ×3 faster',                  eff: [['speed', function () { return 3; }]] },
-    { id: 'j3', name: 'Four Wheels',      rule: 'Only the first 4 gears exist.',         atE: 5,  goalE: 74, rules: [['gearLimit', 4]],                 reward: 'Every gear level cap +5',              eff: [['capAdd', function () { return 5; }]] },
+    { id: 'j3', name: 'Four Wheels',      rule: 'Only the first 4 gears exist.',         atE: 5,  goalE: 90, rules: [['gearLimit', 4]],                 reward: 'Every gear level cap +5',              eff: [['capAdd', function () { return 5; }]] },
     { id: 'j4', name: 'Dry Bearings',     rule: 'No Oil. No Overwind.',                  atE: 7, goalE: 130, rules: [['noOil', 1], ['noOverwind', 1]],  reward: 'Oil is 3% stronger per level; Overwind ×2', eff: [['oilBase', function () { return 0.03; }], ['owPow', function () { return 2; }]] },
     { id: 'j5', name: 'Loose Teeth',      rule: 'Gears add no teeth to each other.',     atE: 9, goalE: 130, rules: [['noTeeth', 1]],                   reward: 'Cascade teeth ×10',                    eff: [['teeth', function () { return 10; }]] },
     { id: 'j6', name: 'Barehanded',       rule: 'No Workshop. No auto-buyers.',          atE: 10, goalE: 121, rules: [['noWorkshop', 1], ['noAuto', 1]], reward: 'Cogs ×100; auto-buyers twice as fast', eff: [['cogs', function () { return 100; }], ['autoInt', function () { return 0.5; }]] }
@@ -204,7 +204,7 @@
     { id: 'd5', name: 'Dream of the Small', rule: 'Only 4 gears turn, and body trains have 3.',         goalE: 90, rules: [['gearLimit', 4], ['trainGearLimit', 3]],               reward: 'Gear caps +10',           eff: [['capAdd', function () { return 10; }]] },
     { id: 'd6', name: 'Dream of Lead',      rule: 'Every gear cost is squared.',                        goalE: 215, rules: [['costPow', 2]],                                        reward: 'Blueprints ×100',         eff: [['blueprints', function () { return 100; }]] },
     { id: 'd7', name: 'Dream of Stillness', rule: 'No cascade teeth. No Overwind. No time warp.',       goalE: 100, rules: [['noTeeth', 1], ['noOverwind', 1], ['noWarp', 1]],      reward: 'Cascade teeth ×1000',     eff: [['teeth', function () { return 1e3; }]] },
-    { id: 'd8', name: 'Dream of Waking',    rule: 'Rust and Lead together, with no Menagerie and no Journey rewards.', goalE: 112, rules: [['tickPow', 0.75], ['costPow', 2], ['noMenagerie', 1], ['noJourneyRewards', 1]], reward: 'Sparks ×10', eff: [['sparks', function () { return 10; }]] }
+    { id: 'd8', name: 'Dream of Waking',    rule: 'Rust and Lead together, with no Menagerie and no Journey rewards.', goalE: 200, rules: [['tickPow', 0.75], ['costPow', 2], ['noMenagerie', 1], ['noJourneyRewards', 1]], reward: 'Sparks ×10', eff: [['sparks', function () { return 10; }]] }
   ];
   B.DREAM_SPARK_MULT = 2;     // per Dream cleared
   B.TEASERS = [

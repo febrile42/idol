@@ -286,7 +286,7 @@
       btn: oh.querySelector('.am-oh-btn'), btnT: oh.querySelector('.am-oh-btn-t'), note: oh.querySelector('.am-oh-note')
     };
     H.oh.btn.addEventListener('click', function () { doOverhaul(); });
-    hub.appendChild(oh);
+
 
     /* ---- figure card ---- */
     var fig = el('div', 'card am-fig');
@@ -323,7 +323,7 @@
     var foot = el('div', 'am-fig-foot dim small', 'Built parts glow. Tap one to open its screen.');
     fig.appendChild(foot);
     H.foot = foot;
-    hub.appendChild(fig);
+    hub.appendChild(fig); hub.appendChild(oh);
 
     P.hub = H;
     if (typeof ResizeObserver !== 'undefined') {

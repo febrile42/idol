@@ -229,3 +229,13 @@ The identical function ran in Node on `I.sim.step` (fixed steps) and inside `dis
   to Lucid: Pawl 0:21, Rewind 8:42, Overhaul 45:26, Head 9:02, Awaken 12:02, Lucid 32:50, all 6 Journeys and 8 Dreams.
   The Dream of Waking now clears in ~1.5 min instead of ~25 min, because entering it no longer wipes the Mind,
   Chambers and Vertebrae.
+
+## Final re-measure after the fix round (2026-12-01)
+
+Two challenge goals were raised after the fix round shortened them: Four Wheels `goalE` 74 → 90 and Dream of
+Waking `goalE` 112 → 200 (its rules cap a run near 1e207, so 200 is close to the ceiling). Greedy, seeds 1/2/3:
+Pawl 0:21; first Rewind 8:26 / 7:58 / 8:27; first Overhaul 43:59 / 45:32 / 43:45; Head 9:07 / 9:28 / 9:27;
+first Awaken 12:16 / 12:38 / 12:25; Lucid 33:44 / 33:35 / 33:43; 6 Journeys, 8 Dreams, 5 creatures, no stall.
+Four Wheels takes 6 min when attempted at strength, but 1h40 on two seeds where the bot started it early,
+abandoned and retried. Dream of Waking takes about 7 min. Sloppy (seed 12345, 130 h) is unchanged from the
+table above: first Rewind 14:00, first Overhaul 2:02:36, Head 44:26, first Awaken 54:53, no Dreams cleared.
