@@ -1,0 +1,375 @@
+# idol — shared build contract
+
+Codename `idol`: a mobile-first idle game. You are the mechanism inside a dormant brass automaton.
+Deliverable: ONE self-contained `dist/idol.html` (vanilla JS + Canvas 2D + WebAudio; no libraries, no
+network, no external assets, no images, no fonts fetched). Every lane writes only the files it owns
+under `src/`; `node build.js` inlines them in filename order into `dist/idol.html`.
+
+**Read `src/02-balance.js` first.** It is the content manifest and the only home of balance numbers.
+Never hard-code a number that lives there, and never rename an id in it. A tuning pass will change its
+numbers later; your code must keep working when they change.
+
+## 1. Files, owners, load order
+
+| File | Owner lane | Contents |
+|---|---|---|
+| `src/00-bignum.js` | core | `I.BN` |
+| `src/01-format.js` | format | `I.fmt`, `I.fmtTime`, `I.fmtPct` |
+| `src/02-balance.js` | contract (frozen for lanes) | `I.BAL` |
+| `src/03-state.js` | core | `I.newState`, `I.on/emit`, `I.act/can/costOf` registries, `I.util` |
+| `src/04-sim.js` | core | mods, train engine, gears, globals, crank/overwind, `I.sim`, `I.econ` |
+| `src/05-layers.js` | layers | Rewind/Overhaul/Awaken resets + gains, Workshop, automation |
+| `src/06-body.js` | body | parts, Chambers, Steam/warp, Mind |
+| `src/07-endgame.js` | endgame | Journeys, Dreams, Menagerie, Lucid, Golden Cog + buffs |
+| `src/10-save.js` | save | save/load/export/import/hard reset/offline |
+| `src/11-audio.js` | audio | WebAudio synth + haptics |
+| `src/20-render.js` | render | gear canvas renderer |
+| `src/21-fx.js` | fx | overlay: popups, particles, shake, golden cog, cinematics |
+| `src/30-base.css` | css | design tokens + component classes |
+| `src/31-shell.js` + `src/31-shell.css` + `src/index.html` | shell | layout, HUD, tabs, modal/toast, buy button |
+| `src/32-mech.js/.css` | panel-mech | Mechanism tab (gears + globals) |
+| `src/33-workshop.js/.css` | panel-workshop | Workshop tab (Rewind + Workshop + automation) |
+| `src/34-automaton.js/.css` | panel-automaton | Automaton tab (silhouette nav + part screens) |
+| `src/35-menagerie.js/.css` | panel-menagerie | Menagerie tab (Awaken, creatures, Dreams, teasers) |
+| `src/36-more.js/.css` | panel-more | Stats + graph, Settings, dev panel |
+| `src/99-main.js` | shell | boot + loops |
+| `tools/*.js` | whoever | Node tests / pacing bot (never shipped) |
+
+Every JS file is a plain script wrapped as
+`(function (I) { 'use strict'; ... })(globalThis.IDOL = globalThis.IDOL || {});`
+ES2019 syntax, no modules, no `import`. Files `00`–`10` are **DOM-free and must run under Node**
+(`require()` each in order). They take time as arguments; they never call `Date.now()`,
+`requestAnimationFrame`, `window`, `document` or `localStorage` at load time (10-save may touch
+`localStorage` inside functions only). All JS must pass `node --check`.
+
+## 2. Big numbers — `I.BN`
+
+Immutable value objects `{m, e}`: mantissa `m` with `1 <= |m| < 10` (or `m = 0, e = 0`), integer
+exponent `e`. Non-negative values are all the game needs, but `sub` must clamp at zero rather than break.
+
+```
+BN.from(x)          x: Number | BN | string ("1.5e400") -> BN        BN.ZERO, BN.ONE
+a.add(b) a.sub(b) a.mul(b) a.div(b)     b: BN | Number (auto-coerced); sub clamps at 0
+a.pow(p)            p: Number            a.sqrt()      a.floor()
+a.cmp(b) -> -1|0|1  a.gt(b) a.gte(b) a.lt(b) a.lte(b) a.eq(b)       a.isZero()
+a.max(b) a.min(b)
+a.log10() -> Number (zero -> -Infinity)   a.l1p() -> Number log10(1 + a) (zero -> 0, never negative)
+a.toNumber() -> Number (Infinity above 1.79e308)
+BN.pow10(x) -> BN 10^x for any real Number x
+a.toJSON() -> "m:e" string ; BN.from accepts it back.  NaN anywhere must become BN.ZERO, never propagate.
+```
+
+Formatting (`01-format.js`): `I.fmt(x, opts?)` where x is BN or Number; reads the notation from
+`I.S.settings.notation` unless `opts.notation` is given. `suffix`: `0`–`999` plain (up to 2 decimals
+below 100 when not an integer), then `K M B T Qa Qi Sx Sp Oc No Dc` with 3 significant figures
+(`1.23K`, `45.6M`, `789T`), then scientific `1.23e36`; above e9999 `1.23e1.2e4`. `sci`: `1.23e12` from
+1e6 up. `eng`: exponent multiple of 3 (`12.3e12`). `opts.int` forces no decimals below 1000.
+`I.fmtTime(secs)` -> `"42s"`, `"3m 05s"`, `"2h 14m"`, `"3d 4h"`. `I.fmtPct(frac)` -> `"+12.4%"`,
+`"+1.2K%"`, `"+0%"`, and `"×1.2e6"` when frac >= 1e6.
+
+## 3. State shape (`I.newState(nowMs)`), the save format
+
+All resource values are BN. Plain JSON-able apart from BN (serialised via `toJSON`). `I.S` is the live state.
+
+```js
+{
+  v: 1,
+  time: { created, lastSave, lastSeen,            // ms epoch
+          played, rewind, overhaul, awaken },     // seconds of game time: total, since last reset of each tier
+  res:  { ticks, cogs, blueprints, sparks, pulse, steam, grip, reach, miles, thought },
+  tot:  { ticks,            // all-time Ticks earned
+          ticksRewind, ticksOverhaul, ticksAwaken,   // earned since the last reset of that tier
+          cogs, blueprints, sparks, steam },          // all-time earned
+  pawl: false,
+  trains: { main: [gear x8], heart: [x4], lungs: [x5], larm: [x4], rarm: [x4], legs: [x6], head: [x6] },
+     // gear = { lvl: 0, teeth: BN, mult: BN(1), revs: BN, phase: 0..1, temper: 0 }   (main[0].lvl starts at 1)
+  globals: { bell: 0, ratchet: 0, oil: 0, esc: 0 },
+  crank: { held: false, momentum: 0 },             // momentum 0..1
+  overwind: { charge: 0, hold: 0, active: 0 },     // charge 0..1 (1 = ready), hold secs held, active secs left
+  workshop: { /* id: level */ },
+  built: 0,                                         // number of body parts built, in BAL.PARTS order (0..7)
+  chambers: [0, 0, 0, 0],
+  warp: { on: false, factor: 2 },
+  mind: { /* id: true */ },
+  journeys: { done: {}, active: null },
+  dreams:   { done: {}, active: null },
+  creatures: { /* id: true */ },
+  lucid: false,
+  counts: { rewinds: 0, overhauls: 0, awakens: 0, golden: 0, overwinds: 0, tempers: 0 },
+  auto: { gears: {on: true, t: 0}, globals: {on: true, t: 0}, temper: {on: true}, trains: {on: true, t: 0}, parts: {on: true},
+          rewind:   { on: false, mode: 'gain', value: 2 },     // 'gain': rewind when Cog gain >= value x current Cogs (min 1); 'time': every value seconds
+          overhaul: { on: false, mode: 'gain', value: 2 } },   // same, for Blueprints
+  buyMode: 1,                                       // 1 | 10 | 'max'
+  golden: { next: 150, life: 0 },                   // secs until next spawn; life > 0 while one is on screen
+  buffs: [ /* { id, t } t = secs remaining */ ],
+  stats: { graph: [ /* [playedSecs, log10(ticks/s)] <= 240 points */ ], bestRateE: 0,
+           fastRewind: 0, fastOverhaul: 0, fastAwaken: 0, maxTicksE: 0, heartRevs: BN },
+  settings: { sound: true, volume: 0.7, haptics: true, notation: 'suffix', reducedMotion: false },
+  seen: { /* string flags for one-time UI, e.g. tutorial steps */ },
+  dev: { speed: 1 }
+}
+```
+Non-saved runtime caches hang off the state as properties starting with `_` (e.g. `s._m`); save must skip them.
+
+## 4. Modifiers — `I.mods(s)` (core)
+
+Returns the derived modifier object `M`, one field per key of `BAL.MODS`, starting from the default and
+folding in every active effect by that key's op: `mul` (BN product), `nmul` (Number product), `add`,
+`max`, `min`, `flag` (becomes 1). Cached on `s._m`; recomputed when `I.dirty(s)` was called and at least
+every 0.25 s of sim time (resource-derived effects drift). **Every action that changes ownership calls
+`I.dirty(s)`.**
+
+Fold order (each `eff` is `[key, fn(n, s)]`, each `rules` entry is `[key, value]`):
+1. Rules of the active Journey (`s.journeys.active`) and active Dream (`s.dreams.active`).
+2. `BAL.WORKSHOP` at its level n — skipped when `noWorkshop`.
+3. `BAL.CHAMBERS[i]` at `s.chambers[i]` (n > 0, needs `s.built >= 1`) — skipped when `noChambers`.
+4. `BAL.MIND` nodes owned (needs `s.built >= 7`).
+5. `BAL.VERTEBRAE` with `at <= s.counts.overhauls` (needs `s.built >= 6`).
+6. `BAL.JOURNEYS` in `s.journeys.done` — skipped when `noJourneyRewards`.
+7. `BAL.DREAMS` in `s.dreams.done`: its eff, plus `sparks x BAL.DREAM_SPARK_MULT` each.
+8. `BAL.CREATURES` owned — skipped when `noMenagerie`.
+9. `BAL.DERIVED` whose `when(s)` is true.
+10. `BAL.BUFFS` listed in `s.buffs` with `t > 0` and an `eff`.
+Finally, when `M.noAuto`, every `auto*` flag is forced to 0.
+
+## 5. The cascade engine (core) — one engine for every train
+
+Train ids: `main` plus the six part ids with a train (`heart lungs larm rarm legs head`). A train is
+active when it is `main` or its part is built (`BAL.PARTS` index < `s.built`). Gear `i` of train `t` is
+*usable* when `i < limit` (`M.gearLimit` for main, `M.trainGearLimit` for body trains), and *unlocked*
+when `i == 0` or gear `i-1` has `lvl >= UNLOCK_LVL` (main) / `TRAIN_UNLOCK_LVL` (body). Owned = `lvl > 0`.
+
+```
+speed(t,i)  [rev/s, BN] = def.baseSpeed * lvl * (1 + teeth)^TEETH_EXP * S_t
+   main:  S = M.speed * M.speedRule * oilFactor * overwindFactor
+          oilFactor = (GLOBALS.oil.per + M.oilBase)^oil      (1 when noOil or noGlobals)
+          overwindFactor = OVERWIND.mult * M.owPow while overwind.active > 0, else 1
+          Heart Gear before the Pawl: speed is multiplied by crank.momentum (0 when not cranking)
+   body:  S = M.trainSpeed
+gain(t,i)   [mult added per rev, BN] = def.baseGain * TEMPER_GAIN^temper * G_t
+   main:  G = M.gain * GLOBALS.ratchet.per^ratchet   (ratchet ignored when noGlobals)
+   body:  G = 1
+gearMult(t,i) = mult * LVL_MULT^lvl            (1 for unowned / unusable gears)
+payout(t)   [resource per rev of gear 0, BN]
+   main:  ((1 + bell*GLOBALS.bell.per*M.bell) * PROD_i gearMult * GLOBALS.esc.per^esc * M.tick) ^ M.tickPow
+          (bell term dropped when noBell or noGlobals; esc dropped when noGlobals)
+   body:  PROD_i gearMult * M[res]
+rate(t)     [resource per real second] = speed(t,0) * payout(t) * timeMul(s, t)
+timeMul(s,t) = M.gameSpeed * (warp active ? s.warp.factor : 1); the lungs train ignores warp.
+cap(i)      main only = BASE_CAP + TEMPER_CAP_ADD*temper + M.capAdd
+cost(t,i, level L -> L+1) = (def.baseCost * def.growth^L * TEMPER_COST_MUL^temper) ^ M.costPow
+          paid in Ticks (main) or Blueprints (body). Buy n / max use the closed-form geometric sum.
+```
+
+One step of `dt` seconds for an active train, outermost gear first:
+`r = speed * dt * timeMul` revolutions (BN, fractional). `revs += r`; `phase = frac(phase + r)` (keep
+phase as a Number; when r is huge just add `r mod 1`); `mult += r * gain`; gear `i-1`
+`teeth += r * TEETH_PER_REV * M.teeth` (nothing when `noTeeth`); for gear 0 the train's resource gains
+`r * payout`. No per-revolution loops anywhere: every quantity is closed-form in `dt`.
+Ticks earned add to `res.ticks` and all four `tot.ticks*`; while `!s.lucid` `res.ticks` and the `tot`s
+clamp at `10^CAP_E`. Steam also adds to `tot.steam` and is clamped to the tank (§7).
+
+Temper (main, `lvl >= cap`, `temper < MAX_TEMPER`): `lvl = TEMPER_DROP`, `temper++` (cap and gain follow
+from the formulas). `mult`, `teeth`, `revs` are kept.
+
+Crank and Overwind (`I.sim.setHold(s, bool)` is the only input): before the Pawl, holding ramps
+`crank.momentum` to 1 over `CRANK.spinUp` s and releasing decays it over `CRANK.spinDown` s; the Heart
+turns at `CRANK.speed * momentum` rev/s scaled by its normal factors. After the Pawl momentum is treated
+as 1. Overwind exists only after the Pawl: `charge` fills 0→1 over `OVERWIND.cd` s while not active;
+when `charge >= 1` and held, `hold` accumulates; at `OVERWIND.hold` s → `active = OVERWIND.dur + M.owDur`,
+`charge = 0`, `hold = 0`, `counts.overwinds++`, emit `overwind {on:true}`. Releasing early resets `hold`.
+Disabled when `noOverwind`. Crank/overwind timers run on real `dt` (not multiplied by timeMul).
+
+## 6. Actions — the only way anything mutates state
+
+```
+I.act(s, a)    -> truthy on success (performs it, pays for it, calls I.dirty(s), emits events)
+I.can(s, a)    -> boolean (affordable and allowed right now)
+I.costOf(s, a) -> { res: 'ticks'|'cogs'|..., amt: BN } | null   (for n:'max' the cost of what would be bought)
+I.info(s, a)   -> { n: levels that would be bought, max: boolean (already maxed), locked: string|null }
+```
+Each module registers handlers: `I.actions[k] = fn(s, a)`, `I.costs[k]`, `I.cans[k]`, `I.infos[k]`
+(03-state.js owns the registries and the dispatchers; default `can` = has the cost and not maxed/locked).
+
+| `a.k` | fields | owner | effect |
+|---|---|---|---|
+| `pawl` | | core | buy the Ratchet Pawl |
+| `gear` | `t, i, n` (1, 10, 'max'; default `s.buyMode`) | core | buy up to n levels (as many as affordable, never past cap) |
+| `temper` | `i` | core | Temper main gear i |
+| `global` | `id, n` | core | buy global upgrade levels |
+| `rewind` / `overhaul` / `awaken` | | layers | perform the reset if available |
+| `workshop` | `id` | layers | buy one Workshop level |
+| `setAuto` | `key, patch` | layers | shallow-merge patch into `s.auto[key]` |
+| `build` | | body | build the next body part (`BAL.PARTS[s.built]`) |
+| `chamber` | `i` | body | buy one Chamber level with Pulse |
+| `warp` | `on?, factor?` | body | toggle/set time warp |
+| `mind` | `id` | body | buy a Mind node with Thought |
+| `journey` / `dream` | `id` | endgame | start that challenge (forces the reset, no reward) |
+| `leave` | | endgame | abandon the active Journey/Dream (forces the reset) |
+| `creature` | `id` | endgame | buy a Menagerie creature with Sparks |
+| `golden` | | endgame | tap the Golden Cog on screen |
+
+`I.econ.pct(s, a)` (core) -> Number: the fraction by which **Ticks per second** (`rate('main')`) rises the
+instant after action `a`, e.g. 0.124. Generic implementation: `I.util.clone(s)`, `I.act(clone, a)` with
+events muted, compare `rate`. For a body-train gear pass `{res:true}` in the action to compare that train's
+own `rate(t)` instead. Results may be 0 (Ratchets, outer gears' cascade value) — that is deliberate: the
+game shows the instant number and never says which purchase is best. Must be cheap enough for ~40 calls
+per UI refresh at 4 Hz (cache per state revision `s._rev`, bumped by `I.dirty`, plus a 250 ms time bucket).
+
+Other core API:
+```
+I.sim.step(s, dt)                 one fixed step: mods refresh, crank/overwind, all active trains, then I.hooks.step[*](s, dt)
+I.sim.advance(s, secs, maxSteps)  run secs of real time in n = min(maxSteps||1e9, ceil(secs/BAL.STEP)) equal steps
+I.sim.speed(s,t,i) gearMult(s,t,i) gain(s,t,i) payout(s,t) rate(s,t) timeMul(s,t) cap(s,i)
+I.sim.usable(s,t,i) unlocked(s,t,i) trainActive(s,t)  resOf(t) -> 'ticks'|'pulse'|...
+I.sim.setHold(s, bool)
+I.sim.addRes(s, res, bn)          the one place that credits a resource (totals, caps)
+I.hooks.step = []                 fn(s, dt) run every step in file order: layers (automation), body (steam/warp), endgame (buffs, golden, challenge goals)
+I.on(evt, fn) / I.emit(evt, data) / I.mute(fn)  -> runs fn with events suppressed
+I.util.clone(s)                   deep copy incl. BN, without `_` caches
+I.dirty(s)
+```
+
+Layers API (05): `I.layers.cogGain(s)`, `bpGain(s)`, `sparkGain(s)` -> BN gain if reset now;
+`I.layers.canRewind(s)`, `canOverhaul(s)`, `canAwaken(s)`; `I.layers.reset(s, tier, opts)` with tier
+`'rewind'|'overhaul'|'awaken'` and `opts.noGain` for challenge starts/exits; `I.layers.workshopCost(s, id)`.
+Reset rules:
+- **Rewind** (needs `tot.ticksRewind >= REWIND_AT`): gain Cogs; reset `res.ticks`, `tot.ticksRewind`, main
+  train (lvl/teeth/mult/revs/temper), globals, crank/overwind, buffs untouched. Then apply keeps:
+  `M.keepGlobals`, `M.keepTemper`, `M.keepLvl` (each gear keeps `min(lvl, keepLvl)`), `M.startGears`
+  (first k gears at least level 10), `M.startTicks`. The Pawl is kept forever once `counts.rewinds >= 1`.
+  Heart Gear is always at least level 1.
+- **Overhaul** (needs `tot.ticksOverhaul >= 10^OVERHAUL_AT_E`): gain Blueprints; do a Rewind-style reset
+  with no keeps except startGears/startTicks, and also reset `res.cogs` (to `M.startCogs`), Workshop
+  (unless `M.keepWorkshop`), `tot.ticksOverhaul`, `counts.rewinds` stays. Body parts, trains, Chambers,
+  Mind, Journeys survive. Emits `vertebra {n}` for each newly crossed Vertebra when the Spine is built.
+- **Awaken** (needs `s.built >= 7` and `res.ticks >= 10^CAP_E`, or the active Dream's goal): gain Sparks;
+  Overhaul-style reset plus `res.blueprints`, `built = 0`, all body trains, `res.pulse/steam/grip/reach/
+  miles/thought`, Chambers (unless `M.keepChambers`), Mind (unless `M.keepMind`), `counts.overhauls = 0`
+  (unless `M.keepSpine`), Workshop always. Journeys done, Dreams done, creatures, `lucid`, stats, settings survive.
+- Each reset emits `reset {tier, gain}`, zeroes that tier's `time.*` clock, updates `stats.fast*`,
+  bumps `counts`, and calls `I.dirty`.
+Automation hook (05): every `AUTO_INTERVAL * M.autoInt` s (never faster than one step): if `M.autoGears`
+and `auto.gears.on`, buy gear levels on main, innermost first, 1 level per gear per pass (max when
+`M.autoBulk`); same for globals in `GLOBAL_ORDER`; `M.autoTrains` buys body-train gears; `M.autoParts`
+builds parts; `M.autoTemper` Tempers any gear at cap; `M.autoRewind`/`M.autoOverhaul` fire by the
+player's `s.auto.rewind/overhaul` settings. Auto-Rewind/Overhaul never fire inside the first 0.5 s of a run.
+
+Body API (06): `I.body.partCost(i)` -> BN; `I.body.nextPart(s)` -> PARTS entry or null;
+`I.body.steamCap(s)` -> BN; `I.body.chamberCost(s,i)`; `I.body.mindAvail(s,id)` (reqs met). Steam: the
+lungs train's resource is clamped to `STEAM_CAP * M.steamCap`; while `warp.on` and not `noWarp`, each
+real second drains `(factor-1) * WARP_DRAIN`; at 0 Steam warp switches off (emit `toast`). `build`
+emits `build {part}`.
+
+Endgame API (07): `I.challenge.active(s)` -> `{kind:'journey'|'dream', def}`|null;
+`I.challenge.unlocked(s, kind, id)`; `I.challenge.progress(s)` -> 0..1 (log scale to goal). Starting a
+Journey = Overhaul reset with `noGain`; a Dream = Awaken reset with `noGain` (Dreams need
+`counts.awakens >= 1`). Reaching `10^goalE` Ticks (`tot.ticksOverhaul` for Journeys, `tot.ticksAwaken`
+for Dreams) completes it: mark done, clear active, emit `challenge {type:'done', kind, id}`, and the run
+simply continues. When all 8 Dreams are done: `s.lucid = true`, emit `lucid`. Golden Cog: `golden.next`
+counts down real seconds (÷ `M.goldFreq`); at 0 set `golden.life = GOLDEN.life`, emit `golden
+{type:'spawn'}`; if it expires emit `{type:'miss'}`; action `golden` picks a random `BAL.BUFFS` entry
+(`Math.random` is fine here), applies it (`dur * M.goldDur`), `counts.golden++`, emits `golden
+{type:'tap', buff}`; then `next` = random in `[minGap, maxGap]`. It never spawns during offline catch-up
+(`s._offline` true). Buff timers tick in real seconds.
+
+Save API (10): `I.save.serialize(s)` -> string, `I.save.parse(str)` -> state (deep-merged over
+`I.newState` so old saves gain new fields; BN revived), `I.save.store(s, nowMs)`, `I.save.load(nowMs)`
+-> state|null, `I.save.exportString(s)` (base64), `I.save.importString(str)` -> state (throws on junk),
+`I.save.wipe()`, `I.save.offline(s, nowMs)` -> summary `{secs, capped, before:{..}, gained:{ticks,
+cogs, ...}, rewinds, overhauls}` or null when away < 10 s: cap = `(OFFLINE_HOURS + M.offlineHrs)` h,
+runs `I.sim.advance(s, secs, OFFLINE_STEPS)` with `s._offline = true` (automation runs, golden does
+not). localStorage key `idol.save.v1`, plus a rolling `idol.save.bak`.
+
+## 7. Events (`I.emit`) — audio, fx and UI subscribe; logic never calls them directly
+
+`buy {k, t?, i?, id?, n}` · `pawl` · `gearUnlock {t, i}` · `temper {i, tier}` ·
+`heartRev {n, payout}` (once per step in which the Heart completed >= 1 whole revolution; n = count as
+Number, payout = BN per rev) · `overwind {on}` · `reset {tier, gain}` · `build {part}` ·
+`vertebra {n}` · `challenge {type:'start'|'done'|'exit', kind, id}` · `golden {type, buff?}` ·
+`buffEnd {id}` · `lucid` · `unlock {what}` (first time a layer/tab becomes available:
+`'rewind' 'overhaul' 'awaken' 'workshop' 'automaton' 'menagerie'`) · `toast {msg, kind?}` ·
+`saved` · `ui {type}` (pure UI clicks: `'tab' 'tap' 'deny' 'open' 'close'`).
+
+## 8. Presentation lanes
+
+Layout (portrait first, 360–430 px wide; on desktop the app is a centred phone-shaped column, max 480 px
+wide, full height, with a dark vignette around it):
+```
+#app
+  #hud        top bar: title "idol" (tap x7 -> dev panel), Ticks (huge), Ticks/s, secondary currencies
+  #stage      <canvas id="gears"> — top ~46% of the height; the gear spiral / current train
+  #panel      scrollable panel area (one .panel per tab; -webkit-overflow-scrolling: touch; overscroll-behavior: contain)
+  #tabbar     5 tabs, bottom, safe-area padded: Mechanism · Workshop · Automaton · Menagerie · More
+<canvas id="fx">  fixed full-viewport overlay, pointer-events: none
+```
+Use `env(safe-area-inset-*)`, `100dvh`, 44 px minimum touch targets, no hover-only affordances,
+`touch-action: manipulation`, `user-select: none`, `-webkit-tap-highlight-color: transparent`.
+`<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">`.
+
+Art direction: a jeweller's workbench at night. Deep warm near-black (`#0d0a07` → `#1a130c`), brass and
+gold as the hero colours (`#d9a441`, `#f4d27a`, `#8a5a1c`), verdigris teal as the accent (`#3fb8a6`),
+ember red for danger/reset (`#e2593b`), ivory text (`#f3e9d2`). Engraved, serif display numerals with
+system fonts only (`"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif` for display;
+`system-ui` for body; tabular numerals everywhere numbers change). Metal tiers per `BAL.METALS`: brass
+(warm gold), steel (cool grey-white, blue specular), cobalt (deep blue, cyan sheen), titanium (iridescent
+violet→teal anodised), star-iron (near-black with a moving starfield glint and white-gold rim).
+Reduced motion (`I.S.settings.reducedMotion`): no shake, no cinematic camera moves (cross-fade instead),
+particles cut to ~25%, gears still turn.
+
+Render (20) — `I.render`:
+`init(canvas)`; `resize()`; `draw(s, view, nowMs, dtMs)` where `view = { train: 'main'|partId }`
+(`I.view`); `gearPos(t, i)` -> `{x, y, r}` in CSS px relative to the canvas (for hit tests and fx
+anchors); `hit(x, y)` -> `{t, i}`|null. Main spiral: eight gears on fixed positions spiralling outward
+from the Heart at the centre, each visibly larger than the one inside it, adjacent gears visually meshed;
+locked gears are ghosted outlines, unlocked-but-unowned ones a dim silhouette with a lock glint.
+Rotation uses each gear's `phase` (alternate direction per gear). Above ~6 rev/s a gear must switch to a
+motion-blurred rendering (radial smear rings + streak highlights) instead of aliasing; blend smoothly.
+Device-pixel-ratio aware (cap DPR at 3), pre-render static gear sprites per (gear, metal tier, size) to
+offscreen canvases, 60 fps on a mid-range phone. Also draws: mainspring/crank affordance on the Heart
+before the Pawl (press-and-hold ring, winding key), the Overwind meter ring around the Heart, a glow
+when Overwind is active, per-gear level pips and temper metal.
+Fx (21) — `I.fx`: `init(fxCanvas)`, `frame(nowMs, dtMs)`, `popup(x, y, text, kind)` (viewport px;
+kinds `tick gold cog blue spark`), `burst(x, y, {n, color, speed, life})`, `shake(power 0..1)`
+(transform on `#app`), `flash(color, ms)`, `cinematic(partId)` -> Promise (full-screen, 4–6 s,
+skippable by tap after 1 s: the automaton silhouette in darkness, the new part forged in light and
+slotted in, its name engraved; unique flourish per part), `resetFx(tier)`, and it owns the Golden Cog
+element (a DOM button containing a small canvas, rolling and bouncing across the viewport for
+`golden.life` seconds; pointerdown -> `I.act(I.S, {k:'golden'})`). Fx subscribes to events itself.
+Audio (11) — `I.audio`: `init()` (lazy, resumes the AudioContext on the first user gesture),
+`frame(s, dtMs)` (drives the ticking: one mechanical tick per Heart revolution at low speed, rising in
+pitch and blending into a purring ratchet-whirr as speed climbs; use log10 of Heart speed), `play(name)`,
+`setEnabled(bool)`, `setVolume(0..1)`. Subscribes to events for buy / deny / unlock / temper (metallic
+ring) / overwind (wind-up + release) / reset (reverse whoosh + bell) / build (chord swell) / golden
+(sparkle) / tab. Master compressor, no clipping, everything synthesized. `I.haptic(kind)` kinds
+`tap buy big reset` -> `navigator.vibrate` patterns when `settings.haptics` and the API exists.
+
+Shell (31) — `I.ui`: `init()`; `update(s, nowMs)` (called at ~8 Hz; updates HUD + the visible panel
+only); `panels[id] = { mount(el), update(s), onShow?(), onHide?() }` registered by the panel files
+(`mech workshop automaton menagerie more`); `go(tab, sub?)`; `toast(msg, kind?)`;
+`modal({ title, html|node, buttons: [{label, kind, onTap}], dismissable })` -> `{close()}`;
+`confirm(title, text, okLabel)` -> Promise<boolean>;
+`buyButton({ action: () => a, title, desc: (s) => string, showPct: true|false, res?: true })` -> an
+element with `.update(s)`: shows title, description, cost (with the resource's icon), the exact
+`+x% Ticks/s` from `I.econ.pct`, affordability state (never a "best buy" hint), press feedback, and
+hold-to-repeat after 350 ms; calls `I.act` and plays deny feedback when it fails;
+`icon(name)` -> inline SVG string for `ticks cogs blueprints sparks pulse steam grip reach miles thought lock check`;
+`buyModeToggle()` element (1 / 10 / Max, bound to `s.buyMode`). Tabs show a locked state until their
+layer unlocks (Workshop: first time `tot.ticksRewind >= 1e7` or any Rewind; Automaton: `tot.ticksOverhaul
+>= 1e30` or any Overhaul; Menagerie: Head built or any Awaken) and a dot badge when something affordable
+is new. `I.view = { train }` is set by the shell/automaton panel; Mechanism shows `main`.
+Main (99): boot (`I.save.load` → offline summary modal "While you were away" → init render/fx/audio/ui),
+`requestAnimationFrame` loop: accumulate `realDt * s.dev.speed`, run fixed `BAL.STEP` steps (at most 8
+per frame; when further behind, fold the remainder into `I.sim.advance(s, rest, 8)`), then
+`render.draw`, `fx.frame`, `audio.frame`; UI update at 8 Hz; stats graph sample every 5 s of play;
+autosave every 10 s and on `visibilitychange`/`pagehide`; pointer input on `#stage` (press and hold
+anywhere on the stage = `setHold(true)`; release/cancel/blur = false).
+
+## 9. Lane rules
+
+- Write only the files your lane owns. If the contract is wrong or missing something you need, do the
+  sensible thing inside your files, and list the deviation in your final report — do not edit other lanes' files.
+- Do not run git. Do not start servers. No TODOs, no placeholder art, no `console.log` left in shipped code
+  (console.error inside a catch is fine). Guard against other modules being absent (`I.audio && I.audio.play(..)`).
+- Verify before you report: `node --check` every JS file you wrote; logic lanes also run a Node smoke test.
+- Final report: files written, public API actually exported, deviations from the contract, known gaps.
