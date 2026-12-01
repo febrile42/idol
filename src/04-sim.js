@@ -522,15 +522,19 @@
       if (room <= 0) max = true;
     }
     var p = gearParams(def, g.temper, M);
-    var n = 0, cost = null, next = null;
+    var n = 0, cost = null, next = null, batch = 1;
     if (!max) {
       var wanted = levelsWanted(want, room);
       if (!locked) n = afford(p, g.lvl, s.res[res], wanted);
-      cost = n > 0 ? sumCost(p, g.lvl, n) : costAt(p, g.lvl);
+      /* A numbered mode (x10) is all-or-nothing: exactly that many levels (or all that fit under the cap),
+         never a silent smaller purchase. Only Max buys "as many as the purse reaches". */
+      if (want !== 'max' && n < wanted) n = 0;
+      batch = want === 'max' ? (n > 0 ? n : 1) : wanted;
+      cost = n > 0 ? sumCost(p, g.lvl, n) : sumCost(p, g.lvl, batch);
       /* price of the one further level this buy mode wants but the purse cannot reach yet (UI progress) */
       if (n > 0 && n < wanted) next = costAt(p, g.lvl + n);
     }
-    return { n: n, max: max, locked: locked, res: res, cost: cost, next: next };
+    return { n: n, max: max, locked: locked, res: res, cost: cost, next: next, batch: batch };
   }
   sim.plan = function (s, t, i, want) { return gearPlan(s, t, i, want === undefined ? s.buyMode : want); };
 
@@ -546,15 +550,17 @@
     var p = { c0: BN.from(def.base), r: def.growth, lr: Math.log10(def.growth) };
     var wanted = levelsWanted(want, Infinity);
     var n = locked ? 0 : afford(p, L, s.res.ticks, wanted);
-    return { n: n, max: false, locked: locked, res: 'ticks', cost: n > 0 ? sumCost(p, L, n) : costAt(p, L),
-             next: n > 0 && n < wanted ? costAt(p, L + n) : null };
+    if (want !== 'max' && n < wanted) n = 0;               // x10 is all-or-nothing, like gears
+    var batch = want === 'max' ? (n > 0 ? n : 1) : wanted;
+    return { n: n, max: false, locked: locked, res: 'ticks', cost: sumCost(p, L, n > 0 ? n : batch),
+             next: n > 0 && n < wanted ? costAt(p, L + n) : null, batch: batch };
   }
   sim.globalPlan = function (s, id, want) { return globalPlan(s, id, want === undefined ? s.buyMode : want); };
 
   /* ---------- gear ---------- */
   I.infos.gear = function (s, a) {
     var p = gearPlan(s, a.t || 'main', a.i, wantOf(s, a));
-    return { n: p.n, max: p.max, locked: p.locked };
+    return { n: p.n, max: p.max, locked: p.locked, batch: p.batch || 1 };
   };
   I.costs.gear = function (s, a) {
     var p = gearPlan(s, a.t || 'main', a.i, wantOf(s, a));
@@ -624,7 +630,7 @@
   /* ---------- globals ---------- */
   I.infos.global = function (s, a) {
     var p = globalPlan(s, a.id, wantOf(s, a));
-    return { n: p.n, max: p.max, locked: p.locked };
+    return { n: p.n, max: p.max, locked: p.locked, batch: p.batch || 1 };
   };
   I.costs.global = function (s, a) {
     var p = globalPlan(s, a.id, wantOf(s, a));

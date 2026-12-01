@@ -203,7 +203,7 @@ Each module registers handlers: `I.actions[k] = fn(s, a)`, `I.costs[k]`, `I.cans
 | `a.k` | fields | owner | effect |
 |---|---|---|---|
 | `pawl` | | core | buy the Ratchet Pawl |
-| `gear` | `t, i, n` (1, 10, 'max'; default `s.buyMode`) | core | buy up to n levels (as many as affordable, never past cap) |
+| `gear` | `t, i, n` (1, 10, 'max'; default `s.buyMode`) | core | a number buys exactly that many levels (or all that fit under the cap) or nothing; 'max' buys as many as affordable |
 | `temper` | `i` | core | Temper main gear i |
 | `global` | `id, n` | core | buy global upgrade levels |
 | `rewind` / `overhaul` / `awaken` | | layers | perform the reset if available |

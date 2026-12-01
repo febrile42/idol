@@ -435,7 +435,8 @@
         ico = cost.res; amt = fmt(cost.amt);
         /* until the first Rewind nothing else on screen says that a stopwatch price is Ticks: spell it out */
         if (cost.res === 'ticks' && s.counts && !s.counts.rewinds && !s.counts.overhauls && !s.counts.awakens) amt += ' Ticks';
-        if (info.n > 1 || (a.n === 'max' && info.n > 0)) mult = '×' + fmt(info.n, { int: true });
+        var shownN = info.n > 0 ? info.n : (info.batch || 1);
+        if (shownN > 1 || (a.n === 'max' && info.n > 0)) mult = '×' + fmt(shownN, { int: true });
       }
       if (st.ico !== ico) { st.ico = ico; nIco.innerHTML = ico ? icon(ico) : ''; nIco.className = 'buy-ico' + (ico ? ' res-' + ico : ''); }
       setText(nAmt, amt);

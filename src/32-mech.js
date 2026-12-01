@@ -402,12 +402,12 @@
       action: { k: 'gear', t: 'main', i: i },
       title: function (s) {
         var inf = I.info(s, { k: 'gear', t: 'main', i: i });
-        var n = inf && inf.n > 0 ? inf.n : 1;
+        var n = inf && inf.n > 0 ? inf.n : (inf && inf.batch) || 1;
         return n === 1 ? 'Level up' : 'Level up ×' + fmt(n, { int: true });
       },
       desc: function (s) {
         var g = s.trains.main[i], inf = I.info(s, { k: 'gear', t: 'main', i: i });
-        var n = inf && inf.n > 0 ? inf.n : 1;
+        var n = inf && inf.n > 0 ? inf.n : (inf && inf.batch) || 1;
         return 'Level ' + g.lvl + ' → ' + (g.lvl + n);
       },
       showPct: true

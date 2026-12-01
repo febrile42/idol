@@ -401,10 +401,11 @@ section('gear purchases: cost, geometric sums, cap, unlocks');
     { let ten = 0; for (let k = 1; k <= 10; k++) ten += B.GEARS[0].baseCost * Math.pow(B.GEARS[0].growth, k); s.res.ticks = BN.from(ten / 2); }   // half the price of ten levels
     I.dirty(s);
     const i10 = I.info(s, { k: 'gear', t: 'main', i: 0, n: 10 });
-    ok(i10.n > 0 && i10.n < 10, 'n=10 buys as many as affordable: ' + i10.n);
-    ok(I.can(s, { k: 'gear', t: 'main', i: 0, n: 10 }), 'n=10 can with partial affordability');
+    ok(i10.n === 0 && i10.batch === 10, 'n=10 is all-or-nothing: buys 0 when ten are not affordable (batch ' + i10.batch + ')');
+    ok(!I.can(s, { k: 'gear', t: 'main', i: 0, n: 10 }), 'n=10 cannot be bought with partial affordability');
+    ok(I.info(s, { k: 'gear', t: 'main', i: 0, n: 'max' }).n > 0, 'max still buys what the purse reaches');
     s.buyMode = 'max';
-    ok(I.info(s, { k: 'gear', t: 'main', i: 0 }).n >= i10.n, 'default n is s.buyMode');
+    ok(I.info(s, { k: 'gear', t: 'main', i: 0 }).n > 0, 'default n is s.buyMode');
   }
 
   /* locks */
