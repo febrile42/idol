@@ -137,11 +137,15 @@ section('starting a journey: rules appear in I.mods, reset is forced without gai
     eq(I.mods(s)[expectKeys[id][0]], expectKeys[id][1], `${id} rule ${expectKeys[id][0]} in mods`);
   }
   const s = fresh(); legs(s, 1e40);
-  s.workshop.hand = 1; s.workshop.mainspring = 3; I.dirty(s);
-  eq(I.mods(s).autoGears, 1, 'auto-buyer installed normally');
+  s.workshop.hand = 1; s.workshop.mainspring = 3; s.creatures.moth = true; s.autoOwn.gears[0] = true; I.dirty(s);
+  eq(I.mods(s).autoTrains, 1, 'auto flag on normally');
+  ok(I.layers.autoGearActive(s, 0), 'an installed gear auto-buyer is active normally');
   I.act(s, { k: 'journey', id: 'j6' });
   const M = I.mods(s);
-  eq(M.autoGears, 0, 'j6 forces auto flags off');
+  eq(M.autoTrains, 0, 'j6 forces auto flags off');
+  ok(!I.layers.autoGearActive(s, 0), 'j6: no auto-buyer is active');
+  s.autoOwn.gears[0] = true; I.dirty(s);
+  ok(!I.layers.autoGearActive(s, 0) && !I.can(s, { k: 'autobuy', kind: 'gear', i: 0 }), 'j6: an installed auto-buyer stays silent');
   ok(M.tick.eq(1), 'j6: Workshop ignored');
   const s2 = fresh(); legs(s2, 1e40); I.act(s2, { k: 'journey', id: 'j4' });
   eq(I.mods(s2).noOverwind, 1, 'j4 noOverwind');

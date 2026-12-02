@@ -34,6 +34,8 @@ const SPINE = B.PARTS.findIndex(p => p.id === 'spine') + 1;
 const VERT_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 18, 20, 25, 30, 35, 40, 50, 60, 70, 80, 90, 100];
 function vertAt(slot) { const k = VERT_SLOTS.indexOf(slot); if (k < 0) throw new Error('no Vertebra slot ' + slot); return B.VERTEBRAE[k].at; }
 function vert(s, slot) { s.built = Math.max(s.built, SPINE); s.counts.overhauls = vertAt(slot); I.dirty(s); }
+function fitGears(s) { s.autoOwn.gears = s.autoOwn.gears.map(() => true); I.dirty(s); }
+function fitGlobals(s) { for (const id in s.autoOwn.globals) s.autoOwn.globals[id] = true; I.dirty(s); }
 function levels(s) { return s.trains.main.map(g => g.lvl); }
 
 /* a mid-run main train: levels, multipliers, teeth, tempers */
@@ -286,7 +288,10 @@ section('Workshop pricing, max and locks');
   // effects land in the mods
   const s5 = fresh(); setRes(s5, 'cogs', 10);
   I.act(s5, { k: 'workshop', id: 'hand' });
-  eq(I.mods(s5).autoGears, 1, 'buying the Hand turns on the gear auto-buyer mod');
+  eq(I.mods(s5).autoInt, 0.5, 'buying the Hand makes auto-buyers twice as fast');
+  ok(I.mods(s5).autoGears === 0 && I.mods(s5).autoGlobals === 0, 'and installs no auto-buyer by itself');
+  setRes(s5, 'cogs', 100); I.act(s5, { k: 'workshop', id: 'apprentice' });
+  eq(I.mods(s5).autoInt, 0.25, 'the Apprentice halves the interval again');
 
   // events and challenge lock
   const s6 = fresh(); setRes(s6, 'cogs', 10);
@@ -503,7 +508,7 @@ section('automation: gears, globals, Temper');
   ok(s.trains.main[0].lvl === 10 && s.trains.main[1].lvl === 0, 'without a Hand, nothing is bought');
 
   // the Hand: 1 level per gear per pass, innermost first, once per AUTO_INTERVAL
-  s = fresh(); s.workshop.hand = 1; s.trains.main[0].lvl = 10; give(s, 1e9); I.dirty(s);
+  s = fresh(); fitGears(s); s.trains.main[0].lvl = 10; give(s, 1e9); I.dirty(s);
   run(s, B.AUTO_INTERVAL * 0.9);
   eq(s.trains.main[0].lvl, 10, 'no pass before the interval has elapsed');
   run(s, B.AUTO_INTERVAL * 0.2);
@@ -514,43 +519,43 @@ section('automation: gears, globals, Temper');
   eq(s.trains.main[0].lvl, 12, 'next pass: Heart 12');
   eq(s.trains.main[1].lvl, 2, 'Second Wheel 2');
 
-  // off switch
-  I.act(s, { k: 'setAuto', key: 'gears', patch: { on: false } });
+  // off switch (per gear)
+  for (let i = 0; i < 8; i++) I.act(s, { k: 'setAuto', key: 'gearOn', i, on: false });
   const l0 = s.trains.main[0].lvl;
   run(s, 5);
-  eq(s.trains.main[0].lvl, l0, 'auto.gears.on = false stops the buyer');
-  I.act(s, { k: 'setAuto', key: 'gears', patch: { on: true } });
+  eq(s.trains.main[0].lvl, l0, 'every gear switch off stops the buyer');
+  I.act(s, { k: 'setAuto', key: 'gearOn', i: 0, on: true });
   run(s, 3);
   ok(s.trains.main[0].lvl > l0, 'and it resumes');
 
   // broke: no spending, no crash
-  s = fresh(); s.pawl = false; s.workshop.hand = 1; s.trains.main[0].lvl = 3; I.dirty(s);
+  s = fresh(); s.pawl = false; fitGears(s); s.trains.main[0].lvl = 3; I.dirty(s);
   run(s, 5);
   eq(s.trains.main[0].lvl, 3, 'no Ticks, no purchases');
 
   // big step: at most MAX passes (20) per step
-  s = fresh(); s.workshop.hand = 1; s.trains.main[0].lvl = 1; give(s, 1e30); I.dirty(s);
+  s = fresh(); fitGears(s); s.trains.main[0].lvl = 1; give(s, 1e30); I.dirty(s);
   I.sim.step(s, 200);
   eq(s.trains.main[0].lvl, 21, 'a 200 s step runs at most 20 passes (Heart 1 -> 21)');
   eq(s.auto.gears.t < B.AUTO_INTERVAL + 1e-9 && s.auto.gears.t >= 0, true, 'backlog dropped, timer sane');
 
   // never past the cap
-  s = fresh(); s.workshop.hand = 1; s.trains.main[0].lvl = 24; give(s, 1e30); I.dirty(s);
+  s = fresh(); fitGears(s); s.trains.main[0].lvl = 24; give(s, 1e30); I.dirty(s);
   run(s, 10);
   ok(s.trains.main[0].lvl === B.BASE_CAP, 'automation never buys past the level cap');
 
   // globals: the Apprentice
-  s = fresh(); s.workshop.apprentice = 1; give(s, 1e6); I.dirty(s);
+  s = fresh(); fitGlobals(s); give(s, 1e6); I.dirty(s);
   run(s, B.AUTO_INTERVAL * 1.1);
   ok(B.GLOBAL_ORDER.every(id => s.globals[id] === 1), 'one pass: one level of every global, in order');
-  s.workshop.apprentice = 1; setRes(s, 'ticks', 0); run(s, 3);
+  fitGlobals(s); setRes(s, 'ticks', 0); run(s, 3);
   ok(B.GLOBAL_ORDER.every(id => s.globals[id] === 1), 'broke: no more globals');
-  I.act(s, { k: 'setAuto', key: 'globals', patch: { on: false } }); give(s, 1e9);
+  B.GLOBAL_ORDER.forEach(id => I.act(s, { k: 'setAuto', key: 'globalOn', id, on: false })); give(s, 1e9);
   run(s, 3);
   ok(B.GLOBAL_ORDER.every(id => s.globals[id] === 1), 'globals toggle off');
 
   // innermost first: with Ticks for exactly two things, the cheaper inner gear comes first
-  s = fresh(); s.workshop.hand = 1; s.trains.main[0].lvl = 10; give(s, B.GEARS[0].baseCost * Math.pow(B.GEARS[0].growth, 10) * 1.01); I.dirty(s);   // one Heart level, not the Second Wheel too
+  s = fresh(); fitGears(s); s.trains.main[0].lvl = 10; give(s, B.GEARS[0].baseCost * Math.pow(B.GEARS[0].growth, 10) * 1.01); I.dirty(s);   // one Heart level, not the Second Wheel too
   run(s, B.AUTO_INTERVAL * 1.1);
   ok(s.trains.main[0].lvl === 11 && s.trains.main[1].lvl === 0, 'innermost gear is served first when Ticks run short');
 
@@ -565,9 +570,10 @@ section('automation: gears, globals, Temper');
   ok(s.trains.main[0].temper === 1, 'auto-Temper toggle off');
 
   // noAuto challenge kills it all
-  s = fresh(); s.workshop.hand = 1; s.trains.main[0].lvl = 1; give(s, 1e9); s.journeys.active = 'j6'; I.dirty(s);
+  s = fresh(); fitGears(s); fitGlobals(s); s.trains.main[0].lvl = 1; give(s, 1e9); s.journeys.active = 'j6'; I.dirty(s);
   run(s, 5);
   eq(s.trains.main[0].lvl, 1, 'Barehanded: no auto-buyers run');
+  ok(B.GLOBAL_ORDER.every(id => s.globals[id] === 0), 'Barehanded: no global auto-buyer runs either');
 }
 
 section('automation: bulk, instant, body');
@@ -582,7 +588,7 @@ section('automation: bulk, instant, body');
   ok(s.res.ticks.gt(0), 'some Ticks are left over');
 
   // Fox: autoInt 0 -> a pass every step
-  s = fresh(); s.workshop.hand = 1; s.creatures.fox = true; s.trains.main[0].lvl = 1; give(s, 1e9); I.dirty(s);
+  s = fresh(); fitGears(s); s.creatures.fox = true; s.trains.main[0].lvl = 1; give(s, 1e9); I.dirty(s);
   eq(I.mods(s).autoInt, 0, 'Fox sets autoInt to 0');
   I.sim.step(s, B.STEP);
   eq(s.trains.main[0].lvl >= 2, true, 'a pass in the very first step');
@@ -714,6 +720,317 @@ section('unlock events');
   const l2 = events(['unlock'], () => run(s2, 1));
   eq(l2.length, 0, 'a layer already used is not announced again');
   ok(s2.seen['unlock:rewind'] === true, 'but it is marked');
+}
+
+/* ====================================================================== */
+section('per-item auto-buyers: buying');
+{
+  const s = fresh();
+  const ab = (i) => ({ k: 'autobuy', kind: 'gear', i });
+  const abg = (id) => ({ k: 'autobuy', kind: 'global', id });
+  ok(B.AUTO_GEAR_COST.length === 8 && B.GLOBAL_ORDER.every(id => B.AUTO_GLOBAL_COST[id] > 0), 'BAL carries the prices');
+  // nothing installed on a new game; a fresh game has every switch on
+  ok(s.autoOwn.gears.length === 8 && s.autoOwn.gears.every(v => v === false) && B.GLOBAL_ORDER.every(id => s.autoOwn.globals[id] === false), 'new state: nothing installed');
+  ok(s.auto.gearOn.length === 8 && s.auto.gearOn.every(v => v === true) && B.GLOBAL_ORDER.every(id => s.auto.globalOn[id] === true), 'new state: every switch on');
+  // gear 0 is owned (Heart lvl 1): price read from BAL, paid in Cogs
+  let c = I.costOf(s, ab(0));
+  ok(c && c.res === 'cogs' && c.amt.eq(B.AUTO_GEAR_COST[0]), 'cost: Cogs, BAL.AUTO_GEAR_COST[0]');
+  ok(!I.can(s, ab(0)), 'no Cogs: cannot buy');
+  let inf = I.info(s, ab(0));
+  ok(inf.n === 0 && !inf.max && inf.locked === null, 'unaffordable but not locked: n 0');
+  setRes(s, 'cogs', 5);
+  const log = events(['buy'], () => { ok(I.can(s, ab(0)) && I.act(s, ab(0)), 'buy the Heart auto-buyer'); });
+  ok(log.length === 1 && log[0][1].k === 'autobuy' && log[0][1].kind === 'gear' && log[0][1].i === 0 && log[0][1].n === 1, 'buy event {k, kind, i, n:1}');
+  bnEq(s.res.cogs, 5 - B.AUTO_GEAR_COST[0], 'paid the price');
+  ok(s.autoOwn.gears[0] === true && s.autoOwn.gears[1] === false, 'only that one is installed');
+  inf = I.info(s, ab(0));
+  ok(inf.max === true && inf.n === 0 && I.costOf(s, ab(0)) === null && !I.can(s, ab(0)) && !I.act(s, ab(0)), 'installed: max, no cost, no second buy');
+  bnEq(s.res.cogs, 5 - B.AUTO_GEAR_COST[0], 'nothing charged for the refused buy');
+  // a gear that is not owned is locked, however rich
+  setRes(s, 'cogs', 1e9);
+  inf = I.info(s, ab(1));
+  eq(inf.locked, 'Own this gear first', 'unowned gear: locked');
+  ok(!I.can(s, ab(1)) && !I.act(s, ab(1)) && s.autoOwn.gears[1] === false, 'locked: cannot buy');
+  s.trains.main[1].lvl = 1; I.dirty(s);
+  ok(I.info(s, ab(1)).locked === null && I.can(s, ab(1)), 'owned: unlocked');
+  // every price is the BAL price, in order
+  for (let i = 1; i < 8; i++) s.trains.main[i].lvl = 1;
+  I.dirty(s);
+  for (let i = 1; i < 8; i++) {
+    const before = s.res.cogs;
+    ok(I.act(s, ab(i)), 'buy gear ' + i);
+    ok(Math.abs(before.sub(s.res.cogs).toNumber() - B.AUTO_GEAR_COST[i]) < 1e-4, 'gear ' + i + ' cost');
+  }
+  // owned but beyond the gear limit: locked too
+  const t = fresh(); setRes(t, 'cogs', 1e9); t.trains.main[5].lvl = 3; t.journeys.active = 'j3'; I.dirty(t);
+  eq(I.mods(t).gearLimit, 4, 'Four Wheels: gearLimit 4');
+  eq(I.info(t, ab(5)).locked, 'Own this gear first', 'owned but not usable under the gear limit: locked');
+  ok(!I.can(t, ab(5)) && I.can(t, ab(0)), 'and the usable Heart is fine');
+  // bad targets
+  ok(!I.can(s, { k: 'autobuy', kind: 'gear', i: 8 }) && !I.act(s, { k: 'autobuy', kind: 'gear', i: -1 }) && !I.act(s, { k: 'autobuy', kind: 'gear', i: 1.5 }), 'no such gear');
+  ok(!I.can(s, { k: 'autobuy', kind: 'global', id: 'nope' }) && !I.act(s, { k: 'autobuy', kind: 'global', id: 'toString' }) && !I.act(s, { k: 'autobuy', kind: 'rubbish', i: 0 }), 'no such upgrade / kind');
+
+  // globals: never locked by ownership
+  const g = fresh(); 
+  for (const id of B.GLOBAL_ORDER) {
+    ok(I.info(g, abg(id)).locked === null, id + ': never locked');
+    c = I.costOf(g, abg(id));
+    ok(c && c.res === 'cogs' && c.amt.eq(B.AUTO_GLOBAL_COST[id]), id + ' cost from BAL');
+  }
+  setRes(g, 'cogs', B.AUTO_GLOBAL_COST.bell - 1);
+  ok(!I.can(g, abg('bell')) && !I.act(g, abg('bell')) && g.autoOwn.globals.bell === false, 'one Cog short: refused');
+  setRes(g, 'cogs', B.AUTO_GLOBAL_COST.bell + 3);
+  const log2 = events(['buy'], () => { ok(I.act(g, abg('bell')), 'buy the Bell auto-buyer'); });
+  ok(log2.length === 1 && log2[0][1].k === 'autobuy' && log2[0][1].kind === 'global' && log2[0][1].id === 'bell' && log2[0][1].n === 1, 'buy event {k, kind, id, n:1}');
+  bnEq(g.res.cogs, 3, 'paid');
+  ok(g.autoOwn.globals.bell && !g.autoOwn.globals.ratchet, 'only the Bell');
+  ok(I.info(g, abg('bell')).max && !I.can(g, abg('bell')), 'installed: max');
+
+  // noAuto: locked, with the reason, whatever the purse; installed ones stay installed
+  const n = fresh(); setRes(n, 'cogs', 1e9); n.autoOwn.gears[0] = true; n.journeys.active = 'j6'; I.dirty(n);
+  eq(I.info(n, ab(0)).locked, 'No automation in this challenge', 'noAuto: gear locked with the reason');
+  eq(I.info(n, abg('oil')).locked, 'No automation in this challenge', 'noAuto: global locked with the reason');
+  ok(!I.can(n, abg('oil')) && !I.act(n, abg('oil')) && n.autoOwn.globals.oil === false, 'noAuto: cannot buy');
+  ok(n.autoOwn.gears[0] === true, 'noAuto does not uninstall');
+
+  // it changes no income
+  const e = fresh(); e.trains.main[0].lvl = 5; setRes(e, 'cogs', 99); e.res.ticks = BN.from(1e3);
+  eq(I.econ.pct(e, ab(0)), 0, 'econ.pct of an auto-buyer is 0');
+  eq(I.econ.pct(e, abg('bell')), 0, 'econ.pct of a global auto-buyer is 0');
+  ok(!e.autoOwn.gears[0], 'and measuring it bought nothing');
+}
+
+section('per-item auto-buyers: switches and the effective rule');
+{
+  const s = fresh();
+  const act = (i) => L.autoGearActive(s, i), actG = (id) => L.autoGlobalActive(s, id);
+  ok(!act(0) && !actG('bell') && !L.autoInstalled(s, 'gear', 0) && !L.autoInstalled(s, 'global', 'bell'), 'nothing installed: nothing active');
+  s.autoOwn.gears[0] = true; s.autoOwn.globals.oil = true; I.dirty(s);
+  ok(act(0) && !act(1) && actG('oil') && !actG('bell'), 'installed and switched on: active');
+  ok(L.autoInstalled(s, 'gear', 0) && !L.autoInstalled(s, 'gear', 1) && L.autoInstalled(s, 'global', 'oil'), 'autoInstalled reads s.autoOwn');
+  // switches
+  ok(I.can(s, { k: 'setAuto', key: 'gearOn', i: 0, on: false }) && I.act(s, { k: 'setAuto', key: 'gearOn', i: 0, on: false }), 'switch gear 0 off');
+  ok(s.auto.gearOn[0] === false && s.auto.gearOn[1] === true, 'only that switch moved');
+  ok(!act(0) && L.autoInstalled(s, 'gear', 0), 'switched off: inactive but still installed');
+  I.act(s, { k: 'setAuto', key: 'gearOn', i: 0, on: true });
+  ok(act(0), 'back on');
+  I.act(s, { k: 'setAuto', key: 'gearOn', i: 0 });
+  eq(s.auto.gearOn[0], false, 'on omitted toggles');
+  I.act(s, { k: 'setAuto', key: 'gearOn', i: 0 });
+  eq(s.auto.gearOn[0], true, 'and toggles back');
+  I.act(s, { k: 'setAuto', key: 'globalOn', id: 'oil', on: false });
+  ok(s.auto.globalOn.oil === false && !actG('oil') && L.autoInstalled(s, 'global', 'oil'), 'global switch off');
+  I.act(s, { k: 'setAuto', key: 'globalOn', id: 'oil', on: 'yes' });
+  eq(s.auto.globalOn.oil, true, 'truthy on is coerced to true');
+  // junk targets are refused and never create fields
+  const snap0 = JSON.stringify(s.auto);
+  ok(!I.act(s, { k: 'setAuto', key: 'gearOn', i: 8, on: false }) && !I.act(s, { k: 'setAuto', key: 'gearOn', i: '0', on: false }) && !I.act(s, { k: 'setAuto', key: 'gearOn', on: false }), 'bad gear index refused');
+  ok(!I.act(s, { k: 'setAuto', key: 'globalOn', id: 'nope', on: false }) && !I.act(s, { k: 'setAuto', key: 'globalOn', on: false }), 'bad global id refused');
+  ok(!I.can(s, { k: 'setAuto', key: 'gearOn', i: 99 }) && !I.can(s, { k: 'setAuto', key: 'globalOn', id: 'x' }), 'can: bad targets');
+  ok(!I.act(s, { k: 'setAuto', key: 'gearOn', patch: { on: false } }) && JSON.stringify(s.auto) === snap0, 'a patch cannot reach the switch arrays');
+  // the old keys keep working
+  I.act(s, { k: 'setAuto', key: 'rewind', patch: { on: true, mode: 'time', value: 30 } });
+  ok(s.auto.rewind.on && s.auto.rewind.mode === 'time' && s.auto.rewind.value === 30, 'rewind setAuto still works');
+  I.act(s, { k: 'setAuto', key: 'temper', patch: { on: false } });
+  eq(s.auto.temper.on, false, 'temper setAuto still works');
+
+  // the Vertebrae install everything for free (mods mean "every one is installed")
+  const v = fresh(); vert(v, 1);
+  eq(I.mods(v).autoGears, 1, 'Vertebra: autoGears');
+  ok([0, 1, 2, 3, 4, 5, 6, 7].every(i => L.autoGearActive(v, i) && L.autoInstalled(v, 'gear', i)), 'every gear auto-buyer is installed and active');
+  ok(B.GLOBAL_ORDER.every(id => !L.autoGlobalActive(v, id) && !L.autoInstalled(v, 'global', id)), 'but no global one');
+  ok(I.info(v, { k: 'autobuy', kind: 'gear', i: 0 }).max && !I.can(v, { k: 'autobuy', kind: 'gear', i: 0 }), 'a granted auto-buyer cannot be bought again');
+  ok(v.autoOwn.gears.every(x => !x), 'and s.autoOwn is untouched');
+  I.act(v, { k: 'setAuto', key: 'gearOn', i: 3, on: false });
+  ok(!L.autoGearActive(v, 3) && L.autoGearActive(v, 2) && L.autoInstalled(v, 'gear', 3), 'the switch still works on a granted one');
+  const w = fresh(); vert(w, 3);
+  eq(I.mods(w).autoGlobals, 1, 'Vertebra: autoGlobals (Vertebrae stack, so the gear one too)');
+  ok(B.GLOBAL_ORDER.every(id => L.autoGlobalActive(w, id)) && L.autoGearActive(w, 0), 'every global one');
+  ok(B.GLOBAL_ORDER.every(id => L.autoInstalled(w, 'global', id)) && I.info(w, { k: 'autobuy', kind: 'global', id: 'esc' }).max, 'installed, and not for sale');
+  // noAuto silences everything, installed or granted
+  v.journeys.active = 'j6'; v.autoOwn.globals.bell = true; I.dirty(v);
+  ok(!L.autoGearActive(v, 0) && !L.autoGlobalActive(v, 'bell'), 'noAuto: nothing is active');
+  ok(!L.autoInstalled(v, 'gear', 0) && L.autoInstalled(v, 'global', 'bell'), 'noAuto: a granted one reads uninstalled (flag zeroed), an owned one stays installed');
+  // out-of-range queries are simply false
+  ok(!L.autoGearActive(s, 9) && !L.autoGlobalActive(s, 'zzz') && !L.autoInstalled(s, 'gear', -1) && !L.autoInstalled(s, 'nope', 0), 'unknown targets are false');
+  // counts and interval for the UI
+  const f = fresh();
+  ok(L.autoFitted(f).n === 0 && L.autoFitted(f).of === 12, 'autoFitted: 0 of 12');
+  f.autoOwn.gears[0] = true; f.autoOwn.gears[4] = true; f.autoOwn.globals.esc = true; I.dirty(f);
+  eq(L.autoFitted(f).n, 3, 'autoFitted counts what is installed');
+  vert(f, 1);
+  eq(L.autoFitted(f).n, 8 + 1, 'and what a Vertebra grants (8 gears + the owned Escapement)');
+  eq(L.autoInterval(f), B.AUTO_INTERVAL, 'interval: base');
+  f.workshop.hand = 1; I.dirty(f);
+  eq(L.autoInterval(f), B.AUTO_INTERVAL * 0.5, 'interval: the Hand halves it');
+  f.workshop.apprentice = 1; I.dirty(f);
+  eq(L.autoInterval(f), B.AUTO_INTERVAL * 0.25, 'interval: the Apprentice halves it again');
+  f.creatures.fox = true; I.dirty(f);
+  eq(L.autoInterval(f), B.STEP, 'interval never below one step');
+}
+
+section('per-item auto-buyers: the automation pass');
+{
+  // gears 0 and 2 installed, gear 1 not: gear 1 is never auto-bought, the others are
+  let s = fresh();
+  [0, 1, 2, 3].forEach(i => { s.trains.main[i].lvl = 10; });
+  s.autoOwn.gears[0] = true; s.autoOwn.gears[2] = true; give(s, 1e30);
+  run(s, B.AUTO_INTERVAL * 1.1);
+  ok(s.trains.main[0].lvl === 11 && s.trains.main[2].lvl === 11, 'installed gears 0 and 2 buy');
+  ok(s.trains.main[1].lvl === 10 && s.trains.main[3].lvl === 10, 'uninstalled gears 1 and 3 do not');
+  run(s, 3);
+  ok(s.trains.main[1].lvl === 10 && s.trains.main[3].lvl === 10 && s.trains.main[0].lvl > 11, 'never, however long it runs');
+  // an unowned, unbuyable gear does not stop the ones after it from being served only when they are active
+  s = fresh(); s.trains.main[0].lvl = 10; s.autoOwn.gears[1] = true; give(s, 1e30); I.dirty(s);
+  run(s, B.AUTO_INTERVAL * 1.1);
+  eq(s.trains.main[0].lvl, 10, 'Heart not fitted: stays');
+  eq(s.trains.main[1].lvl, 1, 'but the Second Wheel (fitted) buys its first level when unlocked');
+  // switching gear 0 off stops it, the rest carry on
+  s = fresh(); [0, 1].forEach(i => { s.trains.main[i].lvl = 10; s.autoOwn.gears[i] = true; }); give(s, 1e30); I.dirty(s);
+  I.act(s, { k: 'setAuto', key: 'gearOn', i: 0, on: false });
+  run(s, B.AUTO_INTERVAL * 1.1);
+  ok(s.trains.main[0].lvl === 10 && s.trains.main[1].lvl === 11, 'gear 0 switched off: it stops, gear 1 does not');
+  run(s, 3);
+  eq(s.trains.main[0].lvl, 10, 'and keeps standing still');
+  I.act(s, { k: 'setAuto', key: 'gearOn', i: 0, on: true });
+  run(s, B.AUTO_INTERVAL * 1.1);
+  ok(s.trains.main[0].lvl > 10, 'switched back on: it resumes');
+  // the old master switch no longer matters
+  s = fresh(); s.trains.main[0].lvl = 10; s.autoOwn.gears[0] = true; s.auto.gears.on = false; give(s, 1e30); I.dirty(s);
+  run(s, B.AUTO_INTERVAL * 1.1);
+  eq(s.trains.main[0].lvl, 11, 's.auto.gears.on is no longer a master switch');
+
+  // globals: only the installed and switched-on ones, in BAL.GLOBAL_ORDER
+  s = fresh(); s.autoOwn.globals.ratchet = true; s.autoOwn.globals.esc = true; give(s, 1000); I.dirty(s);
+  run(s, B.AUTO_INTERVAL * 1.1);
+  ok(s.globals.ratchet === 1 && s.globals.esc === 0 && s.globals.bell === 0 && s.globals.oil === 0, 'ratchet bought; esc unaffordable here; bell and oil not fitted');
+  give(s, 1e30);
+  run(s, B.AUTO_INTERVAL * 1.1);
+  ok(s.globals.esc >= 1 && s.globals.bell === 0 && s.globals.oil === 0, 'esc when it can afford it; the unfitted two never');
+  I.act(s, { k: 'setAuto', key: 'globalOn', id: 'ratchet', on: false });
+  const rl = s.globals.ratchet, el = s.globals.esc;
+  run(s, 3);
+  ok(s.globals.ratchet === rl && s.globals.esc > el, 'ratchet switched off stops; esc carries on');
+  // order: with ticks for just one purchase, the earlier global in GLOBAL_ORDER is served first
+  s = fresh(); fitGlobals(s); give(s, B.GLOBALS.bell.base * 1.01 + B.GLOBALS.ratchet.base * 0.2); I.dirty(s);
+  run(s, B.AUTO_INTERVAL * 1.1);
+  ok(s.globals.bell === 1 && s.globals.ratchet === 0, 'GLOBAL_ORDER respected');
+
+  // bulk (Fox: autoBulk and instant): the budget is split over the ACTIVE globals only
+  const T = 1e12;
+  s = fresh(); s.creatures.fox = true; s.autoOwn.globals.bell = true; s.autoOwn.globals.esc = true; give(s, T); I.dirty(s);
+  eq(I.mods(s).autoBulk, 1, 'Fox: autoBulk');
+  I.sim.step(s, B.STEP);
+  ok(s.globals.ratchet === 0 && s.globals.oil === 0, 'bulk: unfitted globals get nothing');
+  ok(s.globals.bell > 1 && s.globals.esc >= 0, 'bulk: the Bell got a share');
+  const bellSpent = B.GLOBALS.bell.base * (Math.pow(B.GLOBALS.bell.growth, s.globals.bell) - 1);
+  ok(bellSpent > T / 4 * 0.999 && bellSpent <= T / 2 * 1.001, 'bulk: the Bell was offered half the budget (two active), not a quarter (spent ' + bellSpent.toExponential(3) + ')');
+  ok(s.res.ticks.gt(0), 'bulk: Ticks left over');
+  // the same with every global fitted: a quarter each
+  s = fresh(); s.creatures.fox = true; fitGlobals(s); give(s, T); I.dirty(s);
+  I.sim.step(s, B.STEP);
+  const bell4 = B.GLOBALS.bell.base * (Math.pow(B.GLOBALS.bell.growth, s.globals.bell) - 1);
+  ok(bell4 <= T / 4 * 1.001 && bell4 > T / 8 * 0.999, 'bulk: with all four fitted the Bell gets a quarter (spent ' + bell4.toExponential(3) + ')');
+  // a switched-off global is out of the split too
+  s = fresh(); s.creatures.fox = true; fitGlobals(s); ['ratchet', 'oil', 'esc'].forEach(id => { s.auto.globalOn[id] = false; }); give(s, T); I.dirty(s);
+  I.sim.step(s, B.STEP);
+  const bell1 = B.GLOBALS.bell.base * (Math.pow(B.GLOBALS.bell.growth, s.globals.bell) - 1);
+  ok(bell1 > T / 2 * 1.001 && s.globals.ratchet === 0 && s.globals.oil === 0 && s.globals.esc === 0, 'bulk: a lone active global gets the whole budget (spent ' + bell1.toExponential(3) + ')');
+
+  // Vertebrae: install everything
+  s = fresh(); vert(s, 25); give(s, 1e40); s.trains.main[0].lvl = 1; I.dirty(s);
+  run(s, B.AUTO_INTERVAL * 1.1);
+  ok(s.trains.main[0].lvl === B.BASE_CAP && B.GLOBAL_ORDER.every(id => s.globals[id] > 0), 'Vertebra 25 installs every gear and global auto-buyer for free');
+  s = fresh(); vert(s, 1); s.trains.main[0].lvl = 10; give(s, 1e30); I.dirty(s);
+  run(s, B.AUTO_INTERVAL * 1.1);
+  ok(s.trains.main[0].lvl === 11 && B.GLOBAL_ORDER.every(id => s.globals[id] === 0), 'autoGears alone: gears yes, globals no');
+  I.act(s, { k: 'setAuto', key: 'gearOn', i: 0, on: false });
+  run(s, 2);
+  eq(s.trains.main[0].lvl, 11, 'the switch works on a granted gear auto-buyer');
+  s = fresh(); vert(s, 3); give(s, 1e30); s.trains.main[0].lvl = 10; I.dirty(s);
+  I.act(s, { k: 'setAuto', key: 'gearOn', i: 0, on: false });
+  run(s, B.AUTO_INTERVAL * 1.1);
+  ok(s.trains.main[0].lvl === 10 && B.GLOBAL_ORDER.every(id => s.globals[id] === 1), 'autoGlobals: globals buy; a gear switched off does not');
+
+  // challenges: noAuto silences owned auto-buyers; the Dream of One Hand too
+  s = fresh(); fitGears(s); fitGlobals(s); s.trains.main[0].lvl = 1; give(s, 1e9); s.dreams.active = 'd3'; I.dirty(s);
+  eq(I.mods(s).noAuto, 1, 'Dream of One Hand: noAuto');
+  run(s, 3);
+  ok(s.trains.main[0].lvl === 1 && B.GLOBAL_ORDER.every(id => s.globals[id] === 0), 'nothing auto-buys under noAuto');
+  s.dreams.active = null; I.dirty(s);
+  run(s, 1);
+  ok(s.trains.main[0].lvl > 1, 'and it works again afterwards (nothing was lost)');
+
+  // Workshop upgrades alone buy nothing; they only speed the buyers up
+  s = fresh(); s.workshop.hand = 1; s.workshop.apprentice = 1; s.trains.main[0].lvl = 10; give(s, 1e30); I.dirty(s);
+  run(s, 5);
+  ok(s.trains.main[0].lvl === 10 && B.GLOBAL_ORDER.every(id => s.globals[id] === 0), 'the Hand and the Apprentice install no auto-buyer');
+  s = fresh(); s.trains.main[0].lvl = 10; s.autoOwn.gears[0] = true; give(s, 1e30); I.dirty(s);
+  run(s, B.AUTO_INTERVAL * 2.05);
+  const slow = s.trains.main[0].lvl - 10;
+  s = fresh(); s.workshop.hand = 1; s.trains.main[0].lvl = 10; s.autoOwn.gears[0] = true; give(s, 1e30); I.dirty(s);
+  run(s, B.AUTO_INTERVAL * 2.05);
+  eq(slow, 2, 'two passes in two intervals'); eq(s.trains.main[0].lvl - 10, 4, 'the Hand doubles the pass rate');
+
+  // an installed buyer is not wasted before anything is installed: nothing installed keeps one pass banked
+  s = fresh(); run(s, 5);
+  ok(s.auto.gears.t <= B.AUTO_INTERVAL + 1e-9, 'nothing installed: timer capped at one interval');
+  s.trains.main[0].lvl = 10; give(s, 1e9); s.autoOwn.gears[0] = true; I.dirty(s);
+  I.sim.step(s, B.STEP);
+  eq(s.trains.main[0].lvl, 11, 'installing one acts on the very next step (a pass was banked)');
+}
+
+section('per-item auto-buyers: resets');
+{
+  const mk = () => {
+    const s = fresh();
+    s.autoOwn.gears[1] = true; s.autoOwn.gears[6] = true; s.autoOwn.globals.ratchet = true;
+    s.auto.gearOn[1] = false; s.auto.globalOn.esc = false;
+    s.tot.ticksRewind = BN.from(4e10); s.tot.ticksOverhaul = BN.from(1e45); s.workshop.mainspring = 2; I.dirty(s);
+    return s;
+  };
+  const kept = (s, msg) => ok(s.autoOwn.gears[1] && s.autoOwn.gears[6] && !s.autoOwn.gears[0] && s.autoOwn.globals.ratchet && !s.autoOwn.globals.bell, msg);
+  const cleared = (s, msg) => ok(s.autoOwn.gears.length === 8 && s.autoOwn.gears.every(v => v === false) && B.GLOBAL_ORDER.every(id => s.autoOwn.globals[id] === false), msg);
+  const switches = (s, msg) => ok(s.auto.gearOn[1] === false && s.auto.gearOn[0] === true && s.auto.globalOn.esc === false && s.auto.globalOn.bell === true, msg);
+
+  let s = mk();
+  ok(I.act(s, { k: 'rewind' }), 'rewind');
+  kept(s, 'Rewind keeps the installed auto-buyers'); switches(s, 'Rewind keeps the switches');
+  ok(s.workshop.mainspring === 2, '(and the Workshop)');
+
+  s = mk();
+  ok(I.act(s, { k: 'overhaul' }), 'overhaul');
+  cleared(s, 'Overhaul clears the installed auto-buyers with the Workshop'); switches(s, 'Overhaul never resets the switches');
+  ok(!s.workshop.mainspring, '(the Workshop is gone too)');
+  ok(Array.isArray(s.autoOwn.gears) && s.autoOwn.gears !== mk().autoOwn.gears, 'autoOwn is a fresh structure');
+
+  s = mk(); vert(s, 12);
+  eq(I.mods(s).keepWorkshop, 1, 'Vertebra: keepWorkshop');
+  s.tot.ticksOverhaul = BN.from(1e45);
+  ok(I.act(s, { k: 'overhaul' }), 'overhaul with keepWorkshop');
+  kept(s, 'keepWorkshop: Overhaul keeps the auto-buyers'); switches(s, 'and the switches'); ok(s.workshop.mainspring === 2, 'and the Workshop');
+
+  s = mk(); vert(s, 12);
+  L.reset(s, 'awaken');
+  cleared(s, 'Awaken clears them even with keepWorkshop (it always clears the Workshop)'); switches(s, 'Awaken never resets the switches');
+
+  s = mk();
+  L.reset(s, 'awaken');
+  cleared(s, 'Awaken clears'); switches(s, 'switches survive');
+
+  // a Journey start is an Overhaul reset: it clears like the Workshop does, and a Vertebra keeps both
+  s = mk(); s.tot.ticksOverhaul = BN.from(1e45); I.dirty(s);
+  L.reset(s, 'overhaul', { noGain: true });
+  cleared(s, 'a challenge entry clears exactly like Overhaul'); switches(s, 'switches survive');
+  s = mk(); vert(s, 12);
+  L.reset(s, 'overhaul', { noGain: true });
+  kept(s, 'a challenge entry with keepWorkshop keeps the auto-buyers');
+
+  // the switches are never reset, and the cleared set is re-buyable
+  s = mk(); L.reset(s, 'overhaul');
+  s.trains.main[1].lvl = 1; setRes(s, 'cogs', 50); I.dirty(s);
+  ok(I.act(s, { k: 'autobuy', kind: 'gear', i: 1 }) && s.autoOwn.gears[1], 'after the clear an auto-buyer can be bought again');
+  ok(s.auto.gearOn[1] === false && !L.autoGearActive(s, 1), 'and it comes back switched off, as the player left it');
 }
 
 section('determinism and sanity');

@@ -87,6 +87,8 @@ All resource values are BN. Plain JSON-able apart from BN (serialised via `toJSO
   crank: { held: false, momentum: 0 },             // momentum 0..1
   overwind: { charge: 0, hold: 0, active: 0 },     // charge 0..1 (1 = ready), hold secs held, active secs left
   workshop: { /* id: level */ },
+  autoOwn: { gears: [false x8], globals: { bell: false, ratchet: false, oil: false, esc: false } },
+     // installed per-item auto-buyers (bought with Cogs); part of the Workshop layer: cleared whenever the Workshop is
   built: 0,                                         // number of body parts built, in BAL.PARTS order (0..7)
   chambers: [0, 0, 0, 0],
   warp: { on: false, factor: 2 },
@@ -96,7 +98,8 @@ All resource values are BN. Plain JSON-able apart from BN (serialised via `toJSO
   creatures: { /* id: true */ },
   lucid: false,
   counts: { rewinds: 0, overhauls: 0, awakens: 0, golden: 0, overwinds: 0, tempers: 0 },
-  auto: { gears: {on: true, t: 0}, globals: {on: true, t: 0}, temper: {on: true}, trains: {on: true, t: 0}, parts: {on: true},
+  auto: { gearOn: [true x8], globalOn: { bell: true, ratchet: true, oil: true, esc: true },   // the player's per-item switches; never reset
+          gears: {on: true, t: 0}, globals: {on: true, t: 0}, temper: {on: true}, trains: {on: true, t: 0}, parts: {on: true},
           rewind:   { on: false, mode: 'gain', value: 2 },     // 'gain': rewind when Cog gain >= value x current Cogs (min 1); 'time': every value seconds
           overhaul: { on: false, mode: 'gain', value: 2 } },   // same, for Blueprints
   buyMode: 1,                                       // 1 | 10 | 'max'
@@ -208,7 +211,8 @@ Each module registers handlers: `I.actions[k] = fn(s, a)`, `I.costs[k]`, `I.cans
 | `global` | `id, n` | core | buy global upgrade levels |
 | `rewind` / `overhaul` / `awaken` | | layers | perform the reset if available |
 | `workshop` | `id` | layers | buy one Workshop level |
-| `setAuto` | `key, patch` | layers | shallow-merge patch into `s.auto[key]` |
+| `autobuy` | `kind:'gear', i` or `kind:'global', id` | layers | buy one per-item auto-buyer with Cogs (sets `s.autoOwn`) |
+| `setAuto` | `key, patch` · or `key:'gearOn', i, on` · or `key:'globalOn', id, on` | layers | shallow-merge patch into `s.auto[key]` (`on`, `mode`, `value` only); the `gearOn`/`globalOn` forms flip one auto-buyer's switch (`on` omitted toggles) |
 | `build` | | body | build the next body part (`BAL.PARTS[s.built]`) |
 | `chamber` | `i` | body | buy one Chamber level with Pulse |
 | `warp` | `on?, factor?` | body | toggle/set time warp |
@@ -242,9 +246,23 @@ I.util.clone(s)                   deep copy incl. BN, without `_` caches
 I.dirty(s)
 ```
 
+Per-item auto-buyers (05, action `autobuy`): one for each main gear (`BAL.AUTO_GEAR_COST[i]` Cogs) and one for each
+global upgrade (`BAL.AUTO_GLOBAL_COST[id]` Cogs), installed in `s.autoOwn` and switched on/off in `s.auto.gearOn[i]` /
+`s.auto.globalOn[id]` (default on). `I.info`: `max` when installed (owned **or** granted by the mods below); `locked`
+is `'No automation in this challenge'` under `M.noAuto`, and for a gear `'Own this gear first'` when it has level 0 or is not
+usable under `M.gearLimit`; a global is never locked otherwise. `n` is 1 when it can be afforded, else 0. Emits
+`buy {k:'autobuy', kind, i|id, n:1}`. `I.econ.pct` of it is always 0. The Workshop's Hand and Apprentice no longer
+install anything: each is `autoInt ×0.5` ("auto-buyers work twice as fast"). `M.autoGears` / `M.autoGlobals` (the Vertebrae) mean
+*every gear / every global auto-buyer is installed for free*.
+
 Layers API (05): `I.layers.cogGain(s)`, `bpGain(s)`, `sparkGain(s)` -> BN gain if reset now;
 `I.layers.canRewind(s)`, `canOverhaul(s)`, `canAwaken(s)`; `I.layers.reset(s, tier, opts)` with tier
 `'rewind'|'overhaul'|'awaken'` and `opts.noGain` for challenge starts/exits; `I.layers.workshopCost(s, id)`.
+Auto-buyer queries (UI and bot read these, never the raw fields):
+`I.layers.autoInstalled(s, kind, key)` (`kind` `'gear'` + index, or `'global'` + id) -> owned in `s.autoOwn` **or** granted by
+`M.autoGears` / `M.autoGlobals`; `I.layers.autoGearActive(s, i)` / `autoGlobalActive(s, id)` -> installed **and** the player's
+switch is on **and** not `M.noAuto` (the one rule the automation pass uses); `I.layers.autoFitted(s)` -> `{ n, of }` (installed
+count over all 12, for "5 of 12 fitted"); `I.layers.autoInterval(s)` -> seconds between passes (`max(STEP, AUTO_INTERVAL * M.autoInt)`).
 Reset rules:
 - Keeps and start values: the keep flags (`keepGlobals keepTemper keepLvl keepWorkshop keepChambers keepMind
   keepSpine`) are read from the mods **without** any Journey/Dream rules (starting the Dream of Waking, whose
@@ -265,13 +283,18 @@ Reset rules:
   (unless `M.keepSpine`), Workshop always. Journeys done, Dreams done, creatures, `lucid`, stats, settings survive.
   The new run is seeded only from what survives: `startTicks` (Workshop) is 0, and `startGears`/`startCogs`
   (Vertebrae) apply only when `M.keepSpine` (the Owl) keeps the Vertebrae.
+- Installed auto-buyers (`s.autoOwn`) belong to the Workshop layer: **Rewind keeps them**; Overhaul (and a Journey start,
+  which is an Overhaul reset) and Awaken clear them exactly when they clear the Workshop (kept on Overhaul when
+  `M.keepWorkshop`; Awaken always clears). The player's switches (`auto.gearOn/globalOn`) are never reset.
 - Each reset emits `reset {tier, gain}`, zeroes that tier's `time.*` clock, updates `stats.fast*`,
   bumps `counts`, and calls `I.dirty`.
-Automation hook (05): every `AUTO_INTERVAL * M.autoInt` s (never faster than one step): if `M.autoGears`
-and `auto.gears.on`, buy gear levels on main, innermost first, 1 level per gear per pass (max when
-`M.autoBulk`); same for globals in `GLOBAL_ORDER`; `M.autoTrains` buys body-train gears; `M.autoParts`
-builds parts; `M.autoTemper` Tempers any gear at cap; `M.autoRewind`/`M.autoOverhaul` fire by the
-player's `s.auto.rewind/overhaul` settings. Auto-Rewind/Overhaul never fire inside the first 0.5 s of a run.
+Automation hook (05): every `AUTO_INTERVAL * M.autoInt` s (never faster than one step) one pass runs, in this fixed order:
+auto-Overhaul, auto-Rewind (by the player's `s.auto.rewind/overhaul` settings), auto-Temper (`M.autoTemper`), **gears** on
+main from the Heart outward (1 level per gear per pass, max when `M.autoBulk`) but only gears whose
+`autoGearActive(s, i)`; **globals** in `GLOBAL_ORDER`, only those with `autoGlobalActive(s, id)` (with `M.autoBulk` the budget is
+split across the *active* globals only); `M.autoTrains` buys body-train gears; `M.autoParts` builds parts.
+`s.auto.gears.on` / `s.auto.globals.on` are no longer master switches (their `t` still holds the timer). Under `M.noAuto`
+nothing auto-buys. Auto-Rewind/Overhaul never fire inside the first 0.5 s of a run.
 At most `MAX_PASSES` (20) passes per step; a reset ends its pass and the next pass buys. The first-time
 `unlock {what:'rewind'|'overhaul'|'awaken'}` is not consumed during offline catch-up: it fires on the first live step.
 
@@ -305,6 +328,11 @@ again is not credited twice; nothing is credited until real time passes it), exc
 ahead is treated as a broken clock and repaired. `store` follows the same rule. `parse` revives `{m, e}` objects
 with a fractional exponent by folding the fraction into the mantissa (`BN.from` never yields a non-integer `e`).
 localStorage key `idol.save.v1`, plus a rolling `idol.save.bak`.
+Save migration: a save without `autoOwn` (made before per-item auto-buyers) that has `workshop.hand >= 1` gets every gear
+auto-buyer installed, `workshop.apprentice >= 1` every global one; an old master switch (`auto.gears.on` / `auto.globals.on`)
+that was off becomes all-off per-item switches whether or not the Hand / Apprentice is owned (it also governed
+Vertebra-granted auto-buyers). A save that has `autoOwn` is never migrated. The new fields are sanitised by
+the template merge: arrays keep length 8, unknown ids are dropped, non-booleans fall back to the default.
 
 ## 7. Events (`I.emit`) — audio, fx and UI subscribe; logic never calls them directly
 

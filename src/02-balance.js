@@ -60,18 +60,23 @@
   /* cost(level n -> n+1) = cost * growth^n. max = level cap (1 = one-off). */
   B.WORKSHOP = [
     { id: 'mainspring', name: 'Tempered Mainspring', desc: 'Ticks ×1.5 per level',                        cost: 1,     growth: 25,  max: 40,  eff: [['tick', function (n) { return p(1.5, n); }]] },
-    { id: 'hand',       name: "Clockmaker's Hand",   desc: 'Auto-buyer: buys gear levels for you',        cost: 1,     growth: 1,   max: 1,   eff: [['autoGears', function () { return 1; }]] },
+    { id: 'hand',       name: "Clockmaker's Hand",   desc: 'Auto-buyers work twice as fast',              cost: 1,     growth: 1,   max: 1,   eff: [['autoInt', function () { return 0.5; }]] },
     { id: 'wound',      name: 'Wound Tight',         desc: 'Start each Rewind with Ticks in the barrel',  cost: 6,     growth: 20,  max: 6,   eff: [['startTicks', function (n) { return p(10, 1 + 2 * n); }]] },
     { id: 'fineoil',    name: 'Fine Oil',            desc: 'All gears ×1.1 faster per level',             cost: 3,     growth: 20,  max: 25,  eff: [['speed', function (n) { return p(1.1, n); }]] },
     { id: 'jewels',     name: 'Jewel Bearings',      desc: 'Multiplier gain ×1.3 per level',              cost: 8,     growth: 15,  max: 25,  eff: [['gain', function (n) { return p(1.3, n); }]] },
     { id: 'finecut',    name: 'Fine-Cut Teeth',      desc: 'Cascade teeth ×1.3 per level',                cost: 15,    growth: 6,   max: 20,  eff: [['teeth', function (n) { return p(1.3, n); }]] },
-    { id: 'apprentice', name: 'The Apprentice',      desc: 'Auto-buyer: buys global upgrades for you',    cost: 30,    growth: 1,   max: 1,   eff: [['autoGlobals', function () { return 1; }]] },
+    { id: 'apprentice', name: 'The Apprentice',      desc: 'Auto-buyers work twice as fast again',        cost: 30,    growth: 1,   max: 1,   eff: [['autoInt', function () { return 0.5; }]] },
     { id: 'twinbarrel', name: 'Twin Barrel',         desc: 'Overwind ×2 stronger and 5s longer',          cost: 60,    growth: 1,   max: 1,   eff: [['owPow', function () { return 2; }], ['owDur', function () { return 5; }]] },
     { id: 'cogmemory',  name: 'Cog Memory',          desc: 'Unspent Cogs multiply Ticks',                 cost: 5e3,   growth: 1,   max: 1,   eff: [['tick', function (n, s) { var l = 1 + s.res.cogs.l1p(); return l * l; }]] },
     { id: 'gilded',     name: 'Gilded Luck',         desc: 'Golden Cogs roll twice as often, buffs last twice as long', cost: 1e3,   growth: 1,   max: 1,   eff: [['goldFreq', function () { return 2; }], ['goldDur', function () { return 2; }]] },
     { id: 'annealing',  name: 'Annealing',           desc: 'Every gear level cap +5',                     cost: 3e4,   growth: 1,   max: 1,   eff: [['capAdd', function () { return 5; }]] },
     { id: 'compound',   name: 'Compound Interest',   desc: 'Cogs ×1.3 per level',                         cost: 50,    growth: 8,   max: 25,  eff: [['cogs', function (n) { return p(1.3, n); }]] }
   ];
+  /* Per-item auto-buyers, bought with Cogs and switched on/off one by one (CONTRACT section 6). The Vertebrae's
+     M.autoGears / M.autoGlobals mean "every one of these is installed for free". */
+  /* prices: PACING.md "Per-item auto-buyers bought with Cogs" (only the Heart..Centre ladder and the globals bite) */
+  B.AUTO_GEAR_COST = [1, 4, 15, 50, 150, 1e3, 1e4, 1e5];             // Cogs, index = main gear
+  B.AUTO_GLOBAL_COST = { bell: 25, ratchet: 50, oil: 100, esc: 200 }; // Cogs, by global id
   B.AUTO_INTERVAL = 0.25;     // seconds between auto-buyer passes before Grip (x M.autoInt), floor = one sim step
 
   /* ---------- layer 2: Overhaul -> Blueprints -> body parts ---------- */
@@ -141,9 +146,9 @@
 
   /* Spine: Vertebrae unlock by lifetime Overhaul count once the Spine is built. */
   B.VERTEBRAE = [
-    { at: 4,   desc: 'Gear auto-buyer is always installed',            eff: [['autoGears', function () { return 1; }]] },
+    { at: 4,   desc: 'Every gear auto-buyer is installed for good',            eff: [['autoGears', function () { return 1; }]] },
     { at: 8,   desc: 'Begin every run with 2 gears at level 10',       eff: [['startGears', function () { return 2; }]] },
-    { at: 12,  desc: 'Global auto-buyer is always installed',          eff: [['autoGlobals', function () { return 1; }]] },
+    { at: 12,  desc: 'Every global auto-buyer is installed for good',          eff: [['autoGlobals', function () { return 1; }]] },
     { at: 16,  desc: 'Rewind keeps your global upgrades',              eff: [['keepGlobals', function () { return 1; }]] },
     { at: 20,  desc: 'Begin every run with 4 gears at level 10',       eff: [['startGears', function () { return 4; }]] },
     { at: 25,  desc: 'Ticks ×100',                                     eff: [['tick', function () { return 100; }]] },

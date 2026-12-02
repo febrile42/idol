@@ -117,6 +117,14 @@
     return t;
   }
 
+  /* installed per-item auto-buyers (they belong to the Workshop layer: Overhaul/Awaken clear them with it) */
+  I.newAutoOwn = function () {
+    var gears = [], globals = {}, k;
+    for (k = 0; k < B.GEARS.length; k++) gears.push(false);
+    for (k in B.GLOBALS) globals[k] = false;
+    return { gears: gears, globals: globals };
+  };
+
   I.newState = function (nowMs) {
     nowMs = nowMs || 0;
     var trains = { main: newTrain(B.GEARS.length, 1) };
@@ -134,6 +142,7 @@
       crank: { held: false, momentum: 0 },
       overwind: { charge: 0, hold: 0, active: 0 },
       workshop: {},
+      autoOwn: I.newAutoOwn(),
       built: 0,
       chambers: [0, 0, 0, 0],
       warp: { on: false, factor: 2 },
@@ -144,6 +153,8 @@
       lucid: false,
       counts: { rewinds: 0, overhauls: 0, awakens: 0, golden: 0, overwinds: 0, tempers: 0 },
       auto: {
+        gearOn: B.GEARS.map(function () { return true; }),            // the player's per-item switches: never reset
+        globalOn: { bell: true, ratchet: true, oil: true, esc: true },
         gears: { on: true, t: 0 }, globals: { on: true, t: 0 }, temper: { on: true }, trains: { on: true, t: 0 }, parts: { on: true },
         rewind: { on: false, mode: 'gain', value: 2 }, overhaul: { on: false, mode: 'gain', value: 2 }
       },

@@ -660,6 +660,7 @@
      is zero and so is the answer; pass `wound: true` in the action to judge it as if the crank were fully wound. */
   I.econ = I.econ || {};
   I.econ.pct = function (s, a) {
+    if (a.k === 'autobuy') return 0;                     // an auto-buyer changes no income; the UI still shows its cost
     var n = (a.k === 'gear' || a.k === 'global') ? wantOf(s, a) : '';
     var key = a.k + '|' + (a.t || '') + '|' + (a.i === undefined ? '' : a.i) + '|' + (a.id || '') + '|' + n + '|' + (a.res ? 1 : 0) + (a.wound ? 'w' : '');
     var bucket = Math.floor(s.time.played / 0.25);

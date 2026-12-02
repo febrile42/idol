@@ -158,8 +158,8 @@ function act(a) {
     bot.acts++;
     if (a.k !== 'setAuto') bot.lastBuyT = s.time.played;
     if (s.counts.rewinds === 0 && s.counts.overhauls === 0 && s.counts.awakens === 0 && ['gear', 'global', 'temper', 'pawl'].indexOf(a.k) >= 0) bot.buyT.push(s.time.played);
-    if (OPT.trace && a.k !== 'setAuto') trace(a.k + (a.t && a.t !== 'main' ? ' ' + a.t : '') + (a.i !== undefined ? ' #' + a.i : '') + (a.id ? ' ' + a.id : '') + (typeof ok === 'number' ? ' x' + ok : '') + (c ? '  for ' + fmtN(c.amt) + ' ' + c.res : '') + '   [rate 1e' + r2(I.sim.rate(s, 'main').log10()) + ' x' + r2(I.sim.rate(s, 'main').div(r0.max(1e-300)).toNumber()) + ']');
-  } else bot.denied++;
+    if (OPT.trace && a.k !== 'setAuto') trace(a.k + (a.kind ? ' ' + a.kind : '') + (a.t && a.t !== 'main' ? ' ' + a.t : '') + (a.i !== undefined ? ' #' + a.i : '') + (a.id ? ' ' + a.id : '') + (typeof ok === 'number' ? ' x' + ok : '') + (c ? '  for ' + fmtN(c.amt) + ' ' + c.res : '') + '   [rate 1e' + r2(I.sim.rate(s, 'main').log10()) + ' x' + r2(I.sim.rate(s, 'main').div(r0.max(1e-300)).toNumber()) + ']');
+  } else { bot.denied++; if (process.env.DEBUG_DENY) put('    DENY ' + fmtT(s.time.played) + ' ' + JSON.stringify(a)); }
   return ok;
 }
 function can(a) { return I.can(s, a); }
@@ -175,6 +175,39 @@ I.on('buy', d => {
   if (d.k === 'gear' && d.t === 'main' && !bot.seen['Gear ' + d.i + ' first bought']) mark('Gear ' + d.i + ' first bought');
   if (d.k === 'global' && !bot.seen['global:' + d.id]) { bot.seen['global:' + d.id] = true; novel('global ' + d.id); }
   if (d.k === 'gear' && d.t === 'main' && !bot.seen['gear:' + d.i]) { bot.seen['gear:' + d.i] = true; novel('gear ' + d.i); }
+});
+/* per-item auto-buyers: first fitting of each, the full set, and how long each Overhaul takes to re-fit them */
+bot.autoAt = {};                                      // 'g0'..'g7', 'bell'.. -> [time, rewinds] of the first fitting
+bot.refit = [];                                       // [overhaul #, seconds from that reset until all 12 were fitted again]
+bot.autoCan = {};                                     // first time each could be bought (gear owned this run, Cogs in hand)
+bot.ohFit = [];                                       // per plain Overhaul/Awaken before the Vertebrae: [count, fitted n at the reset, refit seconds or null]
+bot.fitN = 0;                                         // fitted count at the last decision (read at the next reset)
+function autoKey(d) { return d.kind === 'gear' ? 'g' + d.i : d.id; }
+function pollAuto() {
+  const f = L.autoFitted(s);
+  bot.fitN = f.n;
+  /* seconds this run in which some auto-buyer could be fitted (its gear owned) but the Cogs were short: the price at work */
+  let short = false;
+  for (const a of autoOrder()) {
+    const k = autoKey(a), inf = I.info(s, a);
+    if (!bot.autoCan[k] && can(a)) bot.autoCan[k] = [r2(s.time.played), s.counts.rewinds];
+    if (!inf.max && !inf.locked && !(inf.n > 0)) short = true;
+  }
+  if (short && bot.pollT !== undefined) bot.ohWait = (bot.ohWait || 0) + (s.time.played - bot.pollT);
+  bot.pollT = s.time.played;
+  const M = I.mods(s);
+  if (M.autoGears && !bot.seen['Vertebra: gear auto-buyers granted']) mark('Vertebra: gear auto-buyers granted');
+  if (M.autoGlobals && !bot.seen['Vertebra: global auto-buyers granted']) mark('Vertebra: global auto-buyers granted');
+}
+function allFitted() { const f = L.autoFitted(s); return f.n >= f.of; }
+I.on('buy', d => {
+  if (d.k !== 'autobuy') return;
+  const key = autoKey(d);
+  if (!bot.autoAt[key]) { bot.autoAt[key] = [r2(s.time.played), s.counts.rewinds]; mark('Auto-buyer ' + key + ' first fitted (Rewind ' + s.counts.rewinds + ')'); }
+  if (allFitted()) {
+    if (!bot.seen['All 12 auto-buyers fitted']) mark('All 12 auto-buyers fitted (Rewind ' + s.counts.rewinds + ')');
+    if (s.counts.overhauls >= 1 && bot.refitFrom !== undefined) { bot.ohRefit = Math.round(s.time.played - bot.refitFrom); bot.refit.push([s.counts.overhauls, bot.ohRefit]); bot.refitFrom = undefined; }
+  }
 });
 I.on('buy', d => {
   if (d.k === 'workshop') {
@@ -196,6 +229,13 @@ I.on('reset', d => {
   if (d.tier === 'overhaul' && bot.rewindsBeforeOverhaul === null) bot.rewindsBeforeOverhaul = s.counts.rewinds;
   bot.rwBest = 0;
   if (d.tier !== 'rewind') { bot.ohBest = 0; bot.capRunE = -1; bot.slOhE = -Infinity; }
+  if (d.tier !== 'rewind') {
+    /* the Overhaul (or Awaken) that just ended: how many were fitted, and how long the re-fit took (null: never finished) */
+    if (bot.ohStart !== undefined && bot.ohWasPlain) bot.ohFit.push([s.counts.overhauls, bot.fitN, bot.ohRefit === undefined ? null : bot.ohRefit, Math.round(bot.ohWait || 0), Math.round(t - bot.ohStart), t]);
+    bot.ohStart = t; bot.ohRefit = undefined; bot.ohWait = 0;
+    bot.ohWasPlain = !challengeActive() && !allFitted();     // only runs that start with something to re-fit count
+    bot.refitFrom = bot.ohWasPlain ? t : undefined;
+  }
   if (d.tier === 'rewind') {
     bot.rewindCount++;
     bot.earned = bot.earned.add(d.gain);
@@ -265,6 +305,12 @@ function bulkFor(costL, pot) {
   return room >= 3 ? 20 : room >= 2 ? 6 : room >= 1 ? 2 : 1;
 }
 
+/* x10 is all-or-nothing in the game: never ask for more levels than the purse reaches (Max says how many that is) */
+function fitN(a, want) {
+  const m = I.info(s, Object.assign({}, a, { n: 'max' }));
+  return Math.max(1, Math.min(want, m && m.n > 0 ? m.n : 1));
+}
+
 /* ---- main train purchases ---- */
 const FEED_PCT = 0.15;                 // stand-in instant value of a purchase that feeds the cascade
 const FEED_WINDOW = Math.log10(20);    // ... when it costs under ~20 s of income
@@ -274,7 +320,11 @@ function buyMainGreedy() {
   /* an attentive player still taps Max between auto-buyer passes: the Hand buys one level per gear per pass
      until Grip makes it bulk, so it never replaces the player's own buying */
   const M = I.mods(s);
-  const doGears = !(M.autoGears && M.autoBulk), doGlobals = !(M.autoGlobals && M.autoBulk);
+  /* a bulk auto-buyer leaves nothing for the player to do on its row; one buying a level per pass still does */
+  const handsOffGear = i => !!M.autoBulk && L.autoGearActive(s, i), handsOffGlobal = id => !!M.autoBulk && L.autoGlobalActive(s, id);
+  let doGears = false, doGlobals = false;
+  for (let i = 0; i < B.GEARS.length; i++) if (!handsOffGear(i)) doGears = true;
+  for (const id of B.GLOBAL_ORDER) if (!handsOffGlobal(id)) doGlobals = true;
   if (!doGears && !doGlobals) return 0;
   let bought = 0;
   /* save up for a newly unlocked gear when it is within a minute of income */
@@ -306,13 +356,13 @@ function buyMainGreedy() {
       if (score > bestScore) { bestScore = score; best = a; }
     };
     if (doGears) {
-      for (let i = 0; i < B.GEARS.length; i++) consider({ k: 'gear', t: 'main', i: i, n: 1 }, i >= 1, FEED_PCT);
+      for (let i = 0; i < B.GEARS.length; i++) if (!handsOffGear(i)) consider({ k: 'gear', t: 'main', i: i, n: 1 }, i >= 1, FEED_PCT);
     }
     if (doGlobals) {
-      for (const id of B.GLOBAL_ORDER) consider({ k: 'global', id: id, n: 1 }, id === 'ratchet', RATCHET_FLOOR);
+      for (const id of B.GLOBAL_ORDER) if (!handsOffGlobal(id)) consider({ k: 'global', id: id, n: 1 }, id === 'ratchet', RATCHET_FLOOR);
     }
     if (!best) break;
-    best.n = bulkFor(costLog(best), s.res.ticks);
+    best.n = fitN(best, bulkFor(costLog(best), s.res.ticks));
     if (!act(best)) break;
     bought++;
   }
@@ -339,25 +389,70 @@ function temperAll() {
   return n;
 }
 
-/* ---- Workshop: auto-buyers first, then cheapest-first ---- */
+/* ---- Cogs: per-item auto-buyers, then the Workshop cheapest-first ---- */
+/* the auto-buyers in the order an attentive player fits them: the Heart outward, then the Movements */
+function autoOrder() {
+  const out = [];
+  for (let i = 0; i < B.GEARS.length; i++) out.push({ k: 'autobuy', kind: 'gear', i: i });
+  for (const id of B.GLOBAL_ORDER) out.push({ k: 'autobuy', kind: 'global', id: id });
+  return out;
+}
+/* The next one to fit: the first in that order that is not installed and can be bought now. A gear's auto-buyer needs
+   that gear owned in this run, so after a Rewind the outer gears' are locked for a minute or two. For a gear already
+   reached this Overhaul the price is held back (reserve), but only while the Cogs in hand cover it: Cogs arrive in
+   ~x10 hauls at each Rewind, so sitting on leftovers that cannot buy it anyway would only starve the Workshop. */
+bot.ohGearMax = -1;                                   // outermost main gear owned at any time this Overhaul
+I.on('buy', d => { if (d.k === 'gear' && d.t === 'main' && d.i > bot.ohGearMax) bot.ohGearMax = d.i; });
+I.on('reset', d => { if (d.tier !== 'rewind') bot.ohGearMax = -1; });
+function nextAuto() {
+  let reserve = BN.ZERO;
+  for (const a of autoOrder()) {
+    const inf = I.info(s, a);
+    if (inf.max) continue;
+    if (inf.locked) {
+      if (a.kind === 'gear' && a.i <= bot.ohGearMax && !I.mods(s).noAuto && I.sim.usable(s, 'main', a.i)) {
+        const r = reserve.add(B.AUTO_GEAR_COST[a.i]);
+        if (s.res.cogs.gte(r)) reserve = r;
+      }
+      continue;
+    }
+    return { a: a, reserve: reserve };
+  }
+  return { a: null, reserve: reserve };
+}
+/* Greedy fits auto-buyers as soon as they are affordable, in order. The one thing it weighs them against is the
+   Tempered Mainspring (Ticks x1.5 a level): when the next Mainspring level is cheaper than the next auto-buyer, the
+   Mainspring goes first. Hand / Apprentice (auto-buyers faster) and the rest of the Workshop are cheapest-first after. */
+const AUTO_VS_SPRING = +(process.env.AUTO_VS_SPRING || 1);   // the Mainspring jumps the queue when it costs under this x the auto-buyer
 function buyWorkshop() {
   if (!(s.res.cogs.m !== 0)) return 0;
   let bought = 0;
-  for (let iter = 0; iter < 40; iter++) {
-    let pick = null;
-    for (const id of (GREEDY ? ['hand'] : ['hand', 'apprentice'])) {     // an attentive player buys for itself: the Apprentice waits its turn
-      if (can({ k: 'workshop', id: id })) { pick = id; break; }
+  for (let iter = 0; iter < 60; iter++) {
+    let pick = null, reserve = BN.ZERO;
+    const spare = c => s.res.cogs.sub(reserve).gte(c.amt);
+    if (GREEDY) {
+      const na = nextAuto();
+      reserve = na.reserve;
+      if (na.a) {
+        const ms = { k: 'workshop', id: 'mainspring' };
+        const ca = I.costOf(s, na.a), cm = can(ms) ? I.costOf(s, ms) : null;
+        if (cm && cm.amt.lt(ca.amt.mul(AUTO_VS_SPRING)) && spare(cm)) pick = ms;
+        else if (can(na.a) && spare(ca)) pick = na.a;
+        /* not affordable: the next haul will cover it, so the leftovers go to the Workshop below */
+      }
     }
     if (!pick) {
+      /* cheapest-first over the Workshop with what is not held back for an auto-buyer */
       let bc = Infinity;
       for (const w of B.WORKSHOP) {
         const a = { k: 'workshop', id: w.id };
         if (!can(a)) continue;
-        const c = I.costOf(s, a).amt.log10();
-        if (c < bc) { bc = c; pick = w.id; }
+        const c = I.costOf(s, a);
+        if (!spare(c)) continue;
+        if (c.amt.log10() < bc) { bc = c.amt.log10(); pick = a; }
       }
     }
-    if (!pick || !act({ k: 'workshop', id: pick })) break;
+    if (!pick || !act(pick)) break;
     bought++;
   }
   if (bought) bot.lastProgressT = s.time.played;
@@ -412,7 +507,7 @@ function buyBody(opts) {
         if (reserve > -Infinity && left.log10() < reserve && !(left.m === 0 && reserve === -Infinity)) {
           if (!(left.gte(BODY.partCost(s.built)))) break;
         }
-        a.n = bulkFor(costLog(a), s.res.blueprints);
+        a.n = bulkFor(costLog(a), s.res.blueprints);     // body trains keep the all-or-nothing x10 (it stops the spree while saving for a part)
         if (!act(a)) break;
         n++;
       }
@@ -578,6 +673,7 @@ function overhaulWanted() {
 /* ---------------------------------------------------------------- policies */
 function decideGreedy() {
   const M0 = I.mods(s);
+  pollAuto();
   tapGolden();
 
   /* the first seconds: crank until the Pawl is affordable, then buy it */
@@ -603,6 +699,7 @@ function decideGreedy() {
   else if (!autoRw && greedyRewindWanted()) act({ k: 'rewind' });
   maybeLeave();
 
+  pollAuto();
   buyWorkshop();
   temperAll();
   buyMainGreedy();
@@ -616,6 +713,7 @@ function decideGreedy() {
 
 /* sloppy: every 5 s, cheapest affordable thing, no Overwind, no Golden Cogs */
 function decideSloppy() {
+  pollAuto();
   if (!s.pawl) {
     I.sim.setHold(s, true);
   } else {
@@ -627,14 +725,17 @@ function decideSloppy() {
   else if (overhaulWanted() && act({ k: 'overhaul' })) { /* done */ }
   else if (sloppyRewindWanted() && act({ k: 'rewind' })) { /* done */ }
   maybeLeave();
+  pollAuto();
 
   for (let n = 0; n < 5; n++) {
     const cands = [];
     if (!s.pawl) cands.push({ k: 'pawl' });
     for (let i = 0; i < B.GEARS.length; i++) cands.push({ k: 'temper', i: i });
-    if (!M.autoGears) for (let i = 0; i < B.GEARS.length; i++) cands.push({ k: 'gear', t: 'main', i: i, n: 1 });
-    if (!M.autoGlobals) for (const id of B.GLOBAL_ORDER) cands.push({ k: 'global', id: id, n: 1 });
+    /* a casual player leaves a row alone once its auto-buyer is working */
+    for (let i = 0; i < B.GEARS.length; i++) if (!L.autoGearActive(s, i)) cands.push({ k: 'gear', t: 'main', i: i, n: 1 });
+    for (const id of B.GLOBAL_ORDER) if (!L.autoGlobalActive(s, id)) cands.push({ k: 'global', id: id, n: 1 });
     /* each resource is a separate pot: pick the cheapest in each, then do the one with the cheapest absolute cost */
+    for (const a of autoOrder()) cands.push(a);           // auto-buyers compete on price with the Workshop (both cost Cogs); listed first, a tie goes to them
     for (const w of B.WORKSHOP) cands.push({ k: 'workshop', id: w.id });
     if (can({ k: 'build' })) cands.push({ k: 'build' });
     /* a casual player saves for the next body part and lets a quarter of each Overhaul's Blueprints go to the trains */
@@ -659,7 +760,11 @@ function decideSloppy() {
     }
     if (!best) break;
     /* a casual player still uses the x10 / Max toggle when a level costs a sliver of the pot */
-    if (best.k === 'gear' || best.k === 'global') { const c = I.costOf(s, best); best.n = bulkFor(c.amt.log10(), best.t && best.t !== 'main' && BODY.nextPart(s) ? bot.slBudget : s.res[c.res]); }
+    if (best.k === 'gear' || best.k === 'global') {
+      const c = I.costOf(s, best), body = best.t && best.t !== 'main';
+      best.n = bulkFor(c.amt.log10(), body && BODY.nextPart(s) ? bot.slBudget : s.res[c.res]);
+      if (!body) best.n = fitN(best, best.n);
+    }
     const paid = I.costOf(s, best);
     if (!act(best)) break;
     if (best.k === 'gear' && best.t && best.t !== 'main' && paid) bot.slBudget = bot.slBudget.sub(paid.amt);
@@ -680,8 +785,9 @@ function stepSize(t) {
 }
 function decideInterval() {
   if (!GREEDY) return 5;
-  const M = I.mods(s);
-  return (M.autoGears && M.autoGlobals) ? 2 : 1;
+  for (let i = 0; i < B.GEARS.length; i++) if (!L.autoGearActive(s, i)) return 1;
+  for (const id of B.GLOBAL_ORDER) if (!L.autoGlobalActive(s, id)) return 1;
+  return 2;
 }
 
 function reached(what) {
@@ -850,6 +956,29 @@ function report(wall, stopReason) {
     }
     if (durs.length) put('CHAL ' + durs.join(' | '));
     put('TORW ' + bot.toRewind.join(' '));
+    /* first fitting of each auto-buyer (time, Rewinds done by then), and per Overhaul the seconds it took to re-fit all 12 */
+    put('AUTO ' + autoOrder().map(x => { const k = x.kind === 'gear' ? 'g' + x.i : x.id, v = bot.autoAt[k]; return k + ' ' + (v ? fmtT(v[0]) + '@rw' + v[1] : '-'); }).join(' | ') +
+      ' | all12 ' + ms(/^All 12 auto-buyers fitted/));
+    put('AUTOCAN ' + autoOrder().map(x => { const k = x.kind === 'gear' ? 'g' + x.i : x.id, v = bot.autoCan[k]; return k + ' ' + (v ? fmtT(v[0]) + '@rw' + v[1] : '-'); }).join(' | ') +
+      ' | vertebrae gears ' + ms(/^Vertebra: gear auto/) + ' globals ' + ms(/^Vertebra: global auto/));
+    if (bot.ohFit.length) {
+      /* every plain run (Overhaul or Awaken) that started with auto-buyers to re-fit, until the Vertebrae grant them */
+      const done = bot.ohFit.filter(x => x[2] !== null), rs = done.map(x => x[2]).sort((a, b) => a - b);
+      const q = (arr, f) => arr.length ? arr[Math.min(arr.length - 1, Math.floor(arr.length * f))] : '-';
+      const fits = bot.ohFit.map(x => x[1]).sort((a, b) => a - b);
+      const waits = bot.ohFit.map(x => x[3]).sort((a, b) => a - b), runT = bot.ohFit.reduce((m, x) => m + x[4], 0), waitT = bot.ohFit.reduce((m, x) => m + x[3], 0);
+      put('REFIT ' + bot.ohFit.length + ' runs with a re-fit: ' + done.length + ' fitted all 12 (median ' + q(rs, 0.5) + 's, p90 ' + q(rs, 0.9) + 's, max ' + q(rs, 1) + 's); fitted at the reset: min ' + fits[0] + ' median ' + q(fits, 0.5) +
+        '; short of Cogs for one: median ' + q(waits, 0.5) + 's, max ' + q(waits, 1) + 's, ' + Math.round(100 * waitT / Math.max(1, runT)) + '% of those runs' +
+        '; first ten ' + bot.ohFit.slice(0, 10).map(x => 'oh' + x[0] + ':' + x[1] + '/12' + (x[2] !== null ? '@' + x[2] + 's' : '') + ' w' + x[3] + '/' + x[4] + 's').join(' '));
+      /* the same, only for the window from Overhaul #1 to the first Spine (when the Vertebrae first grant the auto-buyers) */
+      const sp = bot.milestones.find(x => x.name === 'Built: Spine'), w = bot.ohFit.filter(x => !sp || x[5] <= sp.t);
+      if (w.length) {
+        const wd = w.filter(x => x[2] !== null).map(x => x[2]).sort((a, b) => a - b), wRun = w.reduce((m, x) => m + x[4], 0), wWait = w.reduce((m, x) => m + x[3], 0);
+        const wf = w.map(x => x[2] !== null ? x[2] / Math.max(1, x[4]) : 1).sort((a, b) => a - b);
+        put('REFIT1 Overhaul #1 to the Spine: ' + w.length + ' runs, ' + wd.length + ' fitted all 12 (median ' + q(wd, 0.5) + 's, p90 ' + q(wd, 0.9) + 's); share of each run spent before all 12 were in: median ' +
+          Math.round(100 * q(wf, 0.5)) + '%; time short of Cogs for one ' + Math.round(wWait) + 's of ' + Math.round(wRun) + 's (' + Math.round(100 * wWait / Math.max(1, wRun)) + '%)');
+      }
+    }
     put('NOVEL ' + bot.novel.map(n => Math.round(n[0]) + ':' + n[1]).join(', '));
   }
   put('');

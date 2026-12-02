@@ -57,6 +57,8 @@ function midGame() {
   s.trains.heart[0].lvl = 6; s.trains.legs[1].lvl = 2;
   s.globals = { bell: 8, ratchet: 3, oil: 5, esc: 2 };
   s.workshop = { mainspring: 14, hand: 1, jewels: 3 };
+  s.autoOwn.gears[0] = true; s.autoOwn.gears[3] = true; s.autoOwn.globals.oil = true;
+  s.auto.gearOn[2] = false; s.auto.globalOn.esc = false;
   s.built = 5; s.chambers = [2, 1, 0, 0]; s.warp = { on: true, factor: 4 };
   s.mind = { m1: true, m2: true };
   s.journeys.done = { j1: true, j2: true }; s.journeys.active = 'j3';
@@ -390,6 +392,67 @@ section('offline catch-up');
   const loaded = I.save.load(T0 + 7200 * 1000);
   const ls2 = I.save.offline(loaded, T0 + 7200 * 1000);
   ok(ls2 && ls2.gained.ticks.gt(0), 'store -> load -> offline works end to end');
+}
+
+
+/* ====================================================================== */
+section('per-item auto-buyers: round trip, sanitising, migration');
+{
+  /* round trip keeps what is installed and the switches (midGame sets some of each) */
+  const m = midGame();
+  const r0 = I.save.parse(I.save.serialize(m));
+  ok(r0.autoOwn.gears[0] && !r0.autoOwn.gears[1] && r0.autoOwn.gears[3] && r0.autoOwn.globals.oil && !r0.autoOwn.globals.bell, 'autoOwn survives a round trip');
+  ok(r0.auto.gearOn[2] === false && r0.auto.gearOn[0] === true && r0.auto.globalOn.esc === false && r0.auto.globalOn.bell === true, 'switches survive a round trip');
+
+  /* sanitising: lengths, unknown ids, non-booleans */
+  const raw = JSON.parse(I.save.serialize(I.newState(0)));
+  raw.autoOwn = { gears: [true, 1, 'yes', null, true], globals: { bell: true, ratchet: 'true', nope: true } };
+  raw.auto.gearOn = [false, false, false, false, false, false, false, false, false, false, false, false];
+  raw.auto.globalOn = { bell: false, nope: false, oil: 0 };
+  let r = I.save.parse(JSON.stringify(raw));
+  eq(r.autoOwn.gears.length, 8, 'autoOwn.gears keeps length 8 (padded)');
+  ok(r.autoOwn.gears[0] === true && r.autoOwn.gears[4] === true && [1, 2, 3, 5, 6, 7].every(i => r.autoOwn.gears[i] === false), 'non-booleans fall back to false');
+  ok(r.autoOwn.globals.bell === true && r.autoOwn.globals.ratchet === false && !('nope' in r.autoOwn.globals), 'autoOwn.globals: unknown id dropped, junk -> false');
+  eq(r.auto.gearOn.length, 8, 'gearOn trimmed to length 8');
+  ok(r.auto.gearOn.every(v => v === false), 'valid switch values kept');
+  ok(r.auto.globalOn.bell === false && r.auto.globalOn.oil === true && !('nope' in r.auto.globalOn), 'globalOn: unknown dropped, junk -> default on');
+  /* a hostile value in the place of the whole structure */
+  raw.autoOwn = 'x'; raw.auto.gearOn = 5; raw.auto.globalOn = [1];
+  r = I.save.parse(JSON.stringify(raw));
+  ok(r.autoOwn.gears.length === 8 && r.autoOwn.gears.every(v => v === false) && r.auto.gearOn.length === 8 && r.auto.gearOn.every(v => v === true), 'non-object structures are replaced by the defaults');
+
+  /* migration: an old save has no autoOwn; the Hand / Apprentice used to be the master auto-buyers */
+  const old = (ws, auto) => {
+    const o = JSON.parse(I.save.serialize(I.newState(0)));
+    delete o.autoOwn; delete o.auto.gearOn; delete o.auto.globalOn;
+    o.workshop = ws;
+    if (auto) Object.assign(o.auto, auto);
+    return I.save.parse(JSON.stringify(o));
+  };
+  let o = old({ mainspring: 2 });
+  ok(o.autoOwn.gears.every(v => !v) && Object.values(o.autoOwn.globals).every(v => !v), 'old save without Hand or Apprentice: nothing installed');
+  o = old({ hand: 1 });
+  ok(o.autoOwn.gears.length === 8 && o.autoOwn.gears.every(v => v === true), 'old save with the Hand: every gear auto-buyer installed');
+  ok(Object.keys(o.autoOwn.globals).length === 4 && Object.values(o.autoOwn.globals).every(v => !v), 'and no global one');
+  ok(o.auto.gearOn.every(v => v === true) && Object.values(o.auto.globalOn).every(v => v === true), 'switches default on');
+  o = old({ apprentice: 1 });
+  ok(o.autoOwn.gears.every(v => !v) && Object.values(o.autoOwn.globals).every(v => v === true), 'old save with the Apprentice: every global auto-buyer installed');
+  o = old({ hand: 1, apprentice: 1 }, { gears: { on: false, t: 0 }, globals: { on: true, t: 0 } });
+  ok(o.autoOwn.gears.every(v => v) && Object.values(o.autoOwn.globals).every(v => v), 'both installed');
+  ok(o.auto.gearOn.every(v => v === false) && Object.values(o.auto.globalOn).every(v => v === true), 'a master switch that was off migrates to the new switches');
+  /* Vertebra-granted buyers had the same master switches with no Hand owned: an 'off' must still carry over */
+  o = old({}, { gears: { on: false, t: 0 }, globals: { on: false, t: 0 } });
+  ok(o.autoOwn.gears.every(v => !v) && Object.values(o.autoOwn.globals).every(v => !v), 'no Hand/Apprentice: nothing installed');
+  ok(o.auto.gearOn.every(v => v === false) && Object.values(o.auto.globalOn).every(v => v === false), 'master switches off without the Hand/Apprentice still migrate (Vertebra saves)');
+  /* a save that has autoOwn is never migrated, even with the Hand in the Workshop */
+  const cur = JSON.parse(I.save.serialize(I.newState(0)));
+  cur.workshop = { hand: 1, apprentice: 1 };
+  o = I.save.parse(JSON.stringify(cur));
+  ok(o.autoOwn.gears.every(v => !v) && Object.values(o.autoOwn.globals).every(v => !v), 'current-format save: Workshop upgrades install nothing');
+  /* idempotent */
+  o = old({ hand: 1 });
+  const o2 = I.save.parse(I.save.serialize(o));
+  assertSame(o, o2, 'a migrated save round-trips unchanged');
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
