@@ -28,4 +28,5 @@ Tap the title seven times in the game for the dev panel (game-speed multiplier).
 
 Branch, open a PR into `main`; CI runs the tests, the build check and the browser smoke test.
 Merging to `main` deploys to idol.joshgister.com and verifies the live file matches the build.
+The deploy needs a `CLOUDFLARE_API_TOKEN` repo secret; without one the Deploy job is skipped.
 `deploy/publish.sh` does the same by hand.
