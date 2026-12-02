@@ -110,8 +110,27 @@
   /* Lungs: Steam tank and time warp                                        */
   /* ====================================================================== */
 
-  /* the Steam tank size */
-  body.steamCap = function (s) { return BN.from(B.STEAM_CAP * I.mods(s).steamCap); };
+  /* the Steam tank size: STEAM_CAP_SECS seconds of the Lungs' breathing, never less than STEAM_CAP, x M.steamCap.
+     Called every step (sim.addRes and the warp hook), so the size before M.steamCap is cached on the mods object:
+     it is recomputed whenever the mods are (a purchase, or every 0.25 s of play), and lags the Lungs' slow
+     multiplier growth by at most that long. */
+  body.steamCap = function (s) {
+    var M = I.mods(s), cap = M._sc;
+    if (cap === undefined) {
+      cap = BN.from(B.STEAM_CAP);
+      if (has(s, LUNGS) && B.STEAM_CAP_SECS > 0) {
+        var bySecs = body.steamRate(s).mul(B.STEAM_CAP_SECS);
+        if (bySecs.gt(cap)) cap = bySecs;
+      }
+      M._sc = cap;
+    }
+    return M.steamCap === 1 ? cap : cap.mul(M.steamCap);
+  };
+  /* Steam breathed per real second (the Lungs ignore warp; game speed does reach them) */
+  body.steamRate = function (s) {
+    if (!has(s, LUNGS)) return BN.ZERO;
+    try { return I.sim.rate(s, PARTS[LUNGS].id); } catch (e) { return BN.ZERO; }
+  };
 
   function clampFactor(f, fallback) {
     f = Math.round(+f);
@@ -122,12 +141,22 @@
 
   /* Steam burnt per real second at a given warp factor */
   body.warpDrain = function (factor) {
-    return (clampFactor(factor) - 1) * B.WARP_DRAIN;
+    return B.WARP_DRAIN * Math.pow(B.WARP_DRAIN_GROWTH, clampFactor(factor) - B.WARP_MIN);
+  };
+  /* the fastest warp the Lungs' breathing pays for indefinitely (1 = none) */
+  body.warpSustain = function (s) {
+    if (!has(s, LUNGS)) return 1;
+    var r = body.steamRate(s), best = 1;
+    for (var f = B.WARP_MIN; f <= B.WARP_MAX; f++) { if (r.gte(body.warpDrain(f))) best = f; else break; }
+    return best;
   };
   /* real seconds of warp the tank currently holds at the selected factor (Infinity when it costs nothing) */
   body.warpSecs = function (s) {
     var d = body.warpDrain(s.warp.factor);
-    return d > 0 ? s.res.steam.toNumber() / d : Infinity;
+    if (!(d > 0)) return Infinity;
+    var r = body.steamRate(s);
+    if (r.gte(d)) return Infinity;                          // breathing covers the burn: sustained
+    return s.res.steam.div(BN.from(d).sub(r)).toNumber();   // net of what the Lungs breathe back in
   };
   /* why warp cannot be switched ON right now, or null */
   body.warpLocked = function (s) {
@@ -166,29 +195,48 @@
     return true;
   };
 
-  /* every step: keep Steam inside the tank, burn it while warping, switch warp off when dry or illegal */
+  /* Steam this step's warp will burn (sim.step reads it before the trains run, so the Lungs' breathing this step can
+     land in the tank on top of a full one and pay for the burn, instead of being clamped away first) */
+  body.warpBurn = function (s, dt) {
+    var w = s.warp;
+    if (!w.on || !has(s, LUNGS) || I.mods(s).noWarp) return 0;
+    return body.warpDrain(w.factor) * dt;
+  };
+  /* the fraction (0..1) of a step of dt real seconds that the Steam in the tank plus this step's breathing pays for
+     at the selected factor: sim.step scales the warp by it, so a step in which the tank runs dry is not warped whole */
+  body.warpCover = function (s, dt) {
+    var w = s.warp;
+    if (!w.on || !has(s, LUNGS) || I.mods(s).noWarp) return 0;
+    var need = body.warpDrain(w.factor) * dt;
+    if (!(need > 0) || s.res.steam.gte(need)) return 1;
+    var have = s.res.steam.add(body.steamRate(s).mul(dt));
+    if (have.gte(need)) return 1;
+    return have.toNumber() / need;
+  };
+
+  /* every step: burn Steam while warping, switch warp off when dry or illegal, then keep Steam inside the tank */
   function warpHook(s, dt) {
     var w = s.warp;
-    var cap = B.STEAM_CAP * I.mods(s).steamCap;
     var st = s.res.steam;
-    if (st.m !== 0 && st.toNumber() > cap) st = s.res.steam = BN.from(cap);
-    if (!w.on) return;
-    var M = I.mods(s);
-    if (!has(s, LUNGS) || M.noWarp) {                      // Awaken took the Lungs, or a Dream forbids warp
-      w.on = false;
-      I.dirty(s);
-      return;
+    if (w.on) {
+      var M = I.mods(s);
+      if (!has(s, LUNGS) || M.noWarp) {                    // Awaken took the Lungs, or a Dream forbids warp
+        w.on = false;
+        I.dirty(s);
+      } else {
+        w.factor = clampFactor(w.factor);
+        var need = body.warpDrain(w.factor) * dt;
+        if (st.lt(need)) {
+          st = s.res.steam = BN.ZERO;
+          w.on = false;
+          I.dirty(s);
+          if (!s._offline) I.emit('toast', { msg: 'The ' + PARTS[LUNGS].resName + ' has run dry. Time warp off.', kind: 'warn' });
+        } else {
+          st = s.res.steam = st.sub(need);
+        }
+      }
     }
-    w.factor = clampFactor(w.factor);
-    var need = (w.factor - 1) * B.WARP_DRAIN * dt;
-    if (st.lte(need)) {
-      s.res.steam = BN.ZERO;
-      w.on = false;
-      I.dirty(s);
-      if (!s._offline) I.emit('toast', { msg: 'The ' + PARTS[LUNGS].resName + ' has run dry. Time warp off.', kind: 'warn' });
-      return;
-    }
-    s.res.steam = st.sub(need);
+    if (st.m !== 0) { var cap = body.steamCap(s); if (st.gt(cap)) s.res.steam = cap; }
   }
   I.hooks.step.push(warpHook);
 

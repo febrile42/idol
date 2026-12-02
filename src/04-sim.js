@@ -278,9 +278,11 @@
     return capMemo.v;
   }
   function overCap(v, c) { return v.e >= c.e && v.gt(c); }
+  /* the tank, plus the Steam this step's warp is about to burn (s._wb, set by stepOnce): breathing that lands on a
+     full tank still pays for the burn, and the warp hook clamps to the tank after burning */
   function steamTank(s) {
-    if (I.body && typeof I.body.steamCap === 'function') return BN.from(I.body.steamCap(s));
-    return BN.from(B.STEAM_CAP * I.mods(s).steamCap);
+    var t = (I.body && typeof I.body.steamCap === 'function') ? BN.from(I.body.steamCap(s)) : BN.from(B.STEAM_CAP * I.mods(s).steamCap);
+    return s._wb > 0 ? t.add(s._wb) : t;
   }
 
   sim.addRes = function (s, res, x) {
@@ -412,8 +414,9 @@
     var e = Infinity, bf = s.buffs, k;
     for (k = 0; k < bf.length; k++) if (bf[k] && bf[k].t > 0 && bf[k].t < e) e = bf[k].t;
     var w = s.warp;
-    if (w.on && w.factor > 1 && B.WARP_DRAIN > 0 && !I.mods(s).noWarp) {
-      var tw = s.res.steam.toNumber() / ((w.factor - 1) * B.WARP_DRAIN);
+    if (w.on && B.WARP_DRAIN > 0 && !I.mods(s).noWarp) {
+      /* warpSecs nets the Lungs' breathing out of the burn: Infinity while they sustain the factor */
+      var tw = (I.body && I.body.warpSecs) ? I.body.warpSecs(s) : Infinity;
       if (tw < e) e = tw * (1 + 1e-9) + 1e-9;
     }
     return e;
@@ -436,7 +439,18 @@
     var M = I.mods(s);
     var co = stepCrankOverwind(s, M, dt);
     var gs = M.gameSpeed;
-    var warp = s.warp.on && !M.noWarp ? s.warp.factor : 1;
+    var warp = 1;
+    s._wb = 0;
+    if (s.warp.on && !M.noWarp) {
+      warp = s.warp.factor;
+      if (I.body && I.body.warpCover) {
+        /* the warp counts for the share of the step its Steam pays for (like Overwind), so a step in which the tank
+           runs dry, or warp left on without the Lungs, is never warped whole */
+        var wc = I.body.warpCover(s, dt);
+        if (wc < 1) warp = 1 + (warp - 1) * wc;
+        s._wb = I.body.warpBurn(s, dt);
+      }
+    }
     for (var k = 0; k < TRAIN_IDS.length; k++) {
       var t = TRAIN_IDS[k];
       if (!trainActive(s, t)) continue;
@@ -452,6 +466,7 @@
     }
     var h = I.hooks.step;
     for (var q = 0; q < h.length; q++) h[q](s, dt);
+    s._wb = 0;
   };
 
   sim.advance = function (s, secs, maxSteps) {

@@ -436,3 +436,181 @@ first Overhaul's aim.
   - `REFIT`: re-fit statistics over every run that started with something to re-fit.
   - `REFIT1`: the same, for the window from Overhaul #1 to the first Spine, as in the table above.
   - `DEBUG_DENY=1` prints every refused action.
+
+## Time warp rework: sustainable warp and bursts (2026-12-02)
+
+The old warp burned a flat `(f-1)` Steam/s from a fixed 600 tank, so a handful of Lungs gears made x10 permanent within
+minutes. The new rule (CONTRACT §5 and "Steam and time warp"): factor `f` burns `WARP_DRAIN * WARP_DRAIN_GROWTH^(f-2)`
+Steam per real second, the tank holds `STEAM_CAP_SECS` of the Lungs' own breathing (at least `STEAM_CAP`), and
+`I.body.warpSustain(s)` is the highest factor the breathing pays for indefinitely. Anything faster is a burst from the tank.
+
+Measured with the same commands as above (`--line --quiet`, greedy seeds 1/2/3 to Lucid, sloppy seed 12345 for 60 h with
+`NO_STALL_STOP=1`), with the final constants in `src/02-balance.js`.
+
+### Fitting the drain to the Lungs
+
+The Lungs' breathing is driven by cascade compounding over time (teeth^0.4 and mult^(1/3) down five gears), not by
+purchases. Raising the Lungs' cost growth from 1.6 to 4 barely moved it. log10 Steam/s, greedy seed 1:
+
+| | Left Arm | Right Arm | Legs | Spine | Head | first Awaken |
+|---|---|---|---|---|---|---|
+| no warp at all (`NO_WARP=1`) | 0.3 | 1.4 | 7.3 | 10.1 | 14.4 | 25.4 |
+| final constants | 0.2 | 1.3–3.7 | 6.5 | 9.1–9.6 | 15.7–15.9 | 23.4–23.5 |
+
+That is ~24 orders of magnitude from the Lungs to the first Awaken, so a notch is 3 of them: `WARP_DRAIN = 1`,
+`WARP_DRAIN_GROWTH = 1000` (x2 at 1/s, x3 at 1e3/s ... x10 at 1e24/s). With `WARP_DRAIN_GROWTH = 10` (the first draft)
+the notches were 1 order each: x10 was sustained at 4:26 and Lucid came at 18:40–19:04.
+
+### Milestones
+
+| Milestone | greedy 1 | greedy 2 | greedy 3 | sloppy |
+|---|---|---|---|---|
+| Pawl / first Rewind / first Overhaul | 0:21 / 8:26 / 47:29 | 0:21 / 7:58 / 49:17 | 0:21 / 8:27 / 47:47 | 0:40 / 14:00 / 2:07:46 |
+| Lungs | 1:15:29 | 1:17:33 | 1:16:00 | 2:43:36 |
+| Left Arm | 1:33:16 | 1:37:21 | 1:35:13 | 4:28:56 |
+| Right Arm | 2:36:31 | 2:35:18 | 2:44:40 | 7:21:21 |
+| Legs | 4:18:48 | 4:13:26 | 4:15:13 | 11:16:51 |
+| Spine | 6:11:09 | 6:03:24 | 6:48:58 | 16:43:01 |
+| Head | 8:55:58 | 8:38:44 | 9:10:06 | 28:19:26 |
+| First Awaken | 14:53:18 | 14:36:12 | 14:59:26 | 35:33:46 |
+| Lucid | 32:34:50 | 32:10:55 | 32:57:56 | not by 60 h |
+| Journeys / Dreams / creatures | 6 / 8 / 5 | 6 / 8 / 5 | 6 / 8 / 5 | 6 / 0 / 1 |
+| Stalled | no | no | no | no permanent stall: 6 h flat inside the Dream of One Hand (35:34–41:34, `STALL` lines from the unquieted run), abandoned at the bot's 6 h timeout, then steady again |
+| Bot wall time | 52 s | 51 s | 52 s | 34 s |
+
+Everything up to and including the Lungs is identical to the previous section, to the second: nothing before the Lungs
+touches warp, Self, Clarity or Barehanded.
+
+- Journeys: Silent Road 1:39–2:21, Long Climb 1:40–2:07, Four Wheels 7:47 / 11:53 / 1:40:48 (seed 3: the bot's early
+  start and retry, as before), Dry Bearings 1:20–2:05, Loose Teeth 2:04–2:18, Barehanded 1:45–2:04.
+- Dreams (all cleared, every seed): One Hand 1:26–1:34, Silence 1:15–1:19, Small 1:15–1:17, Stillness 0:44–0:49,
+  Fog 0:07–0:08, Lead 0:48–0:52, Rust 0:11–0:15, Waking 0:14–0:40.
+- Peak log10(Ticks/s) − CAP_E before Lucid: 2.71 / 3.70 / 1.80.
+
+### When each sustainable warp is first reached
+
+| | x2 | x3 | x4 | x5 | x6 | x7 | x8 | x9 | x10 |
+|---|---|---|---|---|---|---|---|---|---|
+| greedy 1 | 1:19:20 | 2:49:10 | 3:52:50 | 6:06:50 | 7:40:10 | 8:20:40 | 9:21:40 | 10:27:40 | 19:26:10 |
+| greedy 2 | 1:21:20 | 2:23:00 | 3:46:00 | 5:57:40 | 7:26:10 | 8:14:50 | 9:02:20 | 10:03:30 | 19:15:00 |
+| greedy 3 | 1:19:50 | 2:23:40 | 3:49:00 | 6:04:20 | 7:55:40 | 8:40:50 | 9:31:00 | 10:32:00 | 19:40:40 |
+| sloppy | 2:47:30 | 7:05:50 | 12:25:30 | 19:23:20 | 25:55:20 | 28:47:50 | 29:24:20 | 30:40:20 | not by 60 h |
+
+In order: x2 four minutes after the Lungs; x3 around the Right Arm (2:23–2:49); x4 just before the Legs; x5 at the Spine;
+x6–x7 in the hour before the Head; x8–x9 in the first 1.5 h of the Head; x10 4.5 h into the second Awakening. Awaken
+takes the Lungs, so every Awakening re-climbs from nothing (greedy 1, time from the Awakening's start):
+- Awakening 1: x2 at +4 min, x9 at +3:36, x10 at +4:33.
+- Awakenings 2–3, the Dreams of Silence and the Small: top out at x9.
+- Awakenings 4–6: x10 at +0:35 to +1:08.
+- Awakening 7: x9 at +5 min.
+
+Greedy spends 30 of its ~32.5 h with warp on (the ×-weighted extra is ~170 h of game time) and bursts 18–25 times a run.
+A 30 s burst one notch up (from a 90% tank) is available ~42% of the time below x10. It is the top 1.3 orders of
+magnitude before each notch, where the tank holds more than 1/19 of the next factor's burn. Just after a notch is
+reached a burst lasts about `600 / 999` s.
+
+### Final constants and other changes
+
+| Constant | before | now |
+|---|---|---|
+| `WARP_DRAIN` | 1 (flat `(f-1)` rule) | 1 |
+| `WARP_DRAIN_GROWTH` | — (draft: 10) | 1000 |
+| `STEAM_CAP` / `STEAM_CAP_SECS` | 600 fixed / — | 600 / 600 (unchanged from the draft) |
+| Mind Self (`m12`) cost | 1e20 Thought | 1e25 |
+| Mind Clarity (`m10`) | Body trains ×10 | Body trains ×3 |
+| Barehanded (`j6`) `goalE` | 121 | 128 |
+
+Why: with warp now x7–x9 after the Head instead of a flat x3, Head → first Awaken took 1:09–1:18 (aw1 9:41–10:17) and
+Lucid ~22 h. Self cost alone fixed the times: 1e25 gave aw1 12:28 / Lucid 27:26, 1e27 gave 13:44 / 30:09, and 1e28
+gave 14:43–15:09 / 32:41–33:20. Self alone, however, left x10 sustained at 10:48–11:24, ~4 h before the first Awaken.
+Clarity is the post-Head jump in the Lungs: ×10 on train speed compounds down five gears. At ×3 it pushes x10 into the
+second Awakening, and Self comes back down to 1e25 to keep aw1 at ~14.5–15 h. Sweep with Clarity ×3, seed 1:
+
+| Self cost | aw1 | Lucid | x10 |
+|---|---|---|---|
+| 1e25 | 14:53 | 32:35 | 19:26 |
+| 3e25 | 15:29 | 34:33 | 20:35 |
+| 1e26 | 16:25 | 37:03 | 21:02 |
+| 1e27 | 18:52 | 41:11 | 17:39 |
+
+Before Clarity changed (at ×10), Self 1e30 stalled the bot in its second Awakening. The other levers in the brief were
+not needed: `STEAM_CAP`, `STEAM_CAP_SECS`, the Lungs train, Breath, steamPressure and the second-layer levers are
+unchanged.
+
+### Against the previous measurements
+
+| | before | now |
+|---|---|---|
+| Greedy Left Arm / Right Arm | 1:32–1:37 / 2:17–2:25 | 1:33–1:37 / 2:35–2:45 |
+| Greedy Legs / Spine | 3:55–4:16 / 6:26–7:10 | 4:13–4:19 / 6:03–6:49 |
+| Greedy Head / first Awaken / Lucid | 9:04–9:59 / 12:07–13:10 / 33:10–34:17 | 8:39–9:10 / 14:36–14:59 / 32:11–32:58 |
+| Sloppy Right Arm / Legs / Spine / Head / Awaken | 11:41 / 18:44 / 30:39 / 48:51 / 59:18 | 7:21 / 11:17 / 16:43 / 28:19 / 35:34 |
+
+Sloppy is 37–45% faster from the Right Arm on (the Left Arm is 4% faster). The old bot only ever warped in the greedy policy (a flat x3), so sloppy
+had no warp at all; it now sets the sustainable factor every 3 minutes.
+
+### Instrument checks
+
+- **Step size at high warp.** The bot's 1 s steps carry ~10 s of game time at x10. Greedy seed 1 at `STEP_FIXED=0.25`
+  against the default steps:
+
+  | | 0.25 s steps | default steps |
+  |---|---|---|
+  | first Overhaul | 45:35 | 47:29 |
+  | Lungs | 1:12:21 | 1:15:29 |
+  | Legs | 3:44:51 | 4:18:48 |
+  | Spine | 5:24:37 | 6:11:09 |
+  | Head | 8:26:13 | 8:55:58 |
+  | first Awaken | 14:15:23 | 14:53:18 |
+  | x2 / x6 / x9 | 1:16 / 7:03 / 9:52 | 1:19 / 7:40 / 10:28 |
+
+  The finer steps are 4–13% faster all along, including before the Lungs, so this is the step's resolution and not the
+  warp. Every milestone stays in its window.
+- **Offline time is not covered.** With a sustained warp, offline catch-up runs at that factor, so 12 h away at x6 are
+  72 h of game time. No pacing number here includes offline time.
+
+### Bugs fixed in the first implementation
+
+- **Clamp order.** Breathing was clamped to the tank before the burn. From a full tank, each step therefore discarded
+  that step's breathing while still burning: a sustained warp lost `rate · dt` per step (300 s at x3 from a full 6000 tank:
+  3000 left instead of 6000), and `warpSecs` / the step split disagreed with what happened. The step now records its
+  burn first (`s._wb`); breathing may land up to `cap + burn`, and the hook burns, then clamps.
+- **Free warp.** A step was warped whole whenever `warp.on`. With an empty tank, a tank too small for one step, or the
+  Lungs gone, the hook only switched warp off after the step had already run warped. The split also ignored expiries
+  under 1e-6 s. One Steam and x10 bought a whole 36 s offline step at x10. Warp now scales by the paid share of the step
+  (`warpCover`, like Overwind).
+- **`steamRate` without the Lungs** returned the Lungs train's rate when a gear level was left over, so the tank and
+  `warpSecs` could act as if the Lungs were built. It is now 0 without them.
+- **`steamCap` every step** recomputed `sim.rate('lungs')` twice per step. It is now cached on the mods object (`M._sc`).
+- **BN/Number at huge Steam: no bug.** `BN.sub` floors at zero, so an over-full tank never lowers `tot.steam`. It ignores a
+  subtrahend 17+ orders smaller, which is harmless: a burn below 1e-17 of the tank is a sustained factor anyway.
+
+### Misses and caveats
+
+- **Greedy seed 3's Spine is late:** 6:49 against a 6–6.5 h target. That is the bot's Four Wheels retry (1:40), as in every
+  earlier measurement. Legs come at 4:13–4:19, slightly after "~4 h".
+- **x8 and x9 arrive in the Head's first 1.5 h, before the first Awaken.** The brief allows "x6–x7 around the Head". x10
+  waits for the second Awakening.
+- **Bursts are a near-the-notch thing at `WARP_DRAIN_GROWTH = 1000`.** A ≥30 s burst one notch up exists ~42% of the
+  time. Raising `STEAM_CAP_SECS` would widen that window but lengthen the ten-minute refill.
+- **steamPressure grows much larger.** It is Ticks × `(1 + log10(1 + tot.steam))^2`. `tot.steam` now grows with the
+  scaled tank, to roughly (1+24)^2 ≈ 600 late in a run. Before, the fixed tank kept it to tens (an estimate, not
+  measured). It is included in every number above and was not retuned.
+- **Sloppy clears no Dream in 60 h, as before.**
+- **The Lungs panel was checked only by mounting it.** In `dist/idol.html` under Chromium, at 1e26 Steam/s it shows the
+  tank, the burn, "Sustained" and "sustain ×10", with no errors. The smoke test itself does not reach the Lungs.
+- **`warpLocked` refuses at exactly 0 Steam even when the breathing sustains the factor.** The tank refills the next
+  frame, so it is cosmetic. Sloppy was measured only at the final Self cost (1e25).
+
+### Bot changes (`tools/bot.js`)
+
+- **Greedy** keeps the warp at `warpSustain` at all times. When the tank is ≥90% full it bursts at the highest factor
+  whose net tank time is ≥30 s, until the tank is under 10% or the burst ends, then drops back. The thresholds are
+  `WARP_BURST_HI` / `WARP_BURST_LO` / `WARP_BURST_SECS`.
+- **Sloppy** sets the sustainable factor every `SL_WARP_EVERY` (180) s and never bursts. Each warp action is gated by
+  `I.can`. `NO_WARP=1` disables warp for both policies.
+- **New `--line` lines:**
+  - `SUS`: first time each sustainable factor is reached, warp-on hours, extra game hours, bursts, and burst availability.
+  - `SUSAW`: the same per Awakening, measured from its start.
+  - `LUNGSE`: log10 Steam/s at each part and before each Awaken.
+  - Sustain is sampled every 10 s of sim time in the run loop, not in `decide`.

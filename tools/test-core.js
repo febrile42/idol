@@ -645,12 +645,13 @@ section('cascade engine: stepping');
   ok(I.mods(b).tick.eq(B.MIND.find(m => m.id === 'm1').eff[0][1](1, b)), 'sanity: the Mind folds its Ticks multiplier');
   /* lungs ignore warp, others do not */
   const w = I.newState(0); w.built = 2; w.trains.lungs[0].lvl = 1; w.trains.heart[0].lvl = 1; w.trains.main[0].lvl = 1; w.pawl = true;
+  w.res.steam = BN.from(B.STEAM_CAP / 2);                     // warp runs on Steam: give the tank enough for the step
   const w2 = I.util.clone(w); w2.warp.on = true; w2.warp.factor = 5; I.dirty(w2);
   I.sim.step(w, 0.05); I.sim.step(w2, 0.05);
   near(w2.trains.main[0].revs.toNumber() / w.trains.main[0].revs.toNumber(), 5, 1e-9, 'warp speeds up main');
   near(w2.trains.heart[0].revs.toNumber() / w.trains.heart[0].revs.toNumber(), 5, 1e-9, 'warp speeds up the heart train');
   near(w2.trains.lungs[0].revs.toNumber() / w.trains.lungs[0].revs.toNumber(), 1, 1e-12, 'warp leaves the lungs gear alone');
-  near(w2.res.steam.toNumber() / w.res.steam.toNumber(), 1, 1e-12, 'warp does not touch the lungs');
+  near(w2.res.steam.toNumber() / w.res.steam.toNumber(), 1, 1e-12, 'warp does not touch the lungs (no body module loaded: no burn)');
   w.workshop = {}; w.built = 2;
   /* steam tank */
   const st = I.newState(0); st.built = 2; st.trains.lungs[0].lvl = 1; st.res.steam = BN.from(B.STEAM_CAP - 0.001); I.dirty(st);

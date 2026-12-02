@@ -1109,10 +1109,11 @@
       var d = I.body.warpDrain(f);
       setText(this.drain, d > 0 ? fmt(d) + ' Steam/s' : 'Nothing');
       var secs = I.body.warpSecs(s);
-      setText(this.last, secs === Infinity ? '∞' : (I.fmtTime ? I.fmtTime(secs) : Math.round(secs) + 's'));
-      setText(this.lastI, on ? 'Remaining' : 'Would last');
+      setText(this.last, secs === Infinity ? 'Sustained' : (I.fmtTime ? I.fmtTime(secs) : Math.round(secs) + 's'));
+      setText(this.lastI, secs === Infinity ? 'Breathing covers it' : (on ? 'Remaining' : 'Would last'));
       setText(this.have, fmt(have, { int: true }));
-      var nw = M.noWarp ? 'Time stands still in this Dream.' : 'At ×' + f + ' the whole mechanism runs ' + f + ' times as fast. The Lungs themselves breathe in real time, and keep filling while you are away.';
+      var sus = I.body.warpSustain ? I.body.warpSustain(s) : 1;
+      var nw = M.noWarp ? 'Time stands still in this Dream.' : 'Each step faster burns ' + (BAL.WARP_DRAIN_GROWTH < 1e6 ? Math.round(BAL.WARP_DRAIN_GROWTH).toLocaleString('en-US') : fmt(BAL.WARP_DRAIN_GROWTH, { int: true })) + ' times the Steam. ' + (sus >= BAL.WARP_MIN ? 'Your Lungs sustain ×' + sus + ' indefinitely' : 'Your Lungs cannot yet sustain any warp') + '; anything faster runs on the tank. They breathe in real time, and keep filling while you are away.';
       setText(this.note, nw);
     }
   };

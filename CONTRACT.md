@@ -177,8 +177,14 @@ clamp at `10^CAP_E`. The per-tier totals (`ticksRewind`, `ticksOverhaul`, `ticks
 cap, so Cog/Blueprint gains and challenge goals stay measurable on a pinned run (save sanitising clamps the same
 two fields only). Steam also adds to `tot.steam` and is clamped to the tank (§7).
 `I.sim.step` splits a step longer than `1.5 * STEP` at the moment the earliest buff or the time warp's Steam runs
-out (warp lasts `steam / ((factor-1) * WARP_DRAIN)` s), so a sliver of either never covers a whole long
-(offline / folded) step. Overwind already scales by the covered fraction of the step.
+out (warp lasts `I.body.warpSecs(s)` = `steam / (warpDrain(factor) - steamRate)` s, Infinity while the Lungs sustain
+the factor), so a sliver of either never covers a whole long (offline / folded) step. Overwind already scales by the
+covered fraction of the step, and so does warp: a step whose burn the tank plus that step's breathing cannot pay in
+full runs at `1 + (factor-1) * I.body.warpCover(s, dt)` (0 with no Steam or no Lungs: an empty tank never warps a step).
+Before the trains run, the step records the burn it is about to make (`s._wb = I.body.warpBurn(s, dt)`); Steam
+credited during the step may fill the tank up to `steamCap + _wb`, and the warp hook burns first and clamps to
+`steamCap` after. So one step of `T` seconds leaves `min(cap, steam + (rate - burn) * T)`, whatever `T` is, and a
+sustained warp never switches off at offline-sized steps. Without the body module loaded, warp is the plain factor.
 
 Temper (main, `lvl >= cap`, `temper < MAX_TEMPER`): `lvl = TEMPER_DROP`, `temper++` (cap and gain follow
 from the formulas). `mult`, `teeth`, `revs` are kept.
@@ -299,10 +305,27 @@ At most `MAX_PASSES` (20) passes per step; a reset ends its pass and the next pa
 `unlock {what:'rewind'|'overhaul'|'awaken'}` is not consumed during offline catch-up: it fires on the first live step.
 
 Body API (06): `I.body.partCost(i)` -> BN; `I.body.nextPart(s)` -> PARTS entry or null;
-`I.body.steamCap(s)` -> BN; `I.body.chamberCost(s,i)`; `I.body.mindAvail(s,id)` (reqs met). Steam: the
-lungs train's resource is clamped to `STEAM_CAP * M.steamCap`; while `warp.on` and not `noWarp`, each
-real second drains `(factor-1) * WARP_DRAIN`; at 0 Steam warp switches off (emit `toast`). `build`
+`I.body.steamCap(s)` -> BN; `I.body.chamberCost(s,i)`; `I.body.mindAvail(s,id)` (reqs met). `build`
 emits `build {part}`.
+
+Steam and time warp (06):
+- `I.body.steamRate(s)` -> BN: Steam breathed per real second = `I.sim.rate(s, 'lungs')` (game speed included, warp
+  never), 0 without the Lungs.
+- `I.body.steamCap(s)` -> BN: the tank = `max(STEAM_CAP, steamRate * STEAM_CAP_SECS) * M.steamCap`: about ten minutes
+  of the Lungs' own breathing, refilled in that time (and while away) with warp off. The part before `M.steamCap` is
+  cached on the mods object (`M._sc`), so it is recomputed with the mods (any purchase, or every 0.25 s of play).
+- `I.body.warpDrain(f)` -> Number: Steam burnt per real second at factor `f` (clamped to `WARP_MIN..WARP_MAX`, rounded)
+  = `WARP_DRAIN * WARP_DRAIN_GROWTH^(f - WARP_MIN)`. With 1 and 1000: x2 1/s, x3 1e3/s ... x10 1e24/s.
+- `I.body.warpSustain(s)` -> the highest factor with `steamRate >= warpDrain(f)` (1 when none): the warp the Lungs pay
+  for indefinitely. Growing the Lungs raises it one notch at a time; anything faster is a burst paid from the tank.
+- `I.body.warpSecs(s)` -> Number: real seconds the tank lasts at the selected factor, net of breathing:
+  `steam / (warpDrain - steamRate)`, `Infinity` when sustained.
+- `I.body.warpCover(s, dt)` -> 0..1 and `I.body.warpBurn(s, dt)` -> Number: what `I.sim.step` uses (§5).
+- `I.body.warpLocked(s)` -> reason string or null (no Lungs, `noWarp`, or exactly 0 Steam); `clampWarpFactor(f)`.
+- Each step, after the trains, the warp hook: while `warp.on`, switches warp off when the Lungs are gone or `noWarp`
+  holds; otherwise burns `warpDrain(factor) * dt` and, when the Steam (with this step's breathing) is short of that,
+  zeroes it and switches warp off (emit `toast`, not during offline catch-up). Then it clamps Steam to `steamCap`.
+  `addRes('steam')` clamps to the tank too (plus the step's pending burn) and adds only what fit to `tot.steam`.
 
 Endgame API (07): `I.challenge.active(s)` -> `{kind:'journey'|'dream', def}`|null;
 `I.challenge.unlocked(s, kind, id)`; `I.challenge.progress(s)` -> 0..1 (log scale to goal). Starting a
