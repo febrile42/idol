@@ -370,3 +370,10 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 .ws-scale { position: relative; height: 20px; margin-top: 2px; }
 .ws-scale span { position: absolute; top: 0; transform: translateX(-50%); padding-top: 7px; font-size: 11px; line-height: 1; letter-spacing: .04em; color: rgba(243,233,210,.55); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ws-scale span::before { content: ''; position: absolute; left: 50%; top: 0; width: 1px; height: 5px; background: rgba(243,233,210,.4); }
+
+/* ---------- per-item auto-buyers: the one explanatory row (the controls themselves live on the Mechanism rows) ---------- */
+.ws-ainfo-title { font-size: 14px; line-height: 1.3; }
+.ws-ainfo-sub { margin-top: 4px; font-size: 12px; }
+.ws-ainfo-sub b { font-weight: 700; color: var(--brass-100, #f4d27a); }
+.ws-ainfo.is-all .ws-ainfo-sub b { color: var(--teal-300, #5fd0c0); }
+.ws-ainfo-go { flex: 0 0 auto; min-width: 88px; min-height: 44px; padding: 0 12px; }

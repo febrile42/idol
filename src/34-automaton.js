@@ -1137,9 +1137,11 @@
       this.bulkS = card.querySelector('.am-av-bulk-s'); this.bulkBar = card.querySelector('.am-av-bulk .progress > i'); this.bulkL = card.querySelector('.am-av-bulk-l'); this.bulk = card.querySelector('.am-av-bulk');
       this.items = {};
       var self = this;
-      [['autoGears', 'Gears'], ['autoGlobals', 'Globals'], ['autoTrains', 'Body trains'], ['autoParts', 'Parts'], ['autoTemper', 'Temper']].forEach(function (a) {
+      /* gears and Movements are fitted one by one (counts); the rest are still plain on/off flags */
+      [['gears', 'Gears'], ['globals', 'Movements'], ['autoTrains', 'Body trains'], ['autoParts', 'Parts'], ['autoTemper', 'Temper']].forEach(function (a) {
         var it = el('span', 'am-av-it');
-        it.innerHTML = '<span class="am-av-dot"></span><b>' + a[1] + '</b>';
+        it.innerHTML = '<span class="am-av-dot"></span><b>' + a[1] + '</b><span class="am-av-n num" style="opacity:.75;font-size:11px"></span>';
+        it._n = it.querySelector('.am-av-n'); it._label = a[1];
         self.list.appendChild(it);
         self.items[a[0]] = it;
       });
@@ -1149,16 +1151,28 @@
     update: function (s) {
       if (!this.card) return;
       var M = mods(s), base = BAL.AUTO_INTERVAL, step = BAL.STEP;
-      var iv = Math.max(step, base * (M.autoInt === undefined ? 1 : M.autoInt));
+      /* the same interval the Mechanism note and the Workshop row show (at autoInt 0 a pass runs every step) */
+      var iv = I.layers.autoInterval ? I.layers.autoInterval(s) : Math.max(step, base * (M.autoInt === undefined ? 1 : M.autoInt));
       var instant = !(M.autoInt > 0);
-      setText(this.iv, instant ? 'Instant' : fmtSecs(iv));
+      setText(this.iv, fmtSecs(iv));
       var speedUp = base / iv;
       setText(this.ivx, instant ? 'every step' : '×' + fmt(speedUp) + ' faster');
       var f = clamp(1 - Math.log(iv / step) / Math.log(base / step), 0, 1);
       if (!(f === f)) f = 0;
       var pw = Math.round(f * 1000) / 10 + '%';
       if (this.ivBar._w !== pw) { this.ivBar._w = pw; this.ivBar.style.width = pw; }
-      for (var k in this.items) setCls(this.items[k], 'is-on', !!M[k]);
+      /* counts the auto-buyers that will actually act: fitted (or Vertebra-granted), switched on, not stilled by a challenge */
+      var gf = 0, glf = 0, gi, ki, GO = BAL.GLOBAL_ORDER || [];
+      for (gi = 0; gi < BAL.GEARS.length; gi++) if (I.layers.autoGearActive(s, gi)) gf++;
+      for (ki = 0; ki < GO.length; ki++) if (I.layers.autoGlobalActive(s, GO[ki])) glf++;
+      for (var k in this.items) {
+        var it = this.items[k];
+        if (k === 'gears' || k === 'globals') {
+          var fit = k === 'gears' ? gf : glf, of = k === 'gears' ? BAL.GEARS.length : GO.length;
+          setCls(it, 'is-on', fit > 0);
+          setText(it._n, fit + '/' + of + ' on');
+        } else setCls(it, 'is-on', !!M[k]);
+      }
       var l = s.res.grip.l1p(), thr = this.thr, bulkOn = !!M.autoBulk;
       if (thr == null) { setHidden(this.bulk, true); return; }
       var bp = clamp(l / thr, 0, 1), bw = Math.round(bp * 1000) / 10 + '%';

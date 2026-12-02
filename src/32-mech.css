@@ -400,6 +400,129 @@
   100% { opacity: 0; transform: translateX(70%); }
 }
 
+/* ---------- per-item auto-buyer plate ----------
+   A small machined brass plate: priced while unfitted (tap to buy with Cogs), a lit/unlit switch once installed.
+   Sits at the right end of a gear's header and of a Movement's row so it is always in the same place. */
+.mech-hd .mech-auto { flex: 0 0 auto; margin-left: auto; }
+.mech-gl { display: flex; align-items: stretch; gap: 8px; }
+.mech-gl > .buy { flex: 1 1 auto; min-width: 0; }
+.mech-gl > .mech-auto { flex: 0 0 auto; min-height: 56px; }
+
+.mech-auto {
+  --ma-edge: rgba(217, 164, 65, 0.5);
+  position: relative;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  box-sizing: border-box;
+  width: 58px; min-height: 48px;
+  padding: 5px 4px 6px;
+  border-radius: 10px;
+  border: 1px solid var(--ma-edge);
+  color: var(--brass-100);
+  background:
+    radial-gradient(circle at 6px 6px, rgba(255, 240, 190, 0.5) 0 1px, transparent 1.6px),
+    radial-gradient(circle at calc(100% - 6px) 6px, rgba(255, 240, 190, 0.5) 0 1px, transparent 1.6px),
+    linear-gradient(180deg, #4b3517 0%, #30220f 52%, #1f160b 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 236, 190, 0.28), inset 0 -2px 3px rgba(0, 0, 0, 0.45), 0 2px 0 #0a0603, 0 5px 10px -5px rgba(0, 0, 0, 0.85);
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 90ms var(--mech-ease), filter 120ms, border-color 160ms, opacity 160ms;
+}
+.mech-auto:active { transform: translateY(1px) scale(0.97); filter: brightness(0.92); }
+.ma-lbl {
+  font-family: var(--font-display);
+  font-variant-caps: all-small-caps;
+  font-size: 13px; font-weight: 700; letter-spacing: 0.16em; line-height: 1;
+  text-indent: 0.16em;
+  color: var(--brass-100);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.85);
+}
+.ma-cost, .ma-sw, .ma-lockic { display: none; }
+.ma-cost { align-items: center; gap: 3px; line-height: 1; max-width: 100%; white-space: nowrap; }
+.ma-ico { display: inline-flex; flex: 0 0 auto; width: 14px; height: 14px; }
+.ma-ico .ico { width: 14px; height: 14px; }
+.ma-amt { font-size: 13px; font-weight: 700; color: var(--ivory); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.8); }
+/* four-character prices (1.00K, 10.0K, 1.00M) would overflow the 58 px plate: tighten the icon, gap and figure */
+.mech-auto[data-long="1"] { padding-left: 2px; padding-right: 2px; }
+.mech-auto[data-long="1"] .ma-cost { gap: 1px; }
+.mech-auto[data-long="1"] .ma-ico, .mech-auto[data-long="1"] .ma-ico .ico { width: 11px; height: 11px; }
+.mech-auto[data-long="1"] .ma-amt { font-size: 11px; letter-spacing: -0.02em; }
+
+/* not installed: priced plate */
+.mech-auto[data-st="buy"] .ma-cost, .mech-auto[data-st="poor"] .ma-cost { display: inline-flex; }
+.mech-auto[data-st="buy"] {
+  --ma-edge: rgba(255, 226, 150, 0.85);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.4), inset 0 -2px 3px rgba(0, 0, 0, 0.4), 0 2px 0 #0a0603, 0 0 14px -3px rgba(244, 210, 122, 0.5);
+}
+/* can't afford yet: the plate stays at full strength (readable caption, warm dashed edge) and only the price dims,
+   as the buy buttons do, so it reads differently from an installed switch that is off */
+.mech-auto[data-st="poor"] { --ma-edge: rgba(200, 150, 70, 0.55); border-style: dashed; }
+.mech-auto[data-st="poor"] .ma-amt { color: var(--ivory-3); }
+.mech-auto[data-st="poor"] .ma-ico { opacity: 0.55; }
+
+/* installed: a switch. On is lit teal with the knob at the right; off is a dark well with the knob at the left. */
+.mech-auto[data-inst="1"] .ma-sw {
+  display: block;
+  position: relative;
+  width: 36px; height: 20px;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 0, 0, 0.7);
+  background: linear-gradient(180deg, #0a0704, #1f160b);
+  box-shadow: var(--sh-well);
+  transition: background 160ms, box-shadow 160ms;
+}
+.ma-sw i {
+  position: absolute; left: 2px; top: 2px;
+  width: 14px; height: 14px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #d8cdb0, #7d7156 70%, #4a4230);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  transition: transform 180ms var(--mech-ease), background 160ms;
+}
+.mech-auto[data-st="on"] { --ma-edge: rgba(127, 227, 210, 0.7); }
+.mech-auto[data-st="on"] .ma-lbl { color: var(--teal-300); }
+.mech-auto[data-st="on"] .ma-sw {
+  background: linear-gradient(180deg, #14584f, #2aa593);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6), 0 0 10px -1px rgba(63, 184, 166, 0.65);
+}
+.mech-auto[data-st="on"] .ma-sw i { transform: translateX(16px); background: radial-gradient(circle at 35% 30%, #fffbe6, #f4d27a 55%, #b8832f); }
+.mech-auto[data-st="off"] { --ma-edge: rgba(138, 110, 60, 0.4); }
+.mech-auto[data-st="off"] .ma-lbl { color: var(--ivory-3); }
+.mech-auto[data-st="off"] { filter: saturate(0.7); }
+
+/* a Vertebra fitted it: the same switch with a brass pip to say it is built in */
+.mech-auto.is-free::after {
+  content: "";
+  position: absolute; right: 4px; top: 4px;
+  width: 5px; height: 5px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff4cf, #d9a441 60%, #6a430f);
+  box-shadow: 0 0 4px rgba(244, 210, 122, 0.7);
+}
+
+/* challenge without automation */
+.mech-auto[data-st="sealed"] { --ma-edge: rgba(226, 89, 59, 0.4); opacity: 0.55; filter: saturate(0.4); cursor: not-allowed; }
+.mech-auto[data-st="sealed"] .ma-lbl { color: var(--ivory-3); }
+.mech-auto[data-st="sealed"][data-inst="0"] .ma-lockic { display: inline-flex; width: 14px; height: 14px; color: var(--ember-300); }
+.mech-auto[data-st="sealed"][data-inst="0"] .ma-lockic .ico { width: 14px; height: 14px; }
+.mech-auto[data-st="sealed"][data-inst="1"] .ma-sw i { transform: none; }
+
+.mech-auto.is-deny { animation: mech-deny 300ms var(--mech-ease); }
+.mech-auto.is-bought { animation: mech-abuy 560ms var(--mech-ease); }
+@keyframes mech-abuy {
+  0% { filter: brightness(1.9); box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.6), 0 0 22px 2px rgba(255, 232, 160, 0.9); transform: scale(1.1); }
+  100% { filter: none; transform: none; }
+}
+.mech-auto.is-flip .ma-sw { animation: mech-aflip 360ms var(--mech-ease); }
+@keyframes mech-aflip { 40% { transform: scaleX(1.12); } }
+@media (hover: hover) { .mech-auto[data-st="buy"]:hover { filter: brightness(1.1); } }
+
+/* the order line */
+.mech-autonote {
+  margin: -2px 4px 10px;
+  font-size: 12.5px; line-height: 1.4; text-align: center; font-style: italic;
+  color: var(--ivory-3);
+}
+.mech-autonote.is-sealed { color: var(--ember-300); }
+
 /* ---------- Movements ---------- */
 .mech-sec { margin: 20px 2px 10px; }
 .mech-glnote {
@@ -431,6 +554,9 @@
   .mech-head .seg.buymode > button { min-width: 44px; padding: 0 6px; }
   .mech-ow { padding: 0 10px; gap: 6px; }
   .mech-ow-lbl { font-size: 13.5px; letter-spacing: 0.08em; }
+  /* the Auto plate takes ~66 px of the header: let a long metal tag drop under the name instead of truncating it */
+  .mech-hd { gap: 9px; }
+  .mech-nm { flex-wrap: wrap; row-gap: 3px; }
 }
 @media (max-width: 359px) {
   .mech-name { font-size: 16.5px; }
@@ -443,6 +569,7 @@
 /* reduced motion: gears still turn (contract), but the decorative loops stop */
 body.reduced-motion .mech-temper, body.reduced-motion .mech-ow[data-st="ready"] { animation: none; }
 body.reduced-motion .mech-pawl-wheel { animation: none; }
+body.reduced-motion .mech-auto { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .mech-temper, .mech-ow[data-st="ready"], .mech-pawl-wheel { animation: none; }
 }

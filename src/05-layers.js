@@ -1,6 +1,6 @@
 /* idol — prestige layers: Rewind / Overhaul / Awaken resets and gains, the Workshop, and the automation hook.
    DOM-free, deterministic (no clocks, no Math.random). See CONTRACT sections 6 ("Layers API", "Reset rules",
-   "Automation hook"). Exports I.layers. Registers the actions rewind, overhaul, awaken, workshop, setAuto. */
+   "Automation hook"). Exports I.layers. Registers the actions rewind, overhaul, awaken, workshop, autobuy, setAuto. */
 (function (I) {
   'use strict';
   var BN = I.BN;
@@ -154,7 +154,7 @@
 
     if (tier !== 'rewind') {
       s.res.cogs = BN.from(M.startCogs);
-      if (!M.keepWorkshop || tier === 'awaken') s.workshop = {};
+      if (!M.keepWorkshop || tier === 'awaken') { s.workshop = {}; s.autoOwn = I.newAutoOwn(); }   // installed auto-buyers go with the Workshop; the switches stay
       s.tot.ticksOverhaul = ZERO; T.overhaul = 0;
     }
     if (tier === 'awaken') {
@@ -306,12 +306,109 @@
   };
 
   /* ====================================================================== */
+  /* per-item auto-buyers (bought with Cogs, installed in s.autoOwn)        */
+  /* ====================================================================== */
+
+  function gearIdx(i) { return typeof i === 'number' && i === Math.floor(i) && i >= 0 && i < B.GEARS.length; }
+  function globalId(id) { return typeof id === 'string' && Object.prototype.hasOwnProperty.call(B.GLOBALS, id); }
+  function ownGear(s, i) { return !!(s.autoOwn && s.autoOwn.gears && s.autoOwn.gears[i]); }
+  function ownGlobal(s, id) { return !!(s.autoOwn && s.autoOwn.globals && s.autoOwn.globals[id]); }
+
+  /* is the auto-buyer of main gear `key` (kind 'gear') / global `key` (kind 'global') installed: owned, or granted
+     for free by the Vertebrae (M.autoGears / M.autoGlobals; forced to 0 by noAuto like every auto flag) */
+  L.autoInstalled = function (s, kind, key) {
+    var M = I.mods(s);
+    if (kind === 'gear') return gearIdx(key) && (ownGear(s, key) || !!M.autoGears);
+    if (kind === 'global') return globalId(key) && (ownGlobal(s, key) || !!M.autoGlobals);
+    return false;
+  };
+  /* does that auto-buyer act: installed, the player's switch on, and no noAuto rule */
+  L.autoGearActive = function (s, i) {
+    if (!gearIdx(i)) return false;
+    var M = I.mods(s);
+    return !M.noAuto && (ownGear(s, i) || !!M.autoGears) && !(s.auto && s.auto.gearOn && s.auto.gearOn[i] === false);
+  };
+  L.autoGlobalActive = function (s, id) {
+    if (!globalId(id)) return false;
+    var M = I.mods(s);
+    return !M.noAuto && (ownGlobal(s, id) || !!M.autoGlobals) && !(s.auto && s.auto.globalOn && s.auto.globalOn[id] === false);
+  };
+  /* { n: auto-buyers fitted (owned or granted), of: how many exist } for the Workshop's "5 of 12 fitted" */
+  L.autoFitted = function (s) {
+    var n = 0, i, k, of = B.GEARS.length + B.GLOBAL_ORDER.length;
+    for (i = 0; i < B.GEARS.length; i++) if (L.autoInstalled(s, 'gear', i)) n++;
+    for (k = 0; k < B.GLOBAL_ORDER.length; k++) if (L.autoInstalled(s, 'global', B.GLOBAL_ORDER[k])) n++;
+    return { n: n, of: of };
+  };
+  /* seconds between automation passes right now */
+  L.autoInterval = function (s) { return Math.max(B.STEP, B.AUTO_INTERVAL * I.mods(s).autoInt); };
+
+  function abPlan(s, a) {
+    var M = I.mods(s), kind = a && a.kind, locked = null, cost = null, key, installed;
+    if (kind === 'gear') {
+      key = a.i;
+      if (!gearIdx(key)) return { ok: false, max: false, locked: 'No such gear', cost: null };
+      cost = B.AUTO_GEAR_COST[key];
+    } else if (kind === 'global') {
+      key = a.id;
+      if (!globalId(key)) return { ok: false, max: false, locked: 'No such upgrade', cost: null };
+      cost = B.AUTO_GLOBAL_COST[key];
+    } else return { ok: false, max: false, locked: 'No such auto-buyer', cost: null };
+    installed = L.autoInstalled(s, kind, key);
+    if (M.noAuto) locked = 'No automation in this challenge';
+    else if (kind === 'gear' && !(s.trains.main[key].lvl > 0 && I.sim.usable(s, 'main', key))) locked = 'Own this gear first';
+    var price = BN.from(cost);
+    var ok = !installed && !locked && s.res.cogs.gte(price);
+    return { ok: ok, max: installed, locked: locked, cost: installed ? null : price, key: key, kind: kind };
+  }
+  I.infos.autobuy = function (s, a) {
+    var p = abPlan(s, a);
+    return { n: p.ok ? 1 : 0, max: p.max, locked: p.locked };
+  };
+  I.costs.autobuy = function (s, a) {
+    var p = abPlan(s, a);
+    return p.cost ? { res: 'cogs', amt: p.cost } : null;
+  };
+  I.cans.autobuy = function (s, a) { return abPlan(s, a).ok; };
+  I.actions.autobuy = function (s, a) {
+    var p = abPlan(s, a);
+    if (!p.ok) return false;
+    s.res.cogs = snap(s.res.cogs.sub(p.cost));
+    if (p.kind === 'gear') {
+      s.autoOwn.gears[p.key] = true;
+      I.dirty(s);
+      I.emit('buy', { k: 'autobuy', kind: 'gear', i: p.key, n: 1 });
+    } else {
+      s.autoOwn.globals[p.key] = true;
+      I.dirty(s);
+      I.emit('buy', { k: 'autobuy', kind: 'global', id: p.key, n: 1 });
+    }
+    return 1;
+  };
+
+  /* ====================================================================== */
   /* setAuto                                                                */
   /* ====================================================================== */
 
-  /* patch is shallow-merged into s.auto[key], keeping only the fields the UI may set (on, mode, value) */
-  I.cans.setAuto = function (s, a) { return !!(a && s.auto && s.auto[a.key]); };
+  /* key 'gearOn' (i, on) and 'globalOn' (id, on) flip one auto-buyer's switch; `on` omitted toggles it.
+     Any other key: patch is shallow-merged into s.auto[key], keeping only the fields the UI may set (on, mode, value) */
+  function switchTarget(s, a) {
+    if (!a || !s.auto) return null;
+    if (a.key === 'gearOn') return gearIdx(a.i) && Array.isArray(s.auto.gearOn) ? { box: s.auto.gearOn, at: a.i } : null;
+    if (a.key === 'globalOn') return globalId(a.id) && s.auto.globalOn ? { box: s.auto.globalOn, at: a.id } : null;
+    return null;
+  }
+  I.cans.setAuto = function (s, a) {
+    if (a && (a.key === 'gearOn' || a.key === 'globalOn')) return !!switchTarget(s, a);
+    return !!(a && s.auto && s.auto[a.key]);
+  };
   I.actions.setAuto = function (s, a) {
+    if (a && (a.key === 'gearOn' || a.key === 'globalOn')) {
+      var t = switchTarget(s, a);
+      if (!t) return false;
+      t.box[t.at] = a.on === undefined ? t.box[t.at] === false : !!a.on;
+      return true;
+    }
     var cfg = s.auto && s.auto[a.key], patch = a.patch;
     if (!cfg || !patch || typeof patch !== 'object') return false;
     if ('on' in patch) cfg.on = !!patch.on;
@@ -354,19 +451,24 @@
     }
   }
 
+  /* gears from the Heart outward; only gears whose auto-buyer is active */
   function autoGears(s, M) {
     var gears = s.trains.main, bulk = M.autoBulk ? 'max' : 1;
     for (var i = 0; i < gears.length; i++) {
       if (s.res.ticks.isZero()) break;
+      if (!L.autoGearActive(s, i)) continue;
       var ok = I.act(s, { k: 'gear', t: 'main', i: i, n: bulk });
       if (!ok && gears[i].lvl === 0) break;            // not owned and not buyable: nothing further out is either
     }
   }
 
+  /* globals in GLOBAL_ORDER; only the active ones, and with bulk the budget is split over those alone */
   function autoGlobals(s, M) {
     var acts = [];
-    for (var k = 0; k < B.GLOBAL_ORDER.length; k++) acts.push({ k: 'global', id: B.GLOBAL_ORDER[k] });
-    buyEach(s, 'ticks', acts, !!M.autoBulk);
+    for (var k = 0; k < B.GLOBAL_ORDER.length; k++) {
+      if (L.autoGlobalActive(s, B.GLOBAL_ORDER[k])) acts.push({ k: 'global', id: B.GLOBAL_ORDER[k] });
+    }
+    if (acts.length) buyEach(s, 'ticks', acts, !!M.autoBulk);
   }
 
   function autoTrains(s, M) {
@@ -412,13 +514,29 @@
     return !!I.act(s, { k: tier });
   }
 
+  /* is any gear / global auto-buyer installed (the passes then check each one's switch) */
+  function anyGear(s, M) {
+    if (M.noAuto) return false;
+    if (M.autoGears) return true;
+    var o = s.autoOwn && s.autoOwn.gears;
+    for (var i = 0; o && i < o.length; i++) if (o[i]) return true;
+    return false;
+  }
+  function anyGlobal(s, M) {
+    if (M.noAuto) return false;
+    if (M.autoGlobals) return true;
+    var o = s.autoOwn && s.autoOwn.globals;
+    for (var id in o) if (o[id]) return true;
+    return false;
+  }
+
   function runPass(s) {
     var M = I.mods(s);
     if (M.autoOverhaul && armed(s, 'overhaul') && !s.journeys.active && autoReset(s, 'overhaul')) return;   // never mid-Journey: it would wipe the goal's progress
     if (M.autoRewind && armed(s, 'rewind') && autoReset(s, 'rewind')) return;
     if (M.autoTemper && isOn(s, 'temper')) autoTemper(s);
-    if (M.autoGears && isOn(s, 'gears')) autoGears(s, M);
-    if (M.autoGlobals && isOn(s, 'globals')) autoGlobals(s, M);
+    if (anyGear(s, M)) autoGears(s, M);
+    if (anyGlobal(s, M)) autoGlobals(s, M);
     if (M.autoTrains && isOn(s, 'trains')) autoTrains(s, M);
     if (M.autoParts && isOn(s, 'parts')) autoParts(s);
   }
@@ -441,9 +559,9 @@
   function autoStep(s, dt) {
     firstAvailable(s);
     var M = I.mods(s);
-    var iv = Math.max(B.STEP, B.AUTO_INTERVAL * M.autoInt);
+    var iv = Math.max(B.STEP, B.AUTO_INTERVAL * M.autoInt);          // == L.autoInterval(s)
     var t = (s._at !== undefined ? s._at : num(s.auto.gears && s.auto.gears.t, 0)) + dt;
-    var any = M.autoGears || M.autoGlobals || M.autoTemper || M.autoTrains || M.autoParts || M.autoRewind || M.autoOverhaul;
+    var any = anyGear(s, M) || anyGlobal(s, M) || M.autoTemper || M.autoTrains || M.autoParts || M.autoRewind || M.autoOverhaul;
     var due = Math.floor((t + 1e-9) / iv);
     if (!any) {
       due = 0;

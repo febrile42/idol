@@ -239,3 +239,200 @@ first Awaken 12:16 / 12:38 / 12:25; Lucid 33:44 / 33:35 / 33:43; 6 Journeys, 8 D
 Four Wheels takes 6 min when attempted at strength, but 1h40 on two seeds where the bot started it early,
 abandoned and retried. Dream of Waking takes about 7 min. Sloppy (seed 12345, 130 h) is unchanged from the
 table above: first Rewind 14:00, first Overhaul 2:02:36, Head 44:26, first Awaken 54:53, no Dreams cleared.
+
+## Per-item auto-buyers bought with Cogs (2026-12-01)
+
+The Hand and the Apprentice used to install every gear auto-buyer and every global auto-buyer, for 1 and 30 Cogs. Now each of
+the 8 main gears and the 4 globals has its own auto-buyer, bought with Cogs. The Hand and the Apprentice make all of them
+work twice as fast. Overhaul clears the installed auto-buyers until the Vertebrae grant them. Measured with the same
+commands as above, and with the final prices in `src/02-balance.js` (no `--set`).
+
+### Final prices
+
+| Item | Cogs |
+|---|---|
+| `AUTO_GEAR_COST` (Heart → Sun Wheel) | 1 / 4 / 15 / 50 / 150 / 1e3 / 1e4 / 1e5 |
+| `AUTO_GLOBAL_COST` (Bell / Ratchet / Oil / Escapement) | 25 / 50 / 100 / 200 |
+| Clockmaker's Hand, The Apprentice | 1 and 30, max 1 (unchanged) |
+
+For scale, the greedy Rewind hauls in the first Overhaul are about 2, 20, 230, 2.6k and 30k Cogs, then grow ×10 or more
+each Rewind. Only the inner ladder bites: Heart to Centre Wheel plus the four globals, all bought over Rewinds 1–4 against
+the Mainspring. Each outer gear's auto-buyer is bought the moment that gear is owned, with 1e5–1e15 Cogs in hand, so their
+prices do not matter in the first Overhaul. That ladder repeats after every Overhaul until the Spine's Vertebrae grant the
+auto-buyers. A test run with every auto-buyer free gave a first Overhaul at 41:10 (seed 3). The prices are what moves the
+first Overhaul from there into the 47–50 min window.
+
+The Hand and the Apprentice keep costs of 1 and 30. Raising them to 10 and 300 (sweep F below) did not move the first
+Overhaul. Its Spine came at 7:19–7:23 on all three seeds, but in each of those runs Four Wheels took 1:40–1:43 (see
+below). Raising them showed no measured benefit, so they stay put.
+
+### Milestones, greedy (3 seeds) and sloppy (seed 12345, `NO_STALL_STOP=1`, 60 h)
+
+| Milestone | greedy 1 | greedy 2 | greedy 3 | sloppy |
+|---|---|---|---|---|
+| Ratchet Pawl | 0:00:21 | 0:00:21 | 0:00:21 | 0:00:40 |
+| Rewind #1 / #2 / #3 | 8:26 / 17:43 / 29:14 | 7:58 / 17:16 / 29:26 | 8:27 / 16:53 / 28:25 | 14:00 / 31:25 / 48:05 |
+| Auto: Heart / 2nd / 3rd / Centre (Rewind #) | rw1 / rw2 / rw2 / rw3 | rw1 / rw2 / rw2 / rw3 | rw1 / rw2 / rw2 / rw3 | rw1 / rw3 / rw6 / rw6 |
+| Auto: Great / Barrel / Crown Wheel | 41:51 / 45:14 / 46:21 | 42:55 / 45:33 / 47:41 | 41:28 / 44:58 / 46:56 | 1:43:16 / 2:00:41 / 2:05:16 |
+| Auto: four globals done | 38:32 (rw4) | 39:43 (rw4) | 38:06 (rw4) | 1:34:16 (rw6) |
+| Auto: Sun Wheel | 1:15:07 | 0:49:15 | 1:15:38 | 4:07:16 |
+| Overhaul #1 (Heart) | 0:47:29 | 0:49:17 | 0:47:47 | 2:07:46 |
+| Rewinds before Overhaul #1 | 15 | 15 | 15 | 22 |
+| Overhaul #2 | 1:03:43 | 1:06:17 | 1:04:18 | 2:43:36 |
+| Lungs | 1:15:29 | 1:17:33 | 1:16:00 | 2:43:36 |
+| Left Arm | 1:32:00 | 1:36:52 | 1:33:24 | 4:39:56 |
+| Right Arm | 2:17:15 | 2:24:34 | 2:21:06 | 11:41:06 |
+| Legs | 3:54:55 | 4:06:47 | 4:15:55 | 18:43:41 |
+| Spine (the Vertebrae grant all 12 here) | 7:10:01 | 6:26:02 | 6:35:41 | 30:39:01 |
+| Head | 9:58:59 | 9:44:33 | 9:04:18 | 48:51:16 |
+| First Awaken | 13:10:25 | 12:57:15 | 12:07:32 | 59:18:06 |
+| Lucid | 34:17:23 | 33:24:22 | 33:09:59 | not by 60 h (as before) |
+| Journeys / Dreams / creatures | 6 / 8 / 5 | 6 / 8 / 5 | 6 / 8 / 5 | 6 / 0 / 1 |
+| Stalled | no | no | no | no (run without `--quiet`: no `STALL` line in 60 h) |
+| Longest wait in run 1 / novelty gap in the first 5 min | 22s / 68s | 25s / 68s | 22s / 68s | 10s / 110s |
+| Peak log10(Ticks/s) − CAP_E before Lucid | 4.15 | 2.10 | 3.11 | — |
+
+- Greedy seconds to the Rewind threshold, runs 1..: seed 1 `458 404 363 325 110 44 18 3 2 1 …`; seed 2
+  `442 409 399 356 105 39 14 4 3 1 …`; seed 3 `458 363 325 336 123 44 9 4 3 2 …`.
+- Greedy challenge durations are within the earlier spread. Four Wheels takes 1:44:45, 0:20:42 and 0:04:34; the bot
+  starts it early and retries, as before. The Dreams take 6 min to 2.4 h each.
+- Seeds 4 / 5 / 6, same prices: first Overhaul 49:00 / 48:38 / 45:52; Lungs 1:15:41 / 1:16:01 / 1:12:13; Spine
+  7:16:39 / 6:28:29 / 7:11:58; Head 9:56 / 9:41 / 9:50; first Awaken 13:05 / 12:52 / 12:59; Lucid 33:59 / 34:41 / 34:12.
+  None stalled; all 6 Journeys, 8 Dreams and 5 creatures.
+
+### Against the previous measurements
+
+| | before | now | change |
+|---|---|---|---|
+| Greedy first Overhaul | 43:45 – 45:32 | 47:29 – 49:17 | +3.5 min, moved into the 47–50 aim on purpose |
+| Greedy Lungs | 1:09:22 – 1:10:23 | 1:15:29 – 1:17:33 | +8 to +10%. Overhaul #1 accounts for ~3.5 min; ~2.5 min is re-fitting |
+| Greedy Left Arm / Right Arm | 1:27–1:29 / 2:18–2:20 | 1:32–1:37 / 2:17–2:25 | +5 to +8% / −2 to +4% |
+| Greedy Legs / Spine | 3:48–4:00 / 6:06–6:27 | 3:55–4:16 / 6:26–7:10 | +1 to +8% / +5 to +11% (seed 1) |
+| Greedy Head / Awaken / Lucid (final re-measure) | 9:07–9:28 / 12:16–12:38 / 33:35–33:44 | 9:04–9:59 / 12:08–13:10 / 33:10–34:17 | −4 to +10% / −2 to +7% / −2 to +2% |
+| Sloppy first Rewind / Overhaul | 14:00 / 2:02:36 | 14:00 / 2:07:46 | +4%, under 2:15 |
+| Sloppy Right Arm / Legs / Spine / Head / Awaken | 10:47 / 17:29 / 28:25 / 44:26 / 54:53 | 11:41 / 18:44 / 30:39 / 48:51 / 59:18 | +7 to +10% (the Left Arm is 19% earlier) |
+
+The Spine spread is the bot's Four Wheels retries, not the prices. Over the six seeds, the runs where Four Wheels took
+1:40–1:45 reached the Spine at 7:10–7:17, and the runs where it took 4–21 min reached it at 6:26–6:36. The same split
+shows with ladder A and ladder F.
+
+### Re-fitting after each Overhaul
+
+From Overhaul #1 until the Spine (~6.5–7.2 h greedy, ~30.6 h sloppy), every Overhaul starts with nothing fitted. Every
+Awakening before the Owl starts that way too, until its Spine is rebuilt. The `REFIT1` line covers only the window from
+Overhaul #1 to the first Spine:
+
+| | greedy 1 | greedy 2 | greedy 3 | sloppy |
+|---|---|---|---|---|
+| Overhauls in the window | 213 | 204 | 221 | 201 |
+| …of which all 12 got fitted before the next reset | 199 | 189 | 197 | 182 |
+| Time to fit all 12: median / p90 | 21 s / 48 s | 22 s / 62 s | 23 s / 47 s | 164 s / 169 s |
+| Median share of an Overhaul spent before all 12 were in | 30% | 32% | 34% | 55% |
+| Share of the window's time with an auto-buyer unlocked but short of Cogs | 10% | 11% | 10% | 8% |
+
+Most of the time before all 12 are in is waiting for the gears themselves. A gear's auto-buyer needs that gear owned in
+the run, and the Sun Wheel comes last or not at all. Hence most of the unfinished Overhauls lack only the Sun Wheel.
+The Cogs are the binding limit for 8–11% of the window. Over the second layer the re-fit shrinks:
+
+- Overhauls #2–#4, the first 15–20 min of the second layer, replay the Rewind ladder from 2 Cogs. In seed 1 they took
+  974 s (not finished; 601 s short of Cogs), 684 s and 279 s.
+- Overhauls #5–#11 take 1.5–3 min to re-fit, in runs of 1–4.5 min. Seed 1: 82–137 s, and 5–50% of each run short of
+  Cogs for one.
+- From about Overhaul #12, a re-fit takes ~20 s in a ~95 s run. 200 or so of the ~210 Overhauls in the window are like
+  this, so the median is 21–23 s.
+- Sloppy takes 2–3 min in Overhauls of 12–16 min, with 2–4 min of each short of Cogs, every time until its Spine at 30.6 h.
+
+This re-fitting accounts for the ~2.5 min the Lungs lose beyond the Overhaul #1 shift, and for most of sloppy's +7–10%.
+Ladder A, the cheaper placeholders, is only a little cheaper here. Over all re-fit runs it was short of Cogs 8% of the
+time for greedy and 7% for sloppy, against 10–11% and 8% with B. Its later milestones still come in earlier (see the
+fallback below).
+
+### Sweep (greedy first Overhaul, mean of seeds 1–5, with sloppy's)
+
+| Ladder (gears; globals; Hand, Apprentice) | greedy mean [per seed] | sloppy |
+|---|---|---|
+| A: 1/3/10/30/100/300/1e3/3e3; 20/30/40/60; 1, 30 (the logic lane's placeholders) | 46.7 [45.4 47.7 46.0 48.2 46.0] | 2:08:51 |
+| **B: 1/4/15/50/150/1e3/1e4/1e5; 25/50/100/200; 1, 30 (chosen)** | **48.4 [47.5 49.3 47.8 49.0 48.6]** | **2:07:46** |
+| F: as B; Hand 10, Apprentice 300 | 48.1 [46.8 49.9 47.8 47.1 48.8] | 2:08:51 |
+| G: 1/5/15/50/200/2e3/2e4/2e5; 30/60/100/200; 5, 200 | 47.0 [45.7 48.7 46.3 46.9 47.1] | 2:12:16 |
+| B2: as B; globals 20/40/60/100 | 49.3 [49.0 49.4 48.7 50.4 49.2] | 2:08:46 |
+
+The first Overhaul does not change smoothly with price: B2 is cheaper than B and slower. Read differences under ~1 min
+as noise. B was the most consistent ladder inside the window.
+
+### Targets
+
+| Target | Measured | |
+|---|---|---|
+| Heart Gear auto-buyer affordable from the first Rewind | 1 Cog. The first haul is 2 (greedy) or 1 (sloppy); both buy it at Rewind #1 | ok |
+| Gears 1–4 automated within 3–4 Rewinds | Heart rw1, Second and Third rw2, Centre rw3 (greedy). Sloppy: rw1 / rw3 / rw6 / rw6 | ok greedy; sloppy by rw6 |
+| All eight plus the four globals before the first Overhaul, not trivially | Globals by rw4 (~38 min); gears 1–7 by ~47 min; the Sun Wheel in 1 of 3 seeds | see misses |
+| Greedy first Overhaul 45–60 (aim ~47–50) | 47:29 – 49:17 | ok |
+| Sloppy first Overhaul under ~2:15 | 2:07:46 | ok |
+| Later milestones within ~10% | mostly +2 to +8%; greedy Lungs +8 to +10%, sloppy Head +10%. The +11% Spine on seed 1 is Four Wheels | borderline at the edges |
+| Nothing stalls | no stall on 6 greedy seeds to Lucid; sloppy prints no `STALL` in 60 h | ok |
+| Re-fitting after an Overhaul is quick | greedy: 5–16 min for Overhauls #2–#4, 1.5–3 min to #11, then ~20 s. Sloppy: 2–3 min in every 12–16 min Overhaul until the Spine. 8–11% of the window short of Cogs | quick for greedy after the first ~20 min of layer 2; a real, if small, cost for sloppy |
+
+### Fallback: ladder A (1/3/10/30/100/300/1e3/3e3; 20/30/40/60)
+
+Full runs with the same bot. Greedy seeds 1 / 2 / 3:
+
+| Milestone | greedy 1 | greedy 2 | greedy 3 |
+|---|---|---|---|
+| First Overhaul | 45:26 | 47:44 | 45:57 |
+| Lungs | 1:12:24 | 1:14:52 | 1:13:25 |
+| Left Arm | 1:29 | 1:32 | 1:30 |
+| Right Arm | 2:21 | 2:19 | 2:18 |
+| Legs | 4:09 | 4:03 | 4:08 |
+| Spine | 6:30 | 6:12 | 6:26 |
+| Head | 9:32 | 9:53 | 9:27 |
+| First Awaken | 12:41 | 13:00 | 12:26 |
+| Lucid | 34:01 | 34:25 | 33:24 |
+
+Seed 3 tripped the stall detector once and then recovered.
+
+Sloppy: first Overhaul 2:08:51, Right Arm 10:26, Legs 17:49, Spine 28:07, Head 46:25, first Awaken 56:52.
+
+Every hard bound holds with margin: later milestones are within ~6% (greedy Lungs +4 to +6%; sloppy Head +4.5%).
+Ladder A misses only the 47–50 aim, at 46.7 min mean over 5 seeds. Switch to A if the later layers matter more than the
+first Overhaul's aim.
+
+### Misses and caveats
+
+- **The Sun Wheel's auto-buyer before Overhaul #1 depends on the game, not on the price.** It needs the Sun Wheel owned in
+  the current run. The greedy bot first buys that gear 1–60 s before the Overhaul button lights, and it Overhauls on the
+  first chance. Only seed 2 fitted it before the Overhaul, at 49:15. That was already tight before this change: PACING
+  above notes the 8th gear first bought ~20 s before the Overhaul. No price fixes it, so the bot is not taught to buy it
+  in the last second. The first time it could be bought (`AUTOCAN`) was 47:29, 49:04 and 47:34.
+- **The outer gears' prices are not decisions in the first Overhaul.** Cogs grow ×10 or more per Rewind from Rewind #4,
+  so 1e3 / 1e4 / 1e5 are 0.0001–0.2% of what is in hand when those gears arrive. Only the Heart-to-Centre ladder and the
+  globals compete with the Workshop. If the outer ones should feel like a choice, they need a different currency or
+  gate, not a bigger number.
+- **The first second-layer Overhauls are slow to re-fit.** Overhauls #2–#4 replay the 2 → 20 → 230 Cog ladder. That is
+  the bulk of the Lungs' +2.5 min.
+- **A soft stall-detector trip, seen with the placeholder prices.** Greedy seed 3 (ladder A) tripped the 60 min
+  no-progress rule once in its second Awakening at 16:56, while saving for the Head after the Dream of One Hand. With
+  `NO_STALL_STOP=1` it recovered and reached Lucid at 33:24. It did not happen with the final prices or on seeds 4–6.
+- **Sealing under noWorkshop is an open question.** The logic lane leaves `autobuy` unlocked under noWorkshop (Dream of
+  Fog), where the old Hand was sealed. The pacing is not sensitive to it: Fog takes 8–10 min either way.
+
+### Bot changes (`tools/bot.js`)
+
+- **Greedy fits auto-buyers in the game's order**: Heart outward, then `GLOBAL_ORDER`, each as soon as it is affordable.
+  When the next Mainspring level is cheaper than the next auto-buyer, the Mainspring goes first (`AUTO_VS_SPRING`, default
+  1). A gear's auto-buyer needs that gear owned this run, so for a gear already reached this Overhaul its price is held
+  back while the Cogs in hand cover it. Otherwise leftovers go to the cheapest Workshop item. Cogs come in ~×10 hauls, so
+  saving them would only starve the Workshop. The Hand and the Apprentice are cheapest-first with the rest of the Workshop.
+- **Sloppy puts auto-buyers in its cheapest-first pool.** They are listed before the Workshop, so a tie at 1 Cog goes to
+  the Heart's auto-buyer.
+- **Manual buying is per row.** Greedy skips a row only when its auto-buyer is active and bulk (`M.autoBulk`). Sloppy
+  skips any row whose auto-buyer is active. The 2 s decision interval needs all 12 active.
+- **Fix: x10 is all-or-nothing in the game.** A greedy Ratchet ×20 that could never be afforded was denied every
+  second and blocked all main-train buying. That was the stall seen once the old Hand stopped buying gears. Main-train and
+  global bulk is now clamped to what Max can afford (`fitN`). Body trains keep the old all-or-nothing x10.
+- **New output lines with `--line`**:
+  - `AUTO`: first fitting of each auto-buyer, with its Rewind number, and when all 12 were fitted.
+  - `AUTOCAN`: first decision at which each could be bought, and when the Vertebrae granted them.
+  - `REFIT`: re-fit statistics over every run that started with something to re-fit.
+  - `REFIT1`: the same, for the window from Overhaul #1 to the first Spine, as in the table above.
+  - `DEBUG_DENY=1` prints every refused action.

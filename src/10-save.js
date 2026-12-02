@@ -145,7 +145,7 @@
     for (k in s.seen) { v = s.seen[k]; if (v === true || typeof v === 'string' || isNum(v)) seen[k] = v; }
     s.seen = seen;
 
-    /* automation */
+    /* automation (the per-item shapes are already exact: the merge walks the template, so arrays keep length 8 and unknown ids drop) */
     ['gears', 'globals', 'trains'].forEach(function (a) { s.auto[a].t = nonNeg(s.auto[a].t, 0); });
     ['rewind', 'overhaul'].forEach(function (a) {
       var o = s.auto[a];
@@ -182,8 +182,20 @@
   function fromObject(obj) {
     if (!isObj(obj)) throw new Error('That is not a saved mechanism.');
     var fresh = I.newState(0);
-    var s = mergeNode(fresh, obj, '');
-    return sanitise(s, I.newState(0));
+    var s = sanitise(mergeNode(fresh, obj, ''), I.newState(0));
+    /* Saves from before per-item auto-buyers: the Hand and the Apprentice used to switch on one auto-buyer for every
+       gear / every global, so owning them installs all of those, and their old master switches become the new ones. */
+    if (!isObj(obj.autoOwn)) {
+      var old = isObj(obj.auto) ? obj.auto : {};
+      if (s.workshop.hand >= 1) s.autoOwn.gears = s.autoOwn.gears.map(function () { return true; });
+      if (s.workshop.apprentice >= 1) for (var id in s.autoOwn.globals) s.autoOwn.globals[id] = true;
+      /* The old master switches also governed Vertebra-granted auto-buyers (no Hand needed), so carry an 'off' over
+         whether or not the Hand / Apprentice is owned. Only when the save has no per-item switches of its own. */
+      var oldOn = isObj(obj.auto) && (Array.isArray(obj.auto.gearOn) || isObj(obj.auto.globalOn));
+      if (!oldOn && isObj(old.gears) && old.gears.on === false) s.auto.gearOn = s.auto.gearOn.map(function () { return false; });
+      if (!oldOn && isObj(old.globals) && old.globals.on === false) for (var gid in s.auto.globalOn) s.auto.globalOn[gid] = false;
+    }
+    return s;
   }
 
   function parse(str) {

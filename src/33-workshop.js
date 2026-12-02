@@ -228,8 +228,6 @@
 
   /* ---------- automation definitions ---------- */
   var AUTO_ROWS = [
-    { key: 'gears',    flag: 'autoGears',    title: 'Gear auto-buyer',   what: 'Buys gear levels', timed: true },
-    { key: 'globals',  flag: 'autoGlobals',  title: 'Global auto-buyer', what: 'Buys global upgrades', timed: true },
     { key: 'temper',   flag: 'autoTemper',   title: 'Auto-Temper',       what: 'Tempers any gear at its level cap' },
     { key: 'trains',   flag: 'autoTrains',   title: 'Train auto-buyer',  what: 'Buys body-train gears', timed: true },
     { key: 'parts',    flag: 'autoParts',    title: 'Part auto-builder', what: 'Builds each part as soon as you can afford it' },
@@ -250,8 +248,8 @@
     return ladder[0];
   }
   function fmtValue(mode, v) { return mode === 'time' ? fmtTime(v) : '×' + fmt(v); }
-  function intervalText(M) {
-    var iv = Math.max(B.STEP || 0.05, (B.AUTO_INTERVAL || 1) * M.autoInt);
+  function intervalText(M, s) {
+    var iv = s && I.layers && I.layers.autoInterval ? I.layers.autoInterval(s) : Math.max(B.STEP || 0.05, (B.AUTO_INTERVAL || 1) * M.autoInt);
     var t = iv < 10 ? iv.toFixed(2) : String(Math.round(iv * 10) / 10);
     return 'every ' + t + ' s' + (M.autoBulk ? ' · bulk' : '');
   }
@@ -611,6 +609,7 @@
     R.autoNote.hidden = true;
     R.autoNote.textContent = 'Every auto-buyer is stilled while this challenge lasts.';
     card.appendChild(R.autoNote);
+    card.appendChild(buildAutoInfo());
     AUTO_ROWS.forEach(function (def) {
       var r = buildAutoRow(def);
       autoRows.push(r);
@@ -618,6 +617,28 @@
     });
     R.auto = wrap;
     return wrap;
+  }
+
+  /* the one explanatory row: per-item auto-buyers live on the Mechanism tab rows, this only points there and counts them */
+  function buildAutoInfo() {
+    var n = el('div', 'ws-arow ws-ainfo');
+    n.setAttribute('data-auto', 'fitted');
+    n.innerHTML = '<div class="ws-arow-main ws-ainfo-main"><div class="ws-arow-txt">' +
+      '<div class="ws-arow-title ws-ainfo-title">Gear and upgrade auto-buyers are fitted on each row in the Mechanism tab</div>' +
+      '<div class="ws-arow-sub ws-ainfo-sub"><b class="num ws-ainfo-n"></b><span class="ws-ainfo-iv num"></span></div></div>' +
+      '<button type="button" class="btn ws-ainfo-go">Mechanism</button></div>';
+    R.ainfo = n;
+    R.afit = n.querySelector('.ws-ainfo-n');
+    R.aiv = n.querySelector('.ws-ainfo-iv');
+    R.ago = n.querySelector('.ws-ainfo-go');
+    bindPlain(R.ago, function () { if (ui.go) ui.go('mech'); });
+    return n;
+  }
+  function updateAutoInfo(s, M) {
+    var f = I.layers.autoFitted ? I.layers.autoFitted(s) : { n: 0, of: 12 };
+    setText(R.afit, f.n + ' of ' + f.of + ' fitted');
+    setText(R.aiv, ' · ' + intervalText(M, s));
+    setCls(R.ainfo, 'is-all', f.n >= f.of);
   }
 
   function buildAutoRow(def) {
@@ -717,7 +738,7 @@
     setAttr(r.tog, 'aria-pressed', on ? 'true' : 'false');
     setCls(r.node, 'is-off', !on);
     if (!def.reset) {
-      setText(r.sub, def.timed ? def.what + ' · ' + intervalText(M) : def.what);
+      setText(r.sub, def.timed ? def.what + ' · ' + intervalText(M, s) : def.what);
       return true;
     }
     var mode = c.mode === 'time' ? 'time' : 'gain', v = +c.value > 0 ? +c.value : DEFAULT_VALUE[mode];
@@ -825,10 +846,10 @@
     setText(R.wsCogs, fmt(s.res.cogs));
     setHidden(R.sealNote, !M.noWorkshop);
     for (var i = 0; i < cards.length; i++) updateCard(cards[i], s);
-    var any = false;
-    for (var j = 0; j < autoRows.length; j++) if (updateAutoRow(autoRows[j], s, M)) any = true;
+    for (var j = 0; j < autoRows.length; j++) updateAutoRow(autoRows[j], s, M);
     setHidden(R.autoNote, !M.noAuto);
-    setHidden(R.auto, !any && !M.noAuto);
+    updateAutoInfo(s, M);
+    setHidden(R.auto, false);
     updateAutomatonCard(s);
   };
 

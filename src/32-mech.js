@@ -246,7 +246,7 @@
      ==================================================================== */
   var P = {
     root: null, pawl: null, main: null, head: null, rows: [], globals: [], rw: null,
-    primed: false, visible: false, hasPawl: null, dpr: 1, eventsBound: false, glNote: null
+    primed: false, visible: false, hasPawl: null, dpr: 1, eventsBound: false, glNote: null, glAuto: [], autoNote: null
   };
 
   var PAWL_SVG = (function () {
@@ -356,6 +356,121 @@
       st === 'active' ? 'Overwound: every gear turns faster for a few seconds' : 'Overwind is charging. When it is ready, hold the gears to wind it');
   }
 
+  /* ---------- per-item auto-buyer plate ----------
+     One small brass plate per owned gear row and per Movement. Before the first Rewind it is hidden entirely; then it
+     is a priced plate (tap to buy with Cogs) that becomes an on/off switch once the auto-buyer is installed. */
+  var NO_AUTO_MSG = 'No automation in this challenge';
+  function hasRewound(s) {
+    var c = s.counts || {};
+    return !!(c.rewinds || c.overhauls || c.awakens);
+  }
+  function autoFn(name) { return I.layers && I.layers[name] ? I.layers[name] : null; }
+  function autoInstalled(s, kind, key) {
+    var f = autoFn('autoInstalled');
+    try { return f ? !!f(s, kind, key) : false; } catch (e) { errOnce('autoInst', e); return false; }
+  }
+  function autoAct(kind, key) {
+    return kind === 'gear' ? { k: 'autobuy', kind: 'gear', i: key } : { k: 'autobuy', kind: 'global', id: key };
+  }
+  function switchOn(s, kind, key) {
+    var a = s.auto || {};
+    return kind === 'gear' ? !(a.gearOn && a.gearOn[key] === false) : !(a.globalOn && a.globalOn[key] === false);
+  }
+  function ownedAuto(s, kind, key) {
+    var o = s.autoOwn;
+    return !!(o && (kind === 'gear' ? o.gears && o.gears[key] : o.globals && o.globals[key]));
+  }
+  function autoName(kind, key) {
+    if (kind === 'gear') return (gearDefs()[key] || {}).name || 'gear';
+    return ((B.GLOBALS || {})[key] || {}).name || String(key);
+  }
+
+  function buildAuto(kind, key) {
+    var b = el('button', 'mech-auto');
+    b.type = 'button';
+    b.hidden = true;
+    b.innerHTML =
+      '<span class="ma-lbl">Auto</span>' +
+      '<span class="ma-cost"><span class="ma-ico res-cogs">' + icon('cogs') + '</span><b class="ma-amt num"></b></span>' +
+      '<span class="ma-lockic">' + icon('lock') + '</span>' +
+      '<span class="ma-sw"><i></i></span>';
+    b._amt = b.querySelector('.ma-amt');
+    b._kind = kind; b._key = key;
+    b._name = autoName(kind, key);
+    b.addEventListener('click', function () { onAutoTap(b); });
+    b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    return b;
+  }
+
+  function autoDeny(b) {
+    emitUi('deny'); haptic('tap');
+    once(b, 'is-deny', 320);
+  }
+
+  function onAutoTap(b) {
+    var s = I.S, kind = b._kind, key = b._key, M, inst, ok = false, a, inf;
+    if (!s) return;
+    M = mods(s);
+    if (M.noAuto) { ui.toast && ui.toast(NO_AUTO_MSG, 'warn'); autoDeny(b); return; }
+    inst = autoInstalled(s, kind, key);
+    if (inst) {
+      a = kind === 'gear' ? { k: 'setAuto', key: 'gearOn', i: key, on: !switchOn(s, kind, key) }
+        : { k: 'setAuto', key: 'globalOn', id: key, on: !switchOn(s, kind, key) };
+      try { ok = !!I.act(s, a); } catch (e) { errOnce('setAuto', e); }
+      if (ok) { haptic('tap'); emitUi('tap'); once(b, 'is-flip', 360); } else autoDeny(b);
+    } else {
+      a = autoAct(kind, key);
+      try { inf = I.info(s, a); } catch (e0) { inf = null; }
+      if (inf && inf.locked) { ui.toast && ui.toast(inf.locked, 'warn'); autoDeny(b); }
+      else {
+        try { ok = !!I.act(s, a); } catch (e1) { errOnce('autobuy', e1); }
+        if (ok) { haptic('buy'); once(b, 'is-bought', 600); } else autoDeny(b);
+      }
+    }
+    updateAuto(b, s, M, true);
+  }
+
+  /* show: false hides the plate (before the first Rewind, or a gear that is neither held nor fitted) */
+  function updateAuto(b, s, M, show) {
+    var kind = b._kind, key = b._key, st, inst, free, cost = '', label;
+    if (!show) { setHidden(b, true); return; }
+    inst = autoInstalled(s, kind, key);
+    free = inst && !ownedAuto(s, kind, key);
+    if (M.noAuto) st = 'sealed';
+    else if (inst) st = switchOn(s, kind, key) ? 'on' : 'off';
+    else {
+      var can = false;
+      try { can = !!I.can(s, autoAct(kind, key)); } catch (e) { errOnce('autoCan', e); }
+      st = can ? 'buy' : 'poor';
+    }
+    if (!inst) {
+      try {
+        var c = I.costOf(s, autoAct(kind, key));
+        if (c && c.amt != null) cost = fmt(c.amt, { int: true });
+      } catch (e2) { errOnce('autoCost', e2); }
+    }
+    setHidden(b, false);
+    setAttr(b, 'data-st', st);
+    setAttr(b, 'data-inst', inst ? '1' : '0');
+    setCls(b, 'is-free', free);
+    setText(b._amt, cost);
+    setAttr(b, 'data-long', cost.length >= 4 ? '1' : '0');
+    if (st === 'sealed') {
+      label = 'Auto-buyer for ' + b._name + ': ' + NO_AUTO_MSG;
+      setAttr(b, 'role', 'button');
+    } else if (inst) {
+      label = 'Auto-buyer for ' + b._name + (free ? ' (installed by a Vertebra)' : '');
+      setAttr(b, 'role', 'switch');
+      setAttr(b, 'aria-checked', st === 'on' ? 'true' : 'false');
+    } else {
+      label = 'Fit an auto-buyer to ' + b._name + ' for ' + cost + (cost === '1' ? ' Cog' : ' Cogs');
+      setAttr(b, 'role', 'button');
+    }
+    setAttr(b, 'aria-label', label);
+    setAttr(b, 'aria-disabled', st === 'sealed' || st === 'poor' ? 'true' : 'false');
+    setAttr(b, 'title', free ? 'Installed by a Vertebra' : '');
+  }
+
   /* ---------- gear rows ---------- */
   function statCell(label) {
     var c = el('div', 'mech-stat');
@@ -382,6 +497,9 @@
       '<div class="mech-stats mech-a"></div>' +
       '<div class="mech-slot mech-a"><div class="mech-buyslot"></div></div>';
     r._def = def;
+    r._auto = buildAuto('gear', i);
+    r._auto.classList.add('mech-a');
+    r.querySelector('.mech-hd').appendChild(r._auto);
     r._cv = r.querySelector('canvas');
     r._ico = r.querySelector('.mech-ico');
     r._name = r.querySelector('.mech-name');
@@ -529,6 +647,7 @@
     var lf = Math.round(clamp01(lvl / cap) * 200) / 200;
     if (r._bar._f !== lf) { r._bar._f = lf; r._bar.style.transform = 'scaleX(' + lf + ')'; }
     setCls(r, 'is-cap', atCap);
+    updateAuto(r._auto, s, M, hasRewound(s) && (owned || autoInstalled(s, 'gear', i)));
 
     var sp = I.sim.speed(s, 'main', i);
     setText(r._sMult._v, '×' + fmt(I.sim.gearMult(s, 'main', i)));
@@ -573,6 +692,18 @@
     tp.setAttribute('aria-label', 'Temper to ' + metalName(next));
   }
 
+  /* one line, once: the order the auto-buyers work in, with the live interval */
+  function updateAutoNote(s, M) {
+    var n = P.autoNote, show = hasRewound(s), f = autoFn('autoInterval'), iv = 0;
+    setHidden(n, !show);
+    if (!show) return;
+    try { iv = f ? num(f(s)) : 0; } catch (e) { errOnce('autoIv', e); }
+    setCls(n, 'is-sealed', !!M.noAuto);
+    if (M.noAuto) setText(n, NO_AUTO_MSG);
+    /* same formatting as the Workshop's Automation row (33-workshop.js intervalText) so the two always agree */
+    else setText(n, 'Auto-buyers work from the Heart Gear outward, then the Movements, every ' + (iv < 10 ? iv.toFixed(2) : String(Math.round(iv * 10) / 10)) + ' s');
+  }
+
   /* ---------- Movements ---------- */
   function buildGlobals() {
     var order = B.GLOBAL_ORDER || ['bell', 'ratchet', 'oil', 'esc'];
@@ -586,13 +717,20 @@
         showPct: true
       });
       b.classList.add('mech-glob');
-      wrap.appendChild(b);
+      var row = el('div', 'mech-gl');
+      var ab = buildAuto('global', id);
+      row.appendChild(b);
+      row.appendChild(ab);
+      wrap.appendChild(row);
       P.globals.push(b);
+      P.glAuto.push(ab);
     });
     return wrap;
   }
   function updateGlobals(s, M) {
-    for (var i = 0; i < P.globals.length; i++) P.globals[i].update(s);
+    var i, rw = hasRewound(s);
+    for (i = 0; i < P.globals.length; i++) P.globals[i].update(s);
+    for (i = 0; i < P.glAuto.length; i++) updateAuto(P.glAuto[i], s, M, rw);
     var blocked = !!(M.noGlobals || M.noBell || M.noOil);
     var cd = blocked ? challengeName(s) : null;
     var note = P.glNote;
@@ -654,6 +792,9 @@
     P.main = main;
     P.head = buildHead();
     main.appendChild(P.head);
+    P.autoNote = el('p', 'mech-autonote');
+    P.autoNote.hidden = true;
+    main.appendChild(P.autoNote);
     P.gears = el('div', 'mech-gears');
     main.appendChild(P.gears);
     var st = el('h3', 'section-title mech-sec', 'Movements');
@@ -716,6 +857,7 @@
       updateRow(ensureRow(i), s, M, lay[i]);
     }
     updateHead(s, M);
+    updateAutoNote(s, M);
     updateGlobals(s, M);
     updateRewind(s);
     P.primed = true;
