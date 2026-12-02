@@ -14,7 +14,17 @@ jobs:
     name: Test and build
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      can_deploy: ${{ steps.token.outputs.present }}
     steps:
+      # Secrets cannot be read in a job-level `if`, so record here whether the deploy token exists.
+      - name: Is there a Cloudflare token to deploy with?
+        id: token
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -n "$CF_TOKEN" ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; echo "::notice::No CLOUDFLARE_API_TOKEN secret: the Deploy job will be skipped. Publish with deploy/publish.sh."; fi
+
       - uses: actions/checkout@v5.0.1
       - uses: actions/setup-node@v4
         with:
@@ -37,11 +47,12 @@ jobs:
           npx playwright install --with-deps chromium
           PW="$PWD/node_modules/playwright" node tools/smoke.js
 
-  # main -> https://idol.joshgister.com (Worker "idol", one static asset)
+  # main -> https://idol.joshgister.com (Worker "idol", one static asset).
+  # Skipped, not failed, while the repo has no CLOUDFLARE_API_TOKEN secret.
   deploy:
     name: Deploy
     needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.test.outputs.can_deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

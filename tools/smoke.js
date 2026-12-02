@@ -78,7 +78,9 @@ async function newPage(b, vp, mobile) {
   }
   await touch('touchEnd');
   check(affordable, 'holding the stage earns the Pawl (' + await ev(() => IDOL.fmt(IDOL.S.res.ticks)) + ' Ticks, ' + await ev(() => IDOL.S.time.played.toFixed(1)) + ' s)');
-  check(await ev(() => /Pawl/.test(document.getElementById('hint').textContent)), 'hint points at the Pawl');
+  /* the hint line refreshes with the 8 Hz UI pass, so give it a moment rather than reading it mid-update */
+  const hinted = await p.waitForFunction(() => /Pawl/.test(document.getElementById('hint').textContent), null, { timeout: 3000 }).then(() => true, () => false);
+  check(hinted, 'hint points at the Pawl');
   await tap('[data-panel=mech] .buy');
   await p.waitForTimeout(400);
   check(await ev(() => IDOL.S.pawl === true), 'Pawl bought by tapping its button');
