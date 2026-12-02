@@ -1,0 +1,70 @@
+name: CI/CD
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test:
+    name: Test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5.0.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Syntax-check every source file
+        run: for f in src/*.js tools/test-*.js build.js; do node --check "$f"; done
+
+      - name: Logic tests
+        run: for t in core layers body endgame save format; do node tools/test-$t.js | tail -1; done
+
+      - name: Build, and check the committed single file is current
+        run: |
+          node build.js
+          git diff --exit-code --stat dist/idol.html || { echo "dist/idol.html is stale: run node build.js and commit it"; exit 1; }
+
+      - name: Browser smoke test
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1
+          npx playwright install --with-deps chromium
+          PW="$PWD/node_modules/playwright" node tools/smoke.js
+
+  # main -> https://idol.joshgister.com (Worker "idol", one static asset)
+  deploy:
+    name: Deploy
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5.0.1
+
+      - name: Stage the single file
+        run: cp dist/idol.html deploy/public/index.html
+
+      - name: Deploy Worker
+        uses: cloudflare/wrangler-action@v4.0.0
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.168.0"
+          workingDirectory: deploy
+          command: deploy
+
+      - name: The live file is the one just built
+        run: |
+          want=$(md5sum < dist/idol.html | cut -d' ' -f1)
+          for i in 1 2 3 4 5 6; do
+            got=$(curl -s --retry 3 https://idol.joshgister.com/ | md5sum | cut -d' ' -f1)
+            [ "$got" = "$want" ] && { echo "live matches build ($got)"; exit 0; }
+            sleep 5
+          done
+          echo "live file ($got) does not match the build ($want)"; exit 1

@@ -1,0 +1,31 @@
+# idol
+
+Codename for a mobile-first clockwork idle game: you are the mechanism inside a dormant brass automaton.
+The whole game ships as one self-contained HTML file (vanilla JS, Canvas, WebAudio; no libraries, no assets).
+
+Live: https://idol.joshgister.com
+
+## Layout
+
+- `src/` — sources, concatenated in filename order. `02-balance.js` holds every tunable number and all named content.
+- `dist/idol.html` — the built game, committed. CI fails if it is stale.
+- `CONTRACT.md` — state shape, formulas, module APIs. `PACING.md` — measured milestone times.
+- `tools/` — Node tests, the headless pacing bot, browser smoke test and profiling scripts.
+- `deploy/` — the static-asset Worker config. Only `deploy/public/` is uploaded.
+
+## Working on it
+
+```sh
+node build.js                                   # src/ -> dist/idol.html
+for t in core layers body endgame save format; do node tools/test-$t.js; done
+PW=/path/to/node_modules/playwright node tools/smoke.js
+node tools/bot.js --policy greedy --until overhaul --line --quiet   # pacing
+```
+
+Tap the title seven times in the game for the dev panel (game-speed multiplier).
+
+## Shipping
+
+Branch, open a PR into `main`; CI runs the tests, the build check and the browser smoke test.
+Merging to `main` deploys to idol.joshgister.com and verifies the live file matches the build.
+`deploy/publish.sh` does the same by hand.
