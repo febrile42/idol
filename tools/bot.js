@@ -541,14 +541,67 @@ function buyCreatures() {
   return n;
 }
 
-/* ---- warp: spend Steam on time warp when the tank is full-ish (greedy only) ---- */
-function warpControl() {
-  if (s.built < 2) return;
+/* ---- warp: run at the factor the Lungs sustain; greedy also bursts a full tank ---- */
+/* Greedy keeps the warp at the sustainable factor at all times. Whenever the tank is over WARP_BURST_HI full it bursts at
+   the highest factor whose tank time (net of breathing) is at least WARP_BURST_SECS, until the tank is under
+   WARP_BURST_LO, then drops back. Sloppy sets the sustainable factor whenever it checks in (every SL_WARP_EVERY s) and
+   never bursts. Both only use I.act({k:'warp'}) and the read-only helpers in I.body. */
+const WARP_BURST_HI = +(process.env.WARP_BURST_HI || 0.9), WARP_BURST_LO = +(process.env.WARP_BURST_LO || 0.1);
+const WARP_BURST_SECS = +(process.env.WARP_BURST_SECS || 30), SL_WARP_EVERY = +(process.env.SL_WARP_EVERY || 180);
+const NO_WARP = !!process.env.NO_WARP;
+bot.burst = 0; bot.bursts = 0; bot.slWarpT = -Infinity;
+function warpTo(f) {
   const w = s.warp;
-  if (!w.on && BODY.warpLocked(s) === null && s.res.steam.toNumber() >= B.STEAM_CAP * 0.5 * I.mods(s).steamCap) {
-    act({ k: 'warp', on: true, factor: 3 });
+  if (f < B.WARP_MIN) { if (w.on) act({ k: 'warp', on: false }); return; }
+  if (w.on && w.factor === f) return;
+  const a = { k: 'warp', on: true, factor: f };
+  if (can(a)) act(a);
+}
+function warpControl() {
+  if (NO_WARP || s.built < 2 || I.mods(s).noWarp) { bot.burst = 0; return; }
+  const sus = BODY.warpSustain(s);
+  if (!GREEDY) {
+    if (s.time.played - bot.slWarpT < SL_WARP_EVERY) return;
+    bot.slWarpT = s.time.played;
+    warpTo(sus);
+    return;
+  }
+  const cap = BODY.steamCap(s), frac = cap.m === 0 ? 0 : s.res.steam.div(cap).toNumber();
+  if (bot.burst && (!s.warp.on || s.warp.factor !== bot.burst || frac < WARP_BURST_LO)) bot.burst = 0;
+  if (!bot.burst && frac >= WARP_BURST_HI) {
+    const r = BODY.steamRate(s);
+    for (let f = B.WARP_MAX; f > Math.max(sus, 1); f--) {
+      const net = BN.from(BODY.warpDrain(f)).sub(r);
+      if (net.m === 0) continue;
+      if (s.res.steam.div(net).toNumber() >= WARP_BURST_SECS) { bot.burst = f; bot.bursts++; break; }
+    }
+  }
+  warpTo(bot.burst || sus);
+}
+/* first time the Lungs sustain each factor (overall, and per Awakening), sampled on a fixed cadence in the run loop */
+bot.susAt = {}; bot.susAw = [];
+function pollSustain() {
+  if (s.built < 2) return;
+  const lr = BODY.steamRate(s); bot.lastLungsE = lr.m === 0 ? -99 : lr.log10();
+  /* would a tank at WARP_BURST_HI hold a one-notch-up burst for WARP_BURST_SECS? (share of post-Lungs time) */
+  const sus0 = BODY.warpSustain(s);
+  if (sus0 < B.WARP_MAX && !I.mods(s).noWarp) {
+    bot.burstPoll = (bot.burstPoll || 0) + 1;
+    const f1 = Math.max(sus0 + 1, B.WARP_MIN), net = BN.from(BODY.warpDrain(f1)).sub(lr);
+    if (net.m === 0 || BODY.steamCap(s).mul(WARP_BURST_HI).div(net).toNumber() >= WARP_BURST_SECS) bot.burstOk = (bot.burstOk || 0) + 1;
+  }
+  const f = BODY.warpSustain(s), aw = s.counts.awakens;
+  if (!bot.susAw[aw]) bot.susAw[aw] = { t0: bot.awStartT || 0, at: {} };
+  for (let k = B.WARP_MIN; k <= f; k++) {
+    if (!bot.susAt[k]) { bot.susAt[k] = r2(s.time.played); mark('Lungs sustain x' + k); }
+    if (!bot.susAw[aw].at[k]) bot.susAw[aw].at[k] = r2(s.time.played);
   }
 }
+I.on('reset', d => { if (d.tier === 'awaken') { bot.awStartT = s.time.played; lungsLog('aw' + s.counts.awakens); } });
+/* log10 of the Lungs' breathing at each part built and just before each Awaken (the curve the warp constants map) */
+bot.lungsE = [];
+function lungsLog(tag) { bot.lungsE.push(tag + ' ' + r2(bot.lastLungsE === undefined ? -99 : bot.lastLungsE)); }
+I.on('build', d => { if (s.built >= 3) { const r = BODY.steamRate(s); bot.lungsE.push(d.part + ' ' + (r.m === 0 ? '-' : r2(r.log10()))); } });
 
 /* ---- automation toggles ---- */
 /* the greedy player keeps its own (finer) reset rules; the casual one hands them to Reach at its own thresholds */
@@ -770,6 +823,7 @@ function decideSloppy() {
     if (best.k === 'gear' && best.t && best.t !== 'main' && paid) bot.slBudget = bot.slBudget.sub(paid.amt);
     bot.lastProgressT = s.time.played;
   }
+  warpControl();
   maybeStartChallenge();
   autoToggles();
   pollGears();
@@ -874,7 +928,9 @@ function run() {
         nextSample += t < 3600 ? 60 : 600;
         if (nextSample <= t) nextSample = t + 60;
       }
+      if (s.warp.on && !I.mods(s).noWarp) { bot.warpT = (bot.warpT || 0) + dt; bot.warpX = (bot.warpX || 0) + dt * (s.warp.factor - 1); }
       if (t >= nextStall) {
+        pollSustain();
         nextStall = t + 10;
         const why = checkStall(t);
         if (why && process.env.NO_STALL_STOP) { if (!bot.stallLog) bot.stallLog = []; if (!bot.stallLog.length || t - bot.stallLog[bot.stallLog.length - 1] > 3600) { bot.stallLog.push(t); say('[' + fmtT(t) + '] STALL ' + why); } }
@@ -887,7 +943,7 @@ function run() {
       }
       if (OPT.saveAt && !bot.saved && reached(OPT.saveAt)) {
         bot.saved = true;
-        fs.writeFileSync(OPT.saveFile || ('/tmp/idol-' + OPT.saveAt + '.json'), I.save.serialize(s));
+        fs.writeFileSync(OPT.saveFile || ('/tmp/idol-' + OPT.saveAt + '.json'), I.save.serialize(s));   // pass --save-file to keep it
       }
       if (goalReached()) { stopReason = 'goal: ' + OPT.until; break; }
     }
@@ -979,6 +1035,10 @@ function report(wall, stopReason) {
           Math.round(100 * q(wf, 0.5)) + '%; time short of Cogs for one ' + Math.round(wWait) + 's of ' + Math.round(wRun) + 's (' + Math.round(100 * wWait / Math.max(1, wRun)) + '%)');
       }
     }
+    const fx = []; for (let k = B.WARP_MIN; k <= B.WARP_MAX; k++) fx.push('x' + k + ' ' + (bot.susAt[k] ? fmtT(bot.susAt[k]) : '-'));
+    put('SUS ' + fx.join(' | ') + ' | warp on ' + r2((bot.warpT || 0) / 3600) + ' h, extra time ' + r2((bot.warpX || 0) / 3600) + ' h, bursts ' + bot.bursts + ', a ' + WARP_BURST_SECS + ' s burst one notch up available ' + Math.round(100 * (bot.burstOk || 0) / Math.max(1, bot.burstPoll || 0)) + '% of the time below x' + B.WARP_MAX);
+    put('LUNGSE ' + bot.lungsE.join(' | '));
+    put('SUSAW ' + bot.susAw.map((v, aw) => v ? 'aw' + aw + ':' + Object.keys(v.at).map(k => 'x' + k + '+' + fmtT(v.at[k] - v.t0)).join(',') : '').filter(Boolean).join(' | '));
     put('NOVEL ' + bot.novel.map(n => Math.round(n[0]) + ':' + n[1]).join(', '));
   }
   put('');

@@ -115,9 +115,17 @@
     { name: 'Chamber of Brass',  desc: 'Cogs ×3 per level',              base: 1e4, growth: 300, eff: [['cogs',  function (n) { return p(3, n); }]] }
   ];
 
-  /* Lungs: Steam tank + time warp. Steam is capped at STEAM_CAP * M.steamCap. Warp factor f drains (f-1)*WARP_DRAIN Steam per real second. */
+  /* Lungs: Steam tank + time warp.
+     Warp factor f burns WARP_DRAIN * WARP_DRAIN_GROWTH^(f-2) Steam per real second: every step faster costs
+     WARP_DRAIN_GROWTH times the last, so growing the Lungs raises the warp they can sustain one notch at a time.
+     The tank holds STEAM_CAP_SECS seconds of the Lungs' own breathing (never less than STEAM_CAP), times M.steamCap.
+     Pacing: the Lungs' breathing grows ~24 orders of magnitude from building them to the first Awaken (cascade
+     compounding, not purchases), so one notch is 3 of those orders: x2 just after the Lungs, x3-x4 by the Right
+     Arm / Legs, x6-x7 at the Head, x10 in the second Awakening. See PACING.md "Time warp rework". */
   B.STEAM_CAP = 600;
+  B.STEAM_CAP_SECS = 600;
   B.WARP_DRAIN = 1;
+  B.WARP_DRAIN_GROWTH = 1000;
   B.WARP_MIN = 2; B.WARP_MAX = 10;
 
   /* Resource-derived, always-on effects. when(s) gates them. */
@@ -141,7 +149,7 @@
     { id: 'j3', name: 'Four Wheels',      rule: 'Only the first 4 gears exist.',         atE: 5,  goalE: 90, rules: [['gearLimit', 4]],                 reward: 'Every gear level cap +5',              eff: [['capAdd', function () { return 5; }]] },
     { id: 'j4', name: 'Dry Bearings',     rule: 'No Oil. No Overwind.',                  atE: 7, goalE: 130, rules: [['noOil', 1], ['noOverwind', 1]],  reward: 'Oil is 3% stronger per level; Overwind ×2', eff: [['oilBase', function () { return 0.03; }], ['owPow', function () { return 2; }]] },
     { id: 'j5', name: 'Loose Teeth',      rule: 'Gears add no teeth to each other.',     atE: 9, goalE: 130, rules: [['noTeeth', 1]],                   reward: 'Cascade teeth ×10',                    eff: [['teeth', function () { return 10; }]] },
-    { id: 'j6', name: 'Barehanded',       rule: 'No Workshop. No auto-buyers.',          atE: 10, goalE: 121, rules: [['noWorkshop', 1], ['noAuto', 1]], reward: 'Cogs ×100; auto-buyers twice as fast', eff: [['cogs', function () { return 100; }], ['autoInt', function () { return 0.5; }]] }
+    { id: 'j6', name: 'Barehanded',       rule: 'No Workshop. No auto-buyers.',          atE: 10, goalE: 128, rules: [['noWorkshop', 1], ['noAuto', 1]], reward: 'Cogs ×100; auto-buyers twice as fast', eff: [['cogs', function () { return 100; }], ['autoInt', function () { return 0.5; }]] }
   ];
 
   /* Spine: Vertebrae unlock by lifetime Overhaul count once the Spine is built. */
@@ -183,9 +191,9 @@
     { id: 'm7',  name: 'Breath',      desc: 'Steam ×10 and 8 more hours of offline time', cost: 1e7,  req: ['m4'],         x: 0, y: 3, eff: [['steam', function () { return 10; }], ['offlineHrs', function () { return 8; }]] },
     { id: 'm8',  name: 'Heartbeat',   desc: 'Pulse ×10',                                  cost: 1e8,  req: ['m4'],         x: 1, y: 3, eff: [['pulse', function () { return 10; }]] },
     { id: 'm9',  name: 'Obsession',   desc: 'Unspent Thought multiplies Ticks',           cost: 1e10, req: ['m5', 'm6'],   x: 2, y: 3, eff: [['tick', function (n, s) { return p(1 + s.res.thought.l1p(), 3); }]] },
-    { id: 'm10', name: 'Clarity',     desc: 'Body trains ×10 faster',                     cost: 1e12, req: ['m7', 'm8'],   x: 0, y: 4, eff: [['trainSpeed', function () { return 10; }]] },
+    { id: 'm10', name: 'Clarity',     desc: 'Body trains ×3 faster',                      cost: 1e12, req: ['m7', 'm8'],   x: 0, y: 4, eff: [['trainSpeed', function () { return 3; }]] },
     { id: 'm11', name: 'Genius',      desc: 'Multiplier gain ×1000; gear caps +10',       cost: 1e15, req: ['m9', 'm10'],  x: 1, y: 4, eff: [['gain', function () { return 1e3; }], ['capAdd', function () { return 10; }]] },
-    { id: 'm12', name: 'Self',        desc: 'Ticks ×1e30. The last thought before waking.', cost: 1e20, req: ['m11'],      x: 1, y: 5, eff: [['tick', function () { return 1e30; }]] }
+    { id: 'm12', name: 'Self',        desc: 'Ticks ×1e30. The last thought before waking.', cost: 1e25, req: ['m11'],      x: 1, y: 5, eff: [['tick', function () { return 1e30; }]] }
   ];
 
   /* ---------- layer 3: Awaken -> Sparks -> Menagerie + Dreams ---------- */

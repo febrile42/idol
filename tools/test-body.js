@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* idol — body test: part build order and costs, train activation, Chambers, Steam tank and time warp, Mind,
-   Reach / Journey / Vertebra read-outs. Requires src 00, 02, 03, 04, 06 only. Exits non-zero on failure. */
+   Reach / Journey / Vertebra read-outs. Requires src 00, 02, 03, 04, 06 (and 10 for one offline check). Exits non-zero on failure. */
 'use strict';
 const path = require('path');
 const src = n => path.join(__dirname, '..', 'src', n);
@@ -19,6 +19,7 @@ function near(a, b, rel, msg) {
   ok(d <= rel * sc, `${msg} (got ${a}, want ${b})`);
 }
 function section(name) { console.log('- ' + name); }
+function r2(x) { return Math.round(x * 100) / 100; }
 
 const NP = B.PARTS.length;
 function fresh() { return I.newState(0); }
@@ -41,7 +42,7 @@ function built(n) {
 
 /* ====================================================================== */
 section('API surface');
-['partCost', 'nextPart', 'steamCap', 'chamberCost', 'mindAvail', 'reachStage', 'journeySlots', 'vertebrae'].forEach(k =>
+['partCost', 'nextPart', 'steamCap', 'steamRate', 'warpDrain', 'warpSustain', 'warpSecs', 'warpLocked', 'warpCover', 'warpBurn', 'chamberCost', 'mindAvail', 'reachStage', 'journeySlots', 'vertebrae'].forEach(k =>
   ok(typeof I.body[k] === 'function', 'I.body.' + k + ' exported'));
 ['build', 'chamber', 'warp', 'mind'].forEach(k => {
   ok(typeof I.actions[k] === 'function', 'action ' + k);
@@ -202,22 +203,57 @@ section('chamber cost curve and effect on mods');
 }
 
 /* ====================================================================== */
+/* Lungs helpers: a Lungs train breathing at an exact, constant rate (gear 0 alone, its multiplier frozen by a zero
+   baseGain), and temporary BAL overrides */
+function withBal(patch, fn) {
+  const old = {};
+  for (const k in patch) { old[k] = B[k]; B[k] = patch[k]; }
+  try { return fn(); } finally { for (const k in old) B[k] = old[k]; }
+}
+function frozenLungs(fn) {
+  const g0 = B.TRAINS.lungs[0], bg = g0.baseGain;
+  g0.baseGain = 0;
+  try { return fn(); } finally { g0.baseGain = bg; }
+}
+/* set the Lungs (already built) to breathe exactly r Steam per real second (0: not at all) */
+function breathe(s, r) {
+  s.trains.lungs.forEach((g, k) => { if (k > 0) g.lvl = 0; });
+  if (!(r > 0)) { s.trains.lungs[0].lvl = 0; I.dirty(s); return; }
+  s.trains.lungs[0].lvl = 1;
+  s.trains.lungs[0].mult = BN.ONE;
+  I.dirty(s);
+  const r1 = I.sim.rate(s, 'lungs').toNumber();
+  s.trains.lungs[0].mult = BN.from(r / r1);
+  I.dirty(s);
+}
+/* a main train whose Heart Gear turns at a constant speed (no teeth come in from outer gears), so its revolutions
+   measure exactly how much warped time a stretch of steps delivered */
+function mainOnly(s) {
+  s.pawl = true;
+  s.trains.main.forEach((g, k) => { g.lvl = k === 0 ? 1 : 0; });
+  I.dirty(s);
+  return I.sim.speed(s, 'main', 0).toNumber();
+}
+
 section('steam cap');
 {
   const s = built(2);
+  breathe(s, 0);
   const tank = I.body.steamCap(s);
-  ok(tank.eq(B.STEAM_CAP), 'steamCap = STEAM_CAP x M.steamCap (x1)');
+  ok(tank.eq(B.STEAM_CAP), 'steamCap = STEAM_CAP x M.steamCap (x1) while the Lungs breathe nothing');
   I.sim.addRes(s, 'steam', 1e9);
   ok(s.res.steam.eq(B.STEAM_CAP), 'addRes clamps Steam to the tank');
   ok(s.tot.steam.eq(B.STEAM_CAP), 'only what fit counts toward tot.steam');
   I.sim.addRes(s, 'steam', 5);
-  ok(s.res.steam.eq(B.STEAM_CAP), 'a full tank takes nothing more');
+  ok(s.res.steam.eq(B.STEAM_CAP) && s.tot.steam.eq(B.STEAM_CAP), 'a full tank takes nothing more');
 
   /* the step hook clamps a tank that is somehow over-full (e.g. an old save) */
   s.res.steam = BN.from(1e6);
-  s.trains.lungs[0].lvl = 0;
   I.sim.step(s, B.STEP);
   ok(s.res.steam.eq(B.STEAM_CAP), 'step hook clamps an over-full tank');
+  const tot0 = s.tot.steam;
+  I.sim.addRes(s, 'steam', 1);
+  ok(s.tot.steam.eq(tot0), 'an over-full tank never lowers tot.steam');
 
   /* the cap follows M.steamCap */
   I.mods(s).steamCap = 3;
@@ -226,10 +262,45 @@ section('steam cap');
   I.sim.addRes(s, 'steam', 1e9);
   ok(s.res.steam.eq(B.STEAM_CAP * 3), 'addRes honours a bigger tank');
 
+  /* the tank holds STEAM_CAP_SECS seconds of breathing, never less than STEAM_CAP */
+  frozenLungs(() => {
+    const u = built(2);
+    const small = B.STEAM_CAP / B.STEAM_CAP_SECS / 2;           // breathing that would fill less than STEAM_CAP
+    breathe(u, small);
+    near(I.sim.rate(u, 'lungs').toNumber(), small, 1e-9, 'helper: Lungs breathe the pinned rate');
+    near(I.body.steamCap(u).toNumber(), B.STEAM_CAP, 1e-9, 'weak Lungs: the tank is the STEAM_CAP floor');
+    [10, 1e4, 1e12, 1e40].forEach(r => {
+      breathe(u, r);
+      near(I.body.steamCap(u).toNumber(), r * B.STEAM_CAP_SECS, 1e-9, 'tank = ' + B.STEAM_CAP_SECS + ' s of breathing at ' + r + '/s');
+      near(I.body.steamRate(u).toNumber(), r, 1e-9, 'steamRate = the Lungs rate (' + r + '/s)');
+    });
+    I.mods(u).steamCap = 2;
+    near(I.body.steamCap(u).toNumber(), 2e40 * B.STEAM_CAP_SECS, 1e-9, 'M.steamCap multiplies the scaled tank too');
+    I.dirty(u);
+    withBal({ STEAM_CAP_SECS: 0 }, () => { I.dirty(u); ok(I.body.steamCap(u).eq(B.STEAM_CAP), 'STEAM_CAP_SECS 0: fixed tank'); });
+    I.dirty(u);
+    /* the tank grows when the Lungs do: a purchase (I.dirty) refreshes it at once */
+    breathe(u, 100);
+    const c1 = I.body.steamCap(u);
+    breathe(u, 1000);
+    ok(I.body.steamCap(u).gt(c1.mul(9)), 'a stronger Lungs train enlarges the tank at once');
+    /* no Lungs: the STEAM_CAP floor, and steamRate 0 even with a Lungs gear level left over */
+    const v = fresh();
+    v.trains.lungs[0].lvl = 5;
+    ok(I.body.steamCap(v).eq(B.STEAM_CAP) && I.body.steamRate(v).isZero(), 'no Lungs built: STEAM_CAP tank, no breathing');
+  });
+
   /* the Lungs fill the tank over time and stop at the brim */
-  const t = built(2);
-  I.sim.advance(t, 5000, 5000);
-  ok(t.res.steam.eq(B.STEAM_CAP), 'Lungs fill the tank to the brim and stop');
+  frozenLungs(() => {
+    const t = built(2);
+    breathe(t, 3);
+    I.sim.advance(t, B.STEAM_CAP_SECS * 1.5, 3000);
+    near(t.res.steam.toNumber(), I.body.steamCap(t).toNumber(), 1e-9, 'pinned Lungs fill the tank to the brim and stop');
+    near(t.tot.steam.toNumber(), I.body.steamCap(t).toNumber(), 1e-9, 'tot.steam counts only what fit');
+  });
+  const t2 = built(2);
+  I.sim.advance(t2, 5000, 5000);
+  ok(t2.res.steam.lte(I.body.steamCap(t2)) && t2.res.steam.gte(I.body.steamCap(t2).mul(0.99)), 'real Lungs fill the (growing) tank to the brim');
 }
 
 /* ====================================================================== */
@@ -278,7 +349,7 @@ section('time warp: switching on');
 /* ====================================================================== */
 section('time warp: effect, drain and auto-off');
 {
-  /* warp doubles the main train but not the Lungs */
+  /* warp multiplies the main train but not the Lungs */
   const s = built(2);
   s.pawl = true;
   s.res.steam = BN.from(500);
@@ -288,29 +359,57 @@ section('time warp: effect, drain and auto-off');
   near(I.sim.rate(s, 'main').div(r1).toNumber(), 4, 1e-9, 'main rate x factor while warping');
   near(I.sim.rate(s, 'lungs').div(l1).toNumber(), 1, 1e-9, 'Lungs ignore warp');
 
-  /* drain: (factor - 1) * WARP_DRAIN per real second */
-  const t = built(2);
-  t.trains.lungs[0].lvl = 0;
-  t.res.steam = BN.from(500);
-  act(t, { k: 'warp', on: true, factor: 5 });
-  const steps = Math.round(10 / B.STEP);
-  for (let k = 0; k < steps; k++) I.sim.step(t, B.STEP);
-  near(500 - t.res.steam.toNumber(), 10 * (5 - 1) * B.WARP_DRAIN, 1e-9, 'drain over 10 real seconds = secs x (factor-1) x WARP_DRAIN');
-  ok(t.warp.on, 'still warping with Steam left');
+  /* the burn at every factor: WARP_DRAIN * WARP_DRAIN_GROWTH^(factor - WARP_MIN) per real second */
+  for (let f = B.WARP_MIN; f <= B.WARP_MAX; f++) {
+    near(I.body.warpDrain(f), B.WARP_DRAIN * Math.pow(B.WARP_DRAIN_GROWTH, f - B.WARP_MIN), 1e-12, 'warpDrain(' + f + ')');
+    if (f > B.WARP_MIN) ok(I.body.warpDrain(f) > I.body.warpDrain(f - 1), 'each factor burns more than the last (' + f + ')');
+  }
+  ok(I.body.warpDrain(500) === I.body.warpDrain(B.WARP_MAX) && I.body.warpDrain(-4) === I.body.warpDrain(B.WARP_MIN), 'warpDrain clamps the factor');
+  ok(I.body.warpDrain(4.6) === I.body.warpDrain(5), 'warpDrain rounds the factor');
+  withBal({ WARP_DRAIN: 3, WARP_DRAIN_GROWTH: 4 }, () => {
+    ok(I.body.warpDrain(2) === 3 && I.body.warpDrain(5) === 3 * 64, 'warpDrain reads WARP_DRAIN and WARP_DRAIN_GROWTH live');
+  });
 
-  /* drain follows dt, not the step count, and ignores dev speed / game speed */
-  const u = built(2);
-  u.trains.lungs[0].lvl = 0;
-  u.res.steam = BN.from(500);
-  act(u, { k: 'warp', on: true, factor: 3 });
-  I.sim.step(u, 2);
-  near(500 - u.res.steam.toNumber(), 2 * 2 * B.WARP_DRAIN, 1e-9, 'one 2 s step drains 2 s worth');
-  ok(I.body.warpDrain(10) === 9 * B.WARP_DRAIN && I.body.warpDrain(2) === B.WARP_DRAIN && I.body.warpDrain(500) === 9 * B.WARP_DRAIN, 'warpDrain helper = (factor-1) x WARP_DRAIN, factor clamped');
-  near(I.body.warpSecs(u), u.res.steam.toNumber() / ((u.warp.factor - 1) * B.WARP_DRAIN), 1e-9, 'warpSecs = Steam / drain');
+  /* drain at every factor, through sim.step, with no breathing: one 1 s step burns exactly one second's worth
+     (a huge STEAM_CAP floor so the tank holds any factor's burn whatever the constants) */
+  withBal({ STEAM_CAP: 1e60 }, () => {
+    for (let f = B.WARP_MIN; f <= B.WARP_MAX; f++) {
+      const u = built(2);
+      breathe(u, 0);
+      const s0 = I.body.warpDrain(f) * 64;                      // a power-of-two multiple keeps the subtraction exact
+      u.res.steam = BN.from(s0);
+      act(u, { k: 'warp', on: true, factor: f });
+      I.sim.step(u, 1);
+      near(s0 - u.res.steam.toNumber(), I.body.warpDrain(f), 1e-9, 'one second at x' + f + ' burns warpDrain(' + f + ')');
+      ok(u.warp.on, 'still warping at x' + f + ' with Steam left');
+    }
+  });
+
+  withBal({ STEAM_CAP: 1e60 }, () => {
+    /* drain over 10 real seconds in small steps */
+    const t = built(2);
+    breathe(t, 0);
+    const s0 = I.body.warpDrain(3) * 16;
+    t.res.steam = BN.from(s0);
+    act(t, { k: 'warp', on: true, factor: 3 });
+    const steps = Math.round(10 / B.STEP);
+    for (let k = 0; k < steps; k++) I.sim.step(t, B.STEP);
+    near(s0 - t.res.steam.toNumber(), 10 * I.body.warpDrain(3), 1e-9, 'drain over 10 real seconds = secs x warpDrain(factor)');
+    ok(t.warp.on, 'still warping with Steam left');
+
+    /* drain follows dt, not the step count */
+    const u = built(2);
+    breathe(u, 0);
+    u.res.steam = BN.from(s0);
+    act(u, { k: 'warp', on: true, factor: 3 });
+    I.sim.step(u, 2);
+    near(s0 - u.res.steam.toNumber(), 2 * I.body.warpDrain(3), 1e-9, 'one 2 s step drains 2 s worth');
+    near(I.body.warpSecs(u), u.res.steam.toNumber() / I.body.warpDrain(3), 1e-9, 'warpSecs = Steam / drain with no breathing');
+  });
 
   /* running dry switches warp off, zeroes Steam and toasts once */
   const v = built(2);
-  v.trains.lungs[0].lvl = 0;
+  breathe(v, 0);
   v.res.steam = BN.from(3);
   act(v, { k: 'warp', on: true, factor: 10 });
   const toasts = events('toast', () => {
@@ -319,27 +418,18 @@ section('time warp: effect, drain and auto-off');
   ok(!v.warp.on, 'warp switched itself off when the Steam ran out');
   ok(v.res.steam.isZero(), 'Steam is exactly zero after running dry');
   ok(toasts.length === 1 && typeof toasts[0].msg === 'string' && toasts[0].msg.length > 0, 'one toast on running dry');
-  const when = Math.floor(3 / (9 * B.STEP)) + 1;
-  ok(v.time.played <= 200 * B.STEP + 1e-9 && when < 200, 'ran dry within the expected window');
   ok(I.can(v, { k: 'warp', on: true }) === false, 'cannot re-enable with an empty tank');
   const idleSteps = events('toast', () => I.sim.step(v, B.STEP));
   ok(idleSteps.length === 0, 'no repeated toasts once off');
 
   /* no toast during offline catch-up, but the same auto-off */
   const w = built(2);
-  w.trains.lungs[0].lvl = 0;
+  breathe(w, 0);
   w.res.steam = BN.from(1);
   act(w, { k: 'warp', on: true, factor: 10 });
   w._offline = true;
   const off = events('toast', () => I.sim.step(w, 1));
   ok(!w.warp.on && off.length === 0, 'offline: warp switches off silently');
-
-  /* a tank that regenerates faster than it drains never runs dry */
-  const x = built(2);
-  x.res.steam = BN.from(B.STEAM_CAP);
-  act(x, { k: 'warp', on: true, factor: B.WARP_MIN });
-  I.sim.advance(x, 30, 600);
-  ok(x.warp.on || x.res.steam.isZero(), 'warp state consistent after a long run');
 
   /* warp cannot outlive the Lungs, nor survive a Dream of Stillness */
   const y = built(2);
@@ -347,8 +437,11 @@ section('time warp: effect, drain and auto-off');
   act(y, { k: 'warp', on: true });
   y.built = 1;                                                  // Lungs gone (e.g. Awaken)
   I.dirty(y);
-  I.sim.step(y, B.STEP);
+  mainOnly(y);
+  const yRef = I.util.clone(y); yRef.warp.on = false; I.dirty(yRef);
+  I.sim.step(y, B.STEP); I.sim.step(yRef, B.STEP);
   ok(!y.warp.on, 'warp off when the Lungs are no longer built');
+  near(y.trains.main[0].revs.toNumber(), yRef.trains.main[0].revs.toNumber(), 1e-12, 'and that step was not warped');
   const z = built(2);
   z.res.steam = BN.from(100);
   act(z, { k: 'warp', on: true });
@@ -359,15 +452,199 @@ section('time warp: effect, drain and auto-off');
   ok(z.res.steam.gt(90), 'forbidden warp does not burn Steam');
 
   /* a corrupt factor from an old save is repaired */
-  const q = built(2);
-  q.trains.lungs[0].lvl = 0;
-  q.res.steam = BN.from(100);
-  q.warp.on = true;
-  q.warp.factor = 1e9;
-  I.sim.step(q, 1);
-  ok(q.warp.factor === B.WARP_MAX, 'step hook clamps a corrupt factor');
-  near(100 - q.res.steam.toNumber(), (B.WARP_MAX - 1) * B.WARP_DRAIN, 1e-9, 'drained at the clamped factor');
+  withBal({ STEAM_CAP: 1e60 }, () => {
+    const q = built(2);
+    breathe(q, 0);
+    const s0 = I.body.warpDrain(B.WARP_MAX) * 64;
+    q.res.steam = BN.from(s0);
+    q.warp.on = true;
+    q.warp.factor = 1e9;
+    I.sim.step(q, 1);
+    ok(q.warp.factor === B.WARP_MAX, 'step hook clamps a corrupt factor');
+    near(s0 - q.res.steam.toNumber(), I.body.warpDrain(B.WARP_MAX), 1e-9, 'drained at the clamped factor');
+  });
 }
+
+/* ====================================================================== */
+section('time warp: breathing, sustain and bursts');
+frozenLungs(() => {
+  /* warpSustain: the highest factor whose burn the breathing covers, 1 when none */
+  const s = built(2);
+  breathe(s, 0);
+  ok(I.body.warpSustain(s) === 1, 'no breathing: sustains nothing (1)');
+  ok(I.body.warpSustain(fresh()) === 1, 'no Lungs: sustains nothing (1)');
+  for (let f = B.WARP_MIN; f <= B.WARP_MAX; f++) {
+    const d = I.body.warpDrain(f);
+    breathe(s, d * 1.001);
+    ok(I.body.warpSustain(s) === f, 'breathing just over warpDrain(' + f + ') sustains x' + f);
+    breathe(s, d * 0.999);
+    ok(I.body.warpSustain(s) === f - 1 || (f === B.WARP_MIN && I.body.warpSustain(s) === 1), 'just under warpDrain(' + f + ') sustains one less');
+  }
+  breathe(s, I.body.warpDrain(B.WARP_MAX) * 1e30);
+  ok(I.body.warpSustain(s) === B.WARP_MAX, 'sustain tops out at WARP_MAX');
+  I.mods(s).steamCap = 0.001;
+  ok(I.body.warpSustain(s) === B.WARP_MAX, 'sustain depends on breathing, not on the tank');
+  I.dirty(s);
+
+  /* warpSecs nets the breathing out of the burn */
+  const u = built(2);
+  breathe(u, 4);
+  u.res.steam = BN.from(300);
+  act(u, { k: 'warp', on: true, factor: 3 });
+  near(I.body.warpSecs(u), 300 / (I.body.warpDrain(3) - 4), 1e-9, 'warpSecs = Steam / (drain - breathing)');
+  breathe(u, I.body.warpDrain(3));
+  ok(I.body.warpSecs(u) === Infinity, 'breathing equal to the burn: Infinity');
+  breathe(u, I.body.warpDrain(3) * 5);
+  ok(I.body.warpSecs(u) === Infinity, 'breathing above the burn: Infinity');
+  act(u, { k: 'warp', factor: 4 });
+  ok(isFinite(I.body.warpSecs(u)), 'a factor above the sustained one has a finite tank time');
+
+  /* the net drain through sim.step matches: 10 s at x3 while breathing half its burn */
+  const n = built(2);
+  const r0 = I.body.warpDrain(3), rb = r0 / 2;
+  breathe(n, rb);
+  const n0 = (r0 - rb) * 16;
+  n.res.steam = BN.from(n0);
+  act(n, { k: 'warp', on: true, factor: 3 });
+  for (let k = 0; k < Math.round(10 / B.STEP); k++) I.sim.step(n, B.STEP);
+  near(n0 - n.res.steam.toNumber(), 10 * (r0 - rb), 1e-6, 'net drain = (burn - breathing) x secs');
+
+  /* sustained warp never switches off: small steps, the bot's 1 s steps and offline-sized steps */
+  [B.STEP, 1, 24, 36, 60].forEach(dt => {
+    [1, 1.5].forEach(over => {
+      const v = built(2);
+      breathe(v, I.body.warpDrain(4) * over);
+      v.res.steam = BN.from(1);
+      act(v, { k: 'warp', on: true, factor: 4 });
+      const secs = dt < 1 ? 600 : 7200;
+      let offAt = -1;
+      const toasts = events('toast', () => {
+        for (let k = 0; k < Math.round(secs / dt); k++) { I.sim.step(v, dt); if (!v.warp.on && offAt < 0) offAt = k; }
+      });
+      ok(v.warp.on && offAt < 0 && toasts.length === 0, 'sustained x4 (breathing ' + over + 'x the burn) stays on for ' + secs + ' s in ' + dt + ' s steps');
+      const net = (over - 1) * I.body.warpDrain(4) * secs;
+      if (net > I.body.steamCap(v).toNumber()) near(v.res.steam.toNumber(), I.body.steamCap(v).toNumber(), 1e-6, '... and its tank fills to the brim (' + dt + ' s steps)');
+      else near(v.res.steam.toNumber(), 1 + net, 1e-6, '... and its tank gains the net breathing (' + dt + ' s steps)');
+    });
+  });
+
+  /* a full tank at sustained warp: a long step keeps it full (breathing pays the burn before the tank clamps) */
+  [1, 36, 60, 300].forEach(dt => {
+    const v = built(2);
+    breathe(v, I.body.warpDrain(3));
+    v.res.steam = I.body.steamCap(v);
+    act(v, { k: 'warp', on: true, factor: 3 });
+    I.sim.step(v, dt);
+    near(v.res.steam.toNumber(), I.body.steamCap(v).toNumber(), 1e-9, 'breathing = burn on a full tank: still full after one ' + dt + ' s step');
+    /* min(cap, s0 + (r - d) * T) from a part-full tank, breathing above the burn */
+    const x = built(2);
+    breathe(x, I.body.warpDrain(3) * 1.2);
+    const cap = I.body.steamCap(x).toNumber(), s0 = cap * 0.9;
+    x.res.steam = BN.from(s0);
+    act(x, { k: 'warp', on: true, factor: 3 });
+    I.sim.step(x, dt);
+    near(x.res.steam.toNumber(), Math.min(cap, s0 + 0.2 * I.body.warpDrain(3) * dt), 1e-9, 'one ' + dt + ' s step: Steam = min(cap, s0 + (r - d) T)');
+  });
+
+  /* a burst above the sustained factor drains the tank, then switches off; the warped time is what the tank paid for */
+  [B.STEP, 1, 36].forEach(dt => {
+    const v = built(2);
+    breathe(v, I.body.warpDrain(3) * 1.01);                       // sustains x3
+    const sp = mainOnly(v);
+    v.res.steam = I.body.steamCap(v);
+    act(v, { k: 'warp', on: true, factor: 6 });
+    const tw = I.body.warpSecs(v);
+    ok(isFinite(tw) && tw > 0, 'x6 above the sustained x3 runs on the tank (' + Math.round(tw) + ' s)');
+    const revs0 = v.trains.main[0].revs.toNumber();
+    const T = Math.ceil(tw / dt) * dt + 5 * dt;
+    let offT = -1;
+    const toasts = events('toast', () => {
+      for (let k = 0; k < Math.round(T / dt); k++) { I.sim.step(v, dt); if (!v.warp.on && offT < 0) offT = (k + 1) * dt; }
+    });
+    ok(!v.warp.on && v.res.steam.lt(I.body.steamCap(v)), 'the burst switched itself off (' + dt + ' s steps)');
+    ok(offT > 0 && offT <= tw + dt + 1e-6 && offT >= tw - dt - 1e-6, 'it ran dry when warpSecs said (' + r2(offT) + ' vs ' + r2(tw) + ' s, ' + dt + ' s steps)');
+    ok(toasts.length === 1, 'one toast for the burst (' + dt + ' s steps)');
+    near((v.trains.main[0].revs.toNumber() - revs0) / sp, T + 5 * tw, 2e-3, 'warped time = (6 - 1) x the tank time (' + dt + ' s steps)');
+    /* back to the sustained factor once it is off: the warp holds; with warp off the tank refills in STEAM_CAP_SECS */
+    ok(act(v, { k: 'warp', on: true, factor: 3 }), 'x3 can be switched back on (' + dt + ' s steps)');
+    I.sim.advance(v, 300, 300);
+    ok(v.warp.on, 'dropped back to the sustained x3: it holds (' + dt + ' s steps)');
+    act(v, { k: 'warp', on: false });
+    I.sim.advance(v, B.STEAM_CAP_SECS, 600);
+    ok(v.res.steam.gte(I.body.steamCap(v).mul(0.999)), 'warp off: the tank refills within STEAM_CAP_SECS (' + dt + ' s steps)');
+  });
+
+  /* an empty tank gives no free warp, even with the switch forced on */
+  const e = built(2);
+  breathe(e, 0);
+  const sp = mainOnly(e);
+  e.warp.on = true; e.warp.factor = 10;
+  I.sim.step(e, 1);
+  near(e.trains.main[0].revs.toNumber(), sp, 1e-9, 'warp forced on with no Steam: the step is not warped');
+  ok(!e.warp.on, 'and warp switches off');
+
+  /* a tank that holds a fraction of one step's burn warps that fraction of the step (no long step is warped whole) */
+  const f = built(2);
+  breathe(f, 0);
+  const spf = mainOnly(f);
+  f.res.steam = BN.from(I.body.warpDrain(5) * 0.0123);           // 0.0123 s of x5
+  act(f, { k: 'warp', on: true, factor: 5 });
+  I.sim.step(f, B.STEP);                                         // too short to split: the warp is scaled by its cover
+  near(f.trains.main[0].revs.toNumber() / spf, B.STEP + 4 * 0.0123, 1e-6, 'a step the tank half-pays is warped for the paid part');
+  ok(!f.warp.on && f.res.steam.isZero(), 'and then warp is off and the tank empty');
+});
+
+/* ====================================================================== */
+section('time warp: offline catch-up');
+frozenLungs(() => {
+  /* offline catch-up is sim.advance in at most OFFLINE_STEPS steps, with s._offline set */
+  const H = 8 * 3600;
+  function offline(s) { s._offline = true; try { I.sim.advance(s, H, B.OFFLINE_STEPS); } finally { delete s._offline; } }
+
+  /* sustained warp stays on through 8 hours away and multiplies all of it */
+  const s = built(2);
+  breathe(s, I.body.warpDrain(5) * 1.1);
+  const sp = mainOnly(s);
+  s.res.steam = BN.from(10);
+  act(s, { k: 'warp', on: true, factor: 5 });
+  const t1 = events('toast', () => offline(s));
+  ok(s.warp.on && t1.length === 0, 'sustained x5: still on after 8 h offline, no toast');
+  near(s.trains.main[0].revs.toNumber() / sp, 5 * H, 1e-6, 'sustained x5: 8 h away count as 40 h');
+  near(s.res.steam.toNumber(), I.body.steamCap(s).toNumber(), 1e-6, 'and the tank is full on return');
+
+  /* a burst left on goes off silently when the tank is dry and the rest of the time is unwarped; the tank refills */
+  const b = built(2);
+  breathe(b, I.body.warpDrain(5) * 1.1);
+  const spb = mainOnly(b);
+  b.res.steam = I.body.steamCap(b);
+  act(b, { k: 'warp', on: true, factor: 8 });
+  const tw = I.body.warpSecs(b);
+  const t2 = events('toast', () => offline(b));
+  ok(!b.warp.on && t2.length === 0, 'burst x8 offline: switched off silently');
+  near(b.trains.main[0].revs.toNumber() / spb, H + 7 * tw, 1e-3, 'burst x8 offline: only the tank time is warped');
+  near(b.res.steam.toNumber(), I.body.steamCap(b).toNumber(), 1e-6, 'burst x8 offline: the tank refilled while away');
+
+  /* the same through the real entry point, I.save.offline (10-save.js) */
+  require(src('10-save.js'));
+  const o = built(2);
+  breathe(o, I.body.warpDrain(4) * 1.1);
+  const spo = mainOnly(o);
+  o.res.steam = BN.from(10);
+  act(o, { k: 'warp', on: true, factor: 4 });
+  const T0 = 1.7e12;
+  o.time.lastSeen = T0;
+  const away = 3 * 3600;
+  const sum = I.save.offline(o, T0 + away * 1000);
+  ok(sum && sum.secs === away && o.warp.on, 'I.save.offline: sustained x4 is still on after 3 h away');
+  near(o.trains.main[0].revs.toNumber() / spo, 4 * away, 1e-6, 'I.save.offline: 3 h away at sustained x4 count as 12 h');
+  ok(!('_offline' in o), 'I.save.offline: _offline cleared');
+
+  /* warp off while away: the tank simply fills */
+  const c = built(2);
+  breathe(c, 2);
+  offline(c);
+  near(c.res.steam.toNumber(), I.body.steamCap(c).toNumber(), 1e-9, 'warp off: the tank fills while away');
+});
 
 /* ====================================================================== */
 section('mind prerequisites');
