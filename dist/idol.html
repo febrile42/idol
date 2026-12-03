@@ -4309,6 +4309,8 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 .st-dev-fps { min-height: var(--touch); cursor: default; }
 .st-dev-fps .st-fps { color: var(--teal-300); }
 
+.st-bench { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(217, 164, 65, 0.25); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #f3e9d2; white-space: pre; overflow-x: auto; user-select: text; -webkit-user-select: text; }
+
 </style>
 </head>
 <body>
@@ -10518,7 +10520,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   }
   function drawPopups() {
     if (!popLive) return;
-    var appEl = document.getElementById('app'), ar = appEl ? appEl.getBoundingClientRect() : null;
+    var ar = appRect();                              // cached: reading layout every frame forced a reflow per frame
     var bl = ar ? ar.left : 0, br = ar ? ar.right : (window.innerWidth || 400);
     ctx.lineJoin = 'round'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (var i = 0; i < MAXPOP; i++) {
@@ -19833,6 +19835,50 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     wrap.appendChild(grid);
 
     wrap.appendChild(el('div', 'st-dev-h', 'Diagnostics'));
+    /* A 10 s measurement on THIS device: real frame times and where the main thread's share of each frame goes.
+       Headless test machines rasterise in software, so only a number taken on the phone itself means anything. */
+    var benchBtn = el('button', 'btn st-dev-btn', 'Benchmark (10 s)');
+    benchBtn.type = 'button';
+    var benchOut = el('pre', 'st-bench');
+    benchOut.hidden = true;
+    benchBtn.addEventListener('click', function () {
+      if (benchBtn._busy) return;
+      benchBtn._busy = true; benchBtn.textContent = 'Measuring…';
+      var T = {}, restore = [], frames = [], last = 0, t0 = performance.now(), layouts = 0;
+      function wrapFn(obj, key, name) {
+        if (!obj || typeof obj[key] !== 'function') return;
+        var f = obj[key];
+        obj[key] = function () { var a = performance.now(); var r = f.apply(this, arguments); T[name] = (T[name] || 0) + performance.now() - a; return r; };
+        restore.push(function () { obj[key] = f; });
+      }
+      wrapFn(I.sim, 'step', 'sim'); wrapFn(I.render, 'draw', 'gears'); wrapFn(I.fx, 'frame', 'effects'); wrapFn(I.ui, 'update', 'interface'); wrapFn(I.audio, 'frame', 'audio');
+      function tick(t) {
+        if (last) frames.push(t - last);
+        last = t;
+        if (performance.now() - t0 < 10000) { requestAnimationFrame(tick); return; }
+        restore.forEach(function (r) { r(); });
+        frames.sort(function (a, b) { return a - b; });
+        var n = frames.length || 1, sum = 0, k;
+        for (k = 0; k < frames.length; k++) sum += frames[k];
+        var q = function (p) { return (frames[Math.min(n - 1, Math.floor(n * p))] || 0).toFixed(1); };
+        var slow = 0; for (k = 0; k < frames.length; k++) if (frames[k] > 25) slow++;
+        var S = I.render && I.render._S, cv = document.getElementById('gears'), fx = document.getElementById('fx');
+        var lines = ['frames      ' + n + ' in 10 s  (' + (n / (sum / 1000)).toFixed(1) + ' fps)',
+          'frame ms    median ' + q(0.5) + '   95% ' + q(0.95) + '   worst ' + (frames[n - 1] || 0).toFixed(1),
+          'slow frames ' + slow + ' over 25 ms', 'main thread, ms per frame:'];
+        var tot = 0;
+        ['gears', 'effects', 'interface', 'sim', 'audio'].forEach(function (name) { var v = (T[name] || 0) / n; tot += v; lines.push('  ' + (name + '          ').slice(0, 10) + v.toFixed(2)); });
+        lines.push('  ' + 'total     ' + tot.toFixed(2) + '  of ' + (sum / n).toFixed(1) + ' per frame');
+        lines.push('quality     ' + (S && S.q !== undefined ? S.q : '?') + '   pixel ratio ' + (window.devicePixelRatio || 1));
+        lines.push('canvases    gears ' + (cv ? cv.width + 'x' + cv.height : '?') + '   effects ' + (fx ? fx.width + 'x' + fx.height : '?'));
+        lines.push('tab ' + (I.ui && I.ui.tab) + '   speed x' + (I.S && I.S.dev ? I.S.dev.speed : 1) + '   ' + (I.VERSION || ''));
+        benchOut.textContent = lines.join('\n'); benchOut.hidden = false;
+        benchBtn._busy = false; benchBtn.textContent = 'Benchmark (10 s)';
+      }
+      requestAnimationFrame(tick);
+    });
+    wrap.appendChild(benchBtn);
+    wrap.appendChild(benchOut);
     var fpsRow = el('div', 'row st-row st-dev-fps');
     fpsRow.appendChild(el('span', 'st-label', 'Frame rate'));
     var fpsEl = el('span', 'st-val st-fps num', '-- fps');

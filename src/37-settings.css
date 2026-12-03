@@ -172,3 +172,5 @@
 }
 .st-dev-fps { min-height: var(--touch); cursor: default; }
 .st-dev-fps .st-fps { color: var(--teal-300); }
+
+.st-bench { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(217, 164, 65, 0.25); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #f3e9d2; white-space: pre; overflow-x: auto; user-select: text; -webkit-user-select: text; }
