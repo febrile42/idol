@@ -718,6 +718,29 @@
     }
   }
 
+  /* the standing goal: what the player is working toward, on every tab */
+  function updateGoal(s) {
+    var box = D.goal;
+    if (!box) return;
+    var g = null;
+    try { g = I.layers && I.layers.nextGoal ? I.layers.nextGoal(s) : null; } catch (e) { errOnce('goal', e); }
+    if (!g) { setHidden(box, true); return; }
+    setHidden(box, false);
+    var ready = g.frac >= 1, v, extra = '';
+    if (g.kind === 'part') {
+      v = ready ? 'Ready to build' : fmt(g.have) + ' / ' + fmt(g.need) + ' Blueprints';
+      if (!ready && g.gain && g.gain.m !== 0) extra = '+' + fmt(g.gain) + ' on Overhaul';
+    } else v = ready ? 'Ready' : 'at ' + fmt(g.need) + ' Ticks';
+    setText(D.goalG, extra);
+    setText(D.goalName, g.name);
+    setText(D.goalV, v);
+    setCls(box, 'is-ready', ready);
+    setCls(box, 'is-bp', g.kind === 'part');
+    box._to = g.kind === 'awaken' ? 'menagerie' : 'automaton';
+    var f = Math.round(g.frac * 200) / 200;
+    if (D.goalBar._f !== f) { D.goalBar._f = f; D.goalBar.style.transform = 'scaleX(' + f + ')'; }
+  }
+
   function updateChallenge(s) {
     var ch = null;
     try { ch = I.challenge && I.challenge.active ? I.challenge.active(s) : null; } catch (e) { errOnce('challenge', e); }
@@ -792,6 +815,7 @@
     updateWarp(s);
     setCls(D.chips, 'compact', Object.keys(buffNodes).length + (D.warp.hidden ? 0 : 1) >= 3);
     updateChallenge(s);
+    updateGoal(s);
     updateHint(s);
   }
 
@@ -821,6 +845,11 @@
     D.app = byId('app'); D.hud = byId('hud'); D.stage = byId('stage'); D.panel = byId('panel'); D.tabbar = byId('tabbar');
     D.ticks = byId('ticks'); D.rate = byId('rate'); D.rateB = D.rate.querySelector('b');
     D.chips = byId('chips'); D.cur = byId('currencies'); D.chal = byId('challenge');
+    D.goal = byId('goal');
+    if (D.goal) {
+      D.goalName = D.goal.querySelector('.goal-name'); D.goalV = D.goal.querySelector('.goal-v'); D.goalG = D.goal.querySelector('.goal-g'); D.goalBar = D.goal.querySelector('.goal-bar > i');
+      D.goal.addEventListener('click', function () { ui.go(D.goal._to || 'automaton'); });
+    }
     D.hint = byId('hint'); D.hintText = D.hint.querySelector('.hint-text'); D.hintFill = D.hint.querySelector('.hint-fill');
     D.toasts = byId('toasts'); D.modals = byId('modals');
     built = true;

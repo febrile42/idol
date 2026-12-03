@@ -278,11 +278,12 @@
       '<div class="am-oh-top"><span class="am-oh-title">Overhaul</span><span class="am-oh-owned"><span class="am-oh-ico res-blueprints">' + icon('blueprints') + '</span><b class="num am-oh-bp">0</b><em>Blueprints</em></span></div>' +
       '<div class="am-oh-prog"><div class="progress"><i></i></div><div class="am-oh-prog-l"><span class="num am-oh-now">0</span><span class="am-oh-goal num">of 1e40 Ticks</span></div></div>' +
       '<div class="am-oh-next dim small"></div>' +
+      '<div class="am-oh-pace small" hidden><span class="am-oh-rate num"></span><span class="am-oh-need"></span></div>' +
       '<button type="button" class="btn danger am-oh-btn is-disabled" aria-disabled="true"><span class="am-oh-btn-t">Overhaul</span></button>' +
       '<p class="am-oh-note dim small"></p>';
     H.oh = {
       root: oh, bp: oh.querySelector('.am-oh-bp'), bar: oh.querySelector('.progress > i'),
-      now: oh.querySelector('.am-oh-now'), goal: oh.querySelector('.am-oh-goal'), next: oh.querySelector('.am-oh-next'),
+      now: oh.querySelector('.am-oh-now'), goal: oh.querySelector('.am-oh-goal'), next: oh.querySelector('.am-oh-next'), pace: oh.querySelector('.am-oh-pace'), rate: oh.querySelector('.am-oh-rate'), need: oh.querySelector('.am-oh-need'),
       btn: oh.querySelector('.am-oh-btn'), btnT: oh.querySelector('.am-oh-btn-t'), note: oh.querySelector('.am-oh-note')
     };
     H.oh.btn.addEventListener('click', function () { doOverhaul(); });
@@ -373,8 +374,9 @@
     if (idx < s.built) { haptic('tap'); emitUi('tap'); openPart(id); return; }
     if (idx === s.built) { tryBuild(node); return; }
     deny(node);
-    var nx = partOf(PARTS[s.built].id);
-    toast('Build the ' + nx.name + ' first.', 'warn');
+    var nx = partOf(PARTS[s.built].id), lp = PARTS[idx];
+    /* a locked part still says what it is for: that is the reason to want it */
+    toast(lp.name + ': ' + lp.blurb + ' Costs ' + fmt(I.body && I.body.partCost ? I.body.partCost(idx) : lp.cost) + ' Blueprints, after the ' + nx.name + '.', 'warn');
   }
 
   function tryBuild(node) {
@@ -383,7 +385,7 @@
     if (!I.can(s, { k: 'build' })) {
       deny(node);
       var need = I.body.partCost(s.built).sub(s.res.blueprints);
-      toast('Needs ' + fmt(need) + ' more Blueprint' + (need.eq && need.eq(1) ? '' : 's') + '.', 'warn');
+      toast(p.name + ': ' + p.blurb + ' Needs ' + fmt(need) + ' more Blueprint' + (need.eq && need.eq(1) ? '' : 's') + '.', 'warn');
       return;
     }
     var first = true;                                  // a manual build always gets its cinematic (Beetle auto-builds get a flash)
@@ -518,6 +520,21 @@
       } catch (e) { next = ''; }
     }
     setText(O.next, next);
+    /* pace of this run, so "Overhaul now or push on" can be judged, and how far the next part is at this pace */
+    var showPace = can && L && L.bpRate && gain.m !== 0;
+    setHidden(O.pace, !showPace);
+    if (showPace) {
+      var rate = L.bpRate(s), peak = L.bpPeak(s);
+      setText(O.rate, fmt(rate) + ' Blueprints/min this run · best ' + fmt(peak.gt(rate) ? peak : rate) + '/min');
+      var g = L.nextGoal ? L.nextGoal(s) : null, nt = '';
+      if (g && g.kind === 'part') {
+        var short = g.need.sub(g.have);
+        if (g.have.gte(g.need)) nt = 'You hold enough to build the ' + g.name + '.';
+        else if (gain.gte(short)) nt = 'This Overhaul pays for the ' + g.name + '.';
+        else { var n = Math.ceil(short.div(gain).toNumber()); nt = (n > 9999 ? 'Far from' : 'About ' + n + ' Overhaul' + (n === 1 ? '' : 's') + ' like this to') + ' the ' + g.name + ' (' + fmt(g.need) + ').'; }
+      }
+      setText(O.need, nt);
+    }
     setCls(O.btn, 'is-disabled', !can);
     setCls(O.btn, 'primary', false);
     setAttr(O.btn, 'aria-disabled', can ? 'false' : 'true');
