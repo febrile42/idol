@@ -10540,6 +10540,9 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
         a = k < 0.07 ? k / 0.07 : (k > 0.9 ? (1 - k) / 0.1 : 1);
       } else
       if (y - p.sz * 0.6 < p.minY + 18) a *= clamp((y - p.sz * 0.6 - p.minY) / 18, 0, 1);
+      /* a Heart payout slides up UNDER the header on its way to the total, instead of crossing the goal line and rate */
+      var under = !!(p.home && p.home.clipY > 0);
+      if (under) { ctx.save(); ctx.beginPath(); ctx.rect(-1e4, p.home.clipY, 2e5, 1e5); ctx.clip(); }
       if (p.k.halo > 0) {
         ctx.globalCompositeOperation = 'lighter';
         var hs = px * (2.6 + p.txt.length * 0.35);
@@ -10559,6 +10562,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       ctx.save(); ctx.beginPath(); ctx.rect(x - 400, y - px, 800, px * 0.5); ctx.clip();
       ctx.fillText(p.txt, x, y);
       ctx.restore();
+      if (under) ctx.restore();
     }
     ctx.globalAlpha = 1;
   }
@@ -12186,7 +12190,8 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
         if (pp && !rm()) {
           if (!hr.homeAt || clock - hr.homeAt > 1) {     // where the Ticks total sits (re-measured at most once a second)
             var tk = document.getElementById('ticks'), tr = tk && tk.offsetParent ? tk.getBoundingClientRect() : null;
-            hr.home = tr ? { x: tr.left + tr.width / 2, y: tr.top + tr.height * 0.62 } : null; hr.homeAt = clock;
+            var hd = document.getElementById('hud'), hb = hd ? hd.getBoundingClientRect().bottom : 0;
+            hr.home = tr ? { x: tr.left + tr.width / 2, y: tr.top + tr.height * 0.62, clipY: hb } : null; hr.homeAt = clock;
           }
           if (hr.home) { pp.home = hr.home; pp.life = 1.15; }
         }
