@@ -314,7 +314,7 @@
   }
   function drawPopups() {
     if (!popLive) return;
-    var appEl = document.getElementById('app'), ar = appEl ? appEl.getBoundingClientRect() : null;
+    var ar = appRect();                              // cached: reading layout every frame forced a reflow per frame
     var bl = ar ? ar.left : 0, br = ar ? ar.right : (window.innerWidth || 400);
     ctx.lineJoin = 'round'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (var i = 0; i < MAXPOP; i++) {
