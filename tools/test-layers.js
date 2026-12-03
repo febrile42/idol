@@ -1062,5 +1062,23 @@ section('determinism and sanity');
   ok(bad.length === 0, 'no NaN / Infinity / malformed BN anywhere in the state: ' + bad.slice(0, 3).join(', '));
 }
 
+/* A purchase you cannot afford yet is previewed with your current purse intact: a x1.5 upgrade must not read as
+   a loss because the preview spent every Cog and Cog Memory (which pays for unspent Cogs) collapsed. */
+{
+  const s = I.newState(0);
+  s.pawl = true; s.counts.rewinds = 3;
+  I.sim.addRes(s, 'ticks', BN.from(1e6));
+  s.workshop.cogmemory = 1; s.workshop.mainspring = 23;
+  s.res.cogs = BN.from('6.91e31');
+  I.dirty(s);
+  const a = { k: 'workshop', id: 'mainspring' };
+  ok(!I.can(s, a), 'preview regression: the next Mainspring level is not affordable');
+  const p = I.econ.pct(s, a);
+  ok(Math.abs(p - 0.5) < 1e-6, 'unaffordable preview shows the upgrade itself (+50%), got ' + (p * 100).toFixed(2) + '%');
+  s.res.cogs = BN.from('2e32'); I.dirty(s);
+  const q = I.econ.pct(s, a);
+  ok(q > 0.4 && q < 0.5, 'affordable preview still counts the Cog Memory given up by spending, got ' + (q * 100).toFixed(2) + '%');
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

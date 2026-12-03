@@ -5889,7 +5889,10 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     var zero = before.m === 0;
     if (zero && a.k !== 'pawl') return 0;
     var cost = I.costOf(s, a);
-    if (cost && cl.res[cost.res]) cl.res[cost.res] = cl.res[cost.res].max(cost.amt);
+    /* Not affordable yet: lend the clone the price ON TOP of what you hold, so it ends where you are now. Topping
+       up only to the price left the clone with nothing, and anything that pays for unspent currency (Cog Memory,
+       Obsession) then collapsed and swamped the purchase's own effect: a x1.5 upgrade read as -99.9%. */
+    if (cost && cl.res[cost.res] && cl.res[cost.res].lt(cost.amt)) cl.res[cost.res] = cl.res[cost.res].add(cost.amt);
     var ok = I.mute(function () { return I.act(cl, a); });
     if (!ok) return 0;
     var after = sim.rate(cl, t);
