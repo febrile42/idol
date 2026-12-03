@@ -718,3 +718,22 @@ body.reduced-motion .hint[data-k] { animation: none; }
 /* compact HUD controls keep their slim look but get a 44 px hit area */
 .hud-warp, .chal-leave { position: relative; }
 .hud-warp::after, .chal-leave::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }
+
+/* ---------- the standing goal line ---------- */
+.goal {
+  position: relative; display: flex; align-items: baseline; gap: 8px; width: 100%;
+  margin: 6px 0 0; padding: 5px 2px 7px; min-height: 28px;
+  background: none; border: 0; color: var(--sh-ivory-2, #cfc3a8); font: inherit; text-align: left; cursor: pointer;
+}
+.goal::after { content: ""; position: absolute; left: 0; right: 0; top: -8px; bottom: -8px; }   /* 44 px touch target */
+.goal-k { flex: 0 0 auto; font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(243, 233, 210, 0.5); }
+.goal-name { flex: 0 0 auto; font-family: var(--font-display, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif); font-size: 14px; font-weight: 700; color: var(--sh-gold-hi, #f4d27a); }
+.goal-g { flex: 1 1 auto; min-width: 0; font-size: 11px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: clip; color: rgba(243, 233, 210, 0.55); }
+.goal-v { flex: 0 0 auto; margin-left: auto; font-size: 12px; text-align: right; white-space: nowrap; color: rgba(243, 233, 210, 0.82); }
+@media (max-width: 399px) { .goal-g { display: none; } }
+.goal.is-bp .goal-v { color: var(--c-blueprints, #5aa9ff); }
+.goal.is-ready .goal-v { color: var(--sh-gold-hi, #f4d27a); font-weight: 700; }
+.goal-bar { position: absolute; left: 0; right: 0; bottom: 1px; height: 2px; border-radius: 2px; background: rgba(243, 233, 210, 0.12); overflow: hidden; }
+.goal-bar > i { display: block; height: 100%; transform-origin: 0 50%; transform: scaleX(0); background: linear-gradient(90deg, #8a5a1c, #f4d27a); transition: transform 300ms linear; }
+.goal.is-bp .goal-bar > i { background: linear-gradient(90deg, #2c5c99, #5aa9ff); }
+.goal:active { opacity: 0.8; }

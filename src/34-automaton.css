@@ -359,3 +359,8 @@
   .am-ch:nth-child(n) { border-radius: 12px; padding-left: 11px; padding-right: 11px; }
   .am-hv-core { display: none; }
 }
+
+/* pace of the current Overhaul run */
+.am-oh-pace { margin: 2px 0 10px; display: flex; flex-direction: column; gap: 3px; line-height: 1.35; }
+.am-oh-rate { color: var(--c-blueprints, #5aa9ff); font-weight: 600; }
+.am-oh-need { color: rgba(243, 233, 210, 0.78); }

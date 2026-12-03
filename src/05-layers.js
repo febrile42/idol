@@ -556,6 +556,58 @@
     }
   }
 
+  /* ---------- Overhaul pace and the next goal (read by the HUD and the Automaton tab) ---------- */
+  /* Blueprints per minute this run would have paid if Overhauled now */
+  L.bpRate = function (s) {
+    var t = s.time.overhaul;
+    if (!(t > 1) || !L.canOverhaul(s)) return ZERO;
+    return L.bpGain(s).mul(60 / t);
+  };
+  /* best bpRate reached in this Overhaul run. Stored as log10(1 + rate * 1000) so it stays a small plain Number. */
+  L.bpPeak = function (s) {
+    var v = s.stats && s.stats.bpPeak > 0 ? s.stats.bpPeak : 0;
+    return v > 0 ? BN.pow10(v).sub(1).div(1000) : ZERO;
+  };
+  function paceStep(s, dt) {
+    var clock = s.time.overhaul;
+    if (s._bpClock !== undefined && clock < s._bpClock) s.stats.bpPeak = 0;      // a new Overhaul run began
+    s._bpClock = clock;
+    s._bpAcc = (s._bpAcc || 0) + dt;
+    if (s._bpAcc < 1) return;
+    s._bpAcc = 0;
+    var r = L.bpRate(s);
+    if (r.m === 0) return;
+    var v = r.mul(1000).add(1).log10();
+    if (v > (s.stats.bpPeak || 0)) s.stats.bpPeak = v;
+  }
+  I.hooks.step.push(paceStep);
+
+  /* What the player is working toward next, or null when nothing applies (early game, inside a challenge, Lucid).
+     { kind: 'overhaul'|'part'|'awaken', name, res, have: BN, need: BN, frac: 0..1, log: boolean, gain: BN } */
+  L.nextGoal = function (s) {
+    var C = s.counts;
+    if (!(C.rewinds || C.overhauls || C.awakens)) return null;
+    if ((s.journeys && s.journeys.active) || (s.dreams && s.dreams.active)) return null;
+    var parts = B.PARTS, have, need, f;
+    if (s.built < parts.length) {
+      if (s.built === 0 && !C.overhauls && !L.canOverhaul(s)) {
+        have = s.tot.ticksOverhaul; need = BN.pow10(B.OVERHAUL_AT_E);
+        f = have.m === 0 ? 0 : have.log10() / B.OVERHAUL_AT_E;
+        return { kind: 'overhaul', name: 'Overhaul', res: 'ticks', have: have, need: need, frac: f < 0 ? 0 : (f > 1 ? 1 : f), log: true, gain: ZERO };
+      }
+      var p = parts[s.built];
+      need = (I.body && I.body.partCost) ? BN.from(I.body.partCost(s.built)) : BN.from(p.cost);
+      have = s.res.blueprints;
+      f = have.div(need).toNumber();
+      return { kind: 'part', name: p.name, res: 'blueprints', have: have, need: need, frac: f > 1 ? 1 : (f > 0 ? f : 0), log: false,
+               gain: L.canOverhaul(s) ? L.bpGain(s) : ZERO };
+    }
+    if (s.lucid) return null;
+    have = s.res.ticks; need = BN.pow10(B.CAP_E);
+    f = have.m === 0 ? 0 : have.log10() / B.CAP_E;
+    return { kind: 'awaken', name: 'Awaken', res: 'ticks', have: have, need: need, frac: f < 0 ? 0 : (f > 1 ? 1 : f), log: true, gain: ZERO };
+  };
+
   function autoStep(s, dt) {
     firstAvailable(s);
     var M = I.mods(s);

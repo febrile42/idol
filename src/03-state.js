@@ -161,7 +161,7 @@
       buyMode: 1,
       golden: { next: 150, life: 0 },
       buffs: [],
-      stats: { graph: [], bestRateE: 0, fastRewind: 0, fastOverhaul: 0, fastAwaken: 0, maxTicksE: 0, heartRevs: BN.ZERO },
+      stats: { graph: [], bestRateE: 0, fastRewind: 0, fastOverhaul: 0, fastAwaken: 0, maxTicksE: 0, bpPeak: 0, heartRevs: BN.ZERO },
       settings: { sound: true, volume: 0.7, haptics: true, notation: 'suffix', reducedMotion: false },
       seen: {},
       dev: { speed: 1 }

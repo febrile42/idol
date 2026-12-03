@@ -168,7 +168,7 @@
     var st = s.stats;
     st.graph = st.graph.filter(function (p) { return Array.isArray(p) && isNum(p[0]) && isNum(p[1]); })
       .slice(-240).map(function (p) { return [p[0], p[1]]; });
-    ['bestRateE', 'fastRewind', 'fastOverhaul', 'fastAwaken', 'maxTicksE'].forEach(function (f) { st[f] = nonNeg(st[f], 0); });
+    ['bestRateE', 'fastRewind', 'fastOverhaul', 'fastAwaken', 'maxTicksE', 'bpPeak'].forEach(function (f) { st[f] = nonNeg(st[f], 0); });
 
     /* settings */
     var se = s.settings;

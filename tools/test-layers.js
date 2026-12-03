@@ -1080,5 +1080,38 @@ section('determinism and sanity');
   ok(q > 0.4 && q < 0.5, 'affordable preview still counts the Cog Memory given up by spending, got ' + (q * 100).toFixed(2) + '%');
 }
 
+/* the standing goal and the Overhaul pace */
+{
+  const s = I.newState(0);
+  s.pawl = true;
+  ok(I.layers.nextGoal(s) === null, 'nextGoal: nothing before the first Rewind');
+  s.counts.rewinds = 2;
+  I.sim.addRes(s, 'ticks', BN.from('1e20'));
+  let g = I.layers.nextGoal(s);
+  ok(g && g.kind === 'overhaul' && g.log && Math.abs(g.frac - 0.5) < 0.01, 'nextGoal: Overhaul at 1e40, half way on a log scale at 1e20');
+  s.counts.overhauls = 3; s.built = 2; s.res.blueprints = BN.from(10); s.time.overhaul = 120;
+  I.sim.addRes(s, 'ticks', BN.from('1e70'));
+  I.dirty(s);
+  g = I.layers.nextGoal(s);
+  const p = I.BAL.PARTS[2];
+  ok(g && g.kind === 'part' && g.name === p.name && g.need.eq(p.cost) && Math.abs(g.frac - 10 / p.cost) < 1e-9, 'nextGoal: the next part with Blueprints held / cost');
+  ok(g.gain.eq(I.layers.bpGain(s)) && !g.gain.isZero(), 'nextGoal: carries what an Overhaul would pay now');
+  const r = I.layers.bpRate(s);
+  ok(Math.abs(r.toNumber() - I.layers.bpGain(s).toNumber() / 2) < 1e-6, 'bpRate = gain per minute of this run');
+  for (let k = 0; k < 40; k++) I.sim.step(s, 0.05);
+  ok(I.layers.bpPeak(s).toNumber() > 0 && Math.abs(I.layers.bpPeak(s).toNumber() / r.toNumber() - 1) < 0.05, 'bpPeak tracks the best rate of the run');
+  s.time.overhaul = 0;
+  for (let k = 0; k < 2; k++) I.sim.step(s, 0.05);
+  ok(I.layers.bpPeak(s).toNumber() === 0, 'bpPeak restarts with a new run');
+  ok(s.stats.bpPeak >= 0 && Number.isFinite(s.stats.bpPeak), 'bpPeak is stored as a finite number');
+  s.journeys.active = 'j1';
+  ok(I.layers.nextGoal(s) === null, 'nextGoal: hidden inside a challenge');
+  s.journeys.active = null; s.built = 7;
+  g = I.layers.nextGoal(s);
+  ok(g && g.kind === 'awaken', 'nextGoal: Awaken once the body is complete');
+  s.lucid = true;
+  ok(I.layers.nextGoal(s) === null, 'nextGoal: nothing once Lucid');
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
