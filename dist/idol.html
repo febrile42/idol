@@ -8850,14 +8850,15 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   /* ------------------------------------------------------------------ module state */
   var S = {
     canvas: null, ctx: null, W: 0, H: 0, dpr: 1,
-    bg: null, layouts: {}, gs: {}, cache: {}, cacheList: [], cachePx: 0,
+    bg: null, layouts: {}, gs: {}, cache: {}, cachePx: 0,
     scratch: null, scratchE: null, scratchB: null,
     light: {}, edgeL: {}, streak: {}, jewel: {}, pip: {}, shadow: {}, ghost: {},
     stars: null, starPat: null, bloom: null, dot: null,
     motes: null, kick: 0, owMax: 0, lastNow: 0, ro: null, frame: 0, ready: false,
     tol: 0.05, dirs: {}, q: 1, avg: 0, lastGov: 0, tb: 0, lines: null, map: { a: 9, b: 0.6 }
   };
-  S.builds = 0;
+  S.builds = 0; S.syncBuilds = 0; S.eid = 0; S.gcList = []; S.gcPx = 0; S.pool = {}; S.poolPx = 0; S.jobs = []; S.jobKeys = {}; S.jobPx = 0; S.shown = {};
+  S.flushG = null; S.st = {};
   var CACHE_BUDGET = 9e6;   // total sprite pixels before the oldest are evicted (iOS caps canvas memory)
 
   /* ------------------------------------------------------------------ gear geometry */
@@ -9133,11 +9134,16 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     S.pip[key] = c; return c;
   }
 
-  /* ------------------------------------------------------------------ the gear sprite */
-  function buildSprite(sp) {
+  /* ------------------------------------------------------------------ the gear sprite
+     A sprite is built by a generator that yields the canvas it is drawing into at every natural break (and every 64
+     brush strokes): buildSprite drains it at once, a background job (see "build jobs") runs a few steps per frame.
+     Same code, same random stream, so both give the same pixels. */
+  function drain(it) { var r; do r = it.next(); while (!r.done); return r.value; }
+  function buildSprite(sp) { return drain(spriteGen(sp)); }
+  function* spriteGen(sp) {
     var N = sp.N, R = sp.R, pal = sp.pal, mm = 2 * R / N, Ro = R + ADDEN * mm, Rr = R - DEDEN * mm;
     var size = Math.ceil(Ro + 4) * 2, c = size / 2;
-    var base = mk(size, size), g = base.getContext('2d'), edge = mk(size, size), e = edge.getContext('2d');
+    var base = take(size), g = base.getContext('2d'), edge = take(size), e = edge.getContext('2d');
     g.translate(c, c); e.translate(c, c);
     var rnd = rng(sp.seed), lod = R < 20 ? 0 : (R < 46 ? 1 : 2), k, j;
     var pts = toothPoints(N, R);
@@ -9164,15 +9170,18 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     var wg = g.createRadialGradient(0, 0, 0, 0, 0, rimIn);
     wg.addColorStop(0, rgba(mix(lo, mid, 0.5), 1)); wg.addColorStop(0.7, rgba(mix(lo, mid, 0.34), 1)); wg.addColorStop(1, rgba(mix(deep, lo, 0.4), 1));
     g.fillStyle = wg; g.beginPath(); g.arc(0, 0, rimIn, 0, TAU); g.fill();
+    yield base;
 
     // radial brushing
     var nb = clamp(Math.round(R * 22), 260, 3400);
     for (j = 0; j < nb; j++) {
+      if ((j & 63) === 63) yield base;
       var a = rnd() * TAU, r1 = Math.pow(rnd(), 0.7) * Ro, r2 = Math.min(Ro, r1 + R * (0.06 + rnd() * 0.5)), lit = rnd() < 0.5;
       g.strokeStyle = lit ? rgba(hi, (0.03 + rnd() * 0.1) * tex) : rgba(deep, (0.04 + rnd() * 0.12) * tex);
       g.lineWidth = lw * (0.45 + rnd() * 0.9);
       g.beginPath(); g.moveTo(Math.cos(a) * r1, Math.sin(a) * r1); g.lineTo(Math.cos(a) * r2, Math.sin(a) * r2); g.stroke();
     }
+    yield base;
     // lathe rings on the web
     if (lod > 0) {
       for (j = 0; j < 26; j++) {
@@ -9252,6 +9261,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     trace(g); g.strokeStyle = pal.kind === 'star' ? rgba(pal.rim, 0.5) : rgba(hi, 0.5); g.lineWidth = lw * 4.2; g.stroke();
     trace(g); g.strokeStyle = rgba(deep, 0.9); g.lineWidth = lw * 2.4; g.stroke();
     g.restore();
+    yield base;
 
     // edge mask: every raised/engraved edge, to be lit by the lamp each frame
     e.strokeStyle = '#fff'; e.fillStyle = '#fff';
@@ -9264,13 +9274,15 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     traceWin(e); e.stroke();
     if (lod > 0) { e.globalAlpha = 0.3; e.beginPath(); e.arc(0, 0, Rr - rimW * 0.45, 0, TAU); e.stroke(); e.beginPath(); e.arc(0, 0, R * 0.315 + lw * 1.3, 0, TAU); e.stroke(); }
     e.restore();
+    yield edge;
 
-    return { base: base, edge: edge, blur: null, size: size, c: c, px: size * size * 2, R: R, N: N };
+    return { base: base, edge: edge, blur: null, size: size, c: c, px: size * size * 2, R: R, N: N, pal: pal };
   }
 
   /* smear the crisp sprite into a full-circle motion blur: average by doubling (6 steps = 64 angles, no banding) */
-  function buildBlur(en) {
-    var n = en.size, c = en.c, a = mk(n, n), b = mk(n, n), ga = a.getContext('2d'), gb = b.getContext('2d'), step, tmp, gt;
+  function buildBlur(en) { return drain(blurGen(en)); }
+  function* blurGen(en) {
+    var n = en.size, c = en.c, a = take(n), b = take(n), ga = a.getContext('2d'), gb = b.getContext('2d'), step, tmp, gt;
     ga.drawImage(en.base, 0, 0);
     var cur = a, curG = ga, oth = b, othG = gb;
     for (step = 0; step < 6; step++) {
@@ -9279,21 +9291,36 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       othG.drawImage(cur, 0, 0);
       othG.save(); othG.translate(c, c); othG.rotate(PI / Math.pow(2, step)); othG.drawImage(cur, -c, -c); othG.restore();
       tmp = cur; cur = oth; oth = tmp; gt = curG; curG = othG; othG = gt;
+      yield cur;
     }
     othG.globalAlpha = 1; othG.globalCompositeOperation = 'source-over';
-    kill(oth);
+    give(oth);
     return cur;
   }
   function bakeDim(en, pal, la) {   // a still, unlit silhouette for gears you can reach but do not own yet
-    var n = en.size, c = en.c, out = mk(n, n), g = out.getContext('2d');
+    var n = en.size, c = en.c, out = take(n), g = out.getContext('2d');
     g.drawImage(en.base, 0, 0);
     g.globalCompositeOperation = 'source-atop';
     g.save(); g.translate(c, c); g.rotate(la); g.globalAlpha = 0.9; g.drawImage(getLight(pal), -c, -c, n, n); g.restore();
     g.fillStyle = 'rgba(6,4,2,0.38)'; g.fillRect(0, 0, n, n);
     var eg = en.edge; g.globalAlpha = 0.18; g.globalCompositeOperation = 'lighter'; g.drawImage(eg, 0, 0);
-    kill(en.base); kill(en.edge);
+    give(en.base); give(en.edge);
     return out;
   }
+  /* a dim sprite is still, so it is turned to the gear's rest angle once, here, and blitted straight every frame
+     (the same resample the per-frame rotated draw did, done once) */
+  function* dimGen(sp) {
+    var en = yield* spriteGen(sp), n = en.size, c = en.c;
+    var out = bakeDim(en, sp.pal, sp.la);
+    yield out;
+    var rot = take(n), g = rot.getContext('2d');
+    g.translate(c, c); g.rotate(sp.o); g.drawImage(out, -c, -c); g.setTransform(1, 0, 0, 1, 0, 0);
+    give(out);
+    en.base = rot; en.edge = null; en.px = n * n; en.turned = true;
+    yield rot;
+    return en;
+  }
+  function spriteSize(N, R) { return Math.ceil(R + ADDEN * 2 * R / N + 4) * 2; }
   function buildGhost(N, R) {
     var mm = 2 * R / N, Ro = R + ADDEN * mm, size = Math.ceil(Ro + 4) * 2, c = size / 2, cv = mk(size, size), g = cv.getContext('2d');
     g.translate(c, c);
@@ -9313,28 +9340,141 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     return { base: cv, size: size, c: c, px: size * size, ghost: true };
   }
 
-  /* sprite cache, evicted oldest-first by total pixel budget */
-  function spriteKey(sp) { return sp.kind + '|' + sp.pal.id + '|' + sp.N + '|' + sp.R + '|' + sp.style + '|' + sp.seed; }
-  function touchEntry(key) { var i = S.cacheList.indexOf(key); if (i >= 0) S.cacheList.splice(i, 1); S.cacheList.push(key); }
-  function getSprite(sp) {
-    var key = spriteKey(sp), en = S.cache[key];
-    if (en) { if (S.cacheList[S.cacheList.length - 1] !== key) touchEntry(key); return en; }
-    if (sp.kind === 'ghost') en = buildGhost(sp.N, sp.R);
-    else {
-      en = buildSprite(sp); S.builds++;
-      if (sp.kind === 'dim') { en.base = bakeDim(en, sp.pal, sp.la); en.edge = null; }
+  /* sprite cache, by total pixel budget (iOS caps canvas memory). Everything this module keeps beyond the scratch
+     canvases counts: sprites, the per-gear caches, the canvas pool and the canvases of builds in progress. Evicts the
+     least recently drawn first, sparing sprites drawn in the last KEEP_MS while anything else can go (a Temper
+     cascade keeps what it is about to show again), and never one on show (drawn in the last SHOWN_MS). */
+  var KEEP_MS = 1500, SHOWN_MS = 60, POOL_BUDGET = 1.2e6;
+  function spriteKey(sp) { return sp.kind + '|' + sp.pal.id + '|' + sp.N + '|' + sp.R + '|' + sp.style + '|' + sp.seed + (sp.kind === 'dim' ? '|' + sp.o : ''); }
+  function heldPx() { return S.cachePx + S.gcPx + S.poolPx + S.jobPx; }
+  function dropEntry(k) {
+    var e = S.cache[k]; if (!e) return;
+    delete S.cache[k]; S.cachePx -= e.px;
+    if (e.ghost) kill(e.base); else { give(e.base); give(e.edge); give(e.blur); }
+  }
+  function makeRoom(keep) {
+    var now = S.lastNow, keys, k, victim, vu, e, pass, lim;
+    while (heldPx() > CACHE_BUDGET) {
+      if (S.poolPx) { drainPool(); continue; }
+      keys = Object.keys(S.cache); if (keys.length <= 12) return;
+      victim = null;
+      for (pass = 0; pass < 2 && !victim; pass++) {
+        lim = pass ? SHOWN_MS : KEEP_MS; vu = Infinity;
+        for (k = 0; k < keys.length; k++) {
+          e = S.cache[keys[k]];
+          if (keys[k] === keep || now - e.used < lim) continue;
+          if (e.used < vu) { vu = e.used; victim = keys[k]; }
+        }
+      }
+      if (!victim) return;
+      dropEntry(victim);
     }
-    S.cache[key] = en; S.cacheList.push(key); S.cachePx += en.px;
-    while (S.cachePx > CACHE_BUDGET && S.cacheList.length > 12) {
-      var old = S.cacheList.shift(), oe = S.cache[old];
-      if (oe && old !== key) { kill(oe.base); kill(oe.edge); kill(oe.blur); S.cachePx -= oe.px; delete S.cache[old]; }
-    }
+  }
+  function roomFor(px) {   // would px more fit, evicting only sprites not drawn for KEEP_MS? (prewarm asks before queueing)
+    var free = CACHE_BUDGET - heldPx() + S.poolPx, now = S.lastNow;
+    for (var k in S.cache) if (now - S.cache[k].used >= KEEP_MS) free += S.cache[k].px;
+    return free >= px;
+  }
+  function cacheAdd(key, en) {
+    en.id = ++S.eid; en.used = S.lastNow; en.key = key;
+    S.cache[key] = en; S.cachePx += en.px;
     ensureScratch(en.size);
+    makeRoom(key);
     return en;
   }
+  function getSprite(sp) {   // synchronous: the sprite now, finishing a pending build job for it if there is one
+    var key = spriteKey(sp), en = S.cache[key];
+    if (en) { en.used = S.lastNow; return en; }
+    var jb = S.jobKeys[key];
+    if (jb) { finishJob(jb); en = S.cache[key]; if (en) { en.used = S.lastNow; return en; } }
+    if (sp.kind === 'ghost') en = buildGhost(sp.N, sp.R);
+    else { var t0 = performance.now(); en = drain(sp.kind === 'dim' ? dimGen(sp) : spriteGen(sp)); S.builds++; S.syncBuilds++; stat('sync', t0); }
+    return cacheAdd(key, en);
+  }
+
+  /* canvas pool: an evicted sprite's canvases are kept (up to POOL_BUDGET pixels) for the next sprite of the same
+     size; the eight main gears keep their sizes through every metal, so a Temper cascade mostly reuses canvases */
+  function take(n) {
+    var l = S.pool[n];
+    if (l && l.length) {
+      var c = l.pop(), g = c.getContext('2d'); S.poolPx -= n * n;
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, n, n);
+      return c;
+    }
+    return mk(n, n);
+  }
+  function give(c) {
+    if (!c || !c.width) return;
+    var n = c.width;
+    if (c.height !== n || S.poolPx + n * n > POOL_BUDGET) { kill(c); return; }
+    (S.pool[n] || (S.pool[n] = [])).push(c); S.poolPx += n * n;
+  }
+  function drainPool() { Object.keys(S.pool).forEach(function (k) { S.pool[k].forEach(kill); }); S.pool = {}; S.poolPx = 0; }
+
+  /* build jobs: a sprite (or a blur) built a few steps per frame inside a time budget, so no frame stalls on one.
+     While a gear's next metal builds it keeps drawing the metal it had, with that metal's own light; a job whose
+     gear is waiting for it is finished outright once it is JOB_STALE ms old on the frame clock, so an old metal never
+     shows for longer than that. Jobs nobody waits for yet (the next metal of a gear near its cap) use spare budget. */
+  var JOB_STALE = 110, BLUR_STALE = 50, JOB_BUDGET = 4, JOB_BUDGET_WAIT = 8;   // ms; the larger budget while a gear waits
+  function flushCv(cv) {   // pay for a slice's raster now (canvas drawing is deferred until the canvas is read)
+    if (!cv || !cv.width) return;
+    if (!S.flushG) S.flushG = mk(1, 1).getContext('2d');
+    S.flushG.drawImage(cv, 0, 0, 1, 1, 0, 0, 1, 1);
+  }
+  function startJob(key, sp, prio, blur) {
+    var jb = S.jobKeys[key];
+    if (jb) { if (prio < jb.prio) { jb.prio = prio; jb.t0 = S.lastNow; sortJobs(); } if (blur) jb.blur = true; return jb; }
+    jb = { key: key, sp: sp, prio: prio, t0: S.lastNow, blur: !!blur, done: false, px: 3 * spriteSize(sp.N, sp.R) * spriteSize(sp.N, sp.R) };
+    jb.it = jobGen(sp, jb);
+    S.jobs.push(jb); S.jobKeys[key] = jb; S.jobPx += jb.px; sortJobs(); makeRoom(null);
+    return jb;
+  }
+  function* jobGen(sp, jb) {
+    var en = sp.kind === 'dim' ? yield* dimGen(sp) : yield* spriteGen(sp);
+    if (jb.blur && sp.kind === 'crisp') { en.blur = yield* blurGen(en); en.px += en.size * en.size; }
+    return en;
+  }
+  function startBlurJob(en, prio) {   // the blur for a sprite already in the cache
+    var key = 'blur#' + en.id, jb = S.jobKeys[key];
+    if (jb) { if (prio < jb.prio) { jb.prio = prio; jb.t0 = S.lastNow; sortJobs(); } return jb; }
+    jb = { key: key, en: en, prio: prio, t0: S.lastNow, done: false, it: blurGen(en), isBlur: true, px: 2 * en.size * en.size };
+    S.jobs.push(jb); S.jobKeys[key] = jb; S.jobPx += jb.px; sortJobs(); makeRoom(null);
+    return jb;
+  }
+  function sortJobs() { S.jobs.sort(function (a, b) { return a.prio - b.prio || a.t0 - b.t0; }); }
+  function stepJob(jb) {
+    var r = jb.it.next();
+    if (!r.done) { flushCv(r.value); return; }
+    jb.done = true; delete S.jobKeys[jb.key]; S.jobPx -= jb.px;
+    if (jb.isBlur) {
+      var en = jb.en;
+      if (S.cache[en.key] === en && !en.blur) { en.blur = r.value; en.px += en.size * en.size; S.cachePx += en.size * en.size; }
+      else give(r.value);
+    } else { cacheAdd(jb.key, r.value); S.builds++; }
+  }
+  function finishJob(jb) { var t0 = performance.now(); while (!jb.done) stepJob(jb); S.jobs = S.jobs.filter(function (j) { return !j.done; }); stat('finish', t0); }
+  function stat(k, t0) {   // build-time counters for the profiling tools: count, total and worst ms per kind
+    var d = performance.now() - t0, e = S.st[k] || (S.st[k] = { n: 0, ms: 0, max: 0 });
+    e.n++; e.ms += d; if (d > e.max) e.max = d;
+  }
+  function runJobs() {
+    if (!S.jobs.length) return;
+    var t0 = performance.now(), now = S.lastNow, k, jb, list = S.jobs.slice(), bud = list[0].prio === 0 ? JOB_BUDGET_WAIT : JOB_BUDGET;
+    for (k = 0; k < list.length; k++) {
+      jb = list[k];
+      if (jb.done) continue;
+      if (jb.prio === 0 && now - jb.t0 >= (jb.isBlur ? BLUR_STALE : JOB_STALE)) { var ts = performance.now(); while (!jb.done) stepJob(jb); stat('stale', ts); continue; }
+      if (performance.now() - t0 >= bud && k > 0) continue;
+      do stepJob(jb); while (!jb.done && performance.now() - t0 < bud);
+    }
+    S.jobs = S.jobs.filter(function (j) { return !j.done; });
+    stat('slice', t0);
+  }
   function flushCache() {
+    killGearCaches();
     Object.keys(S.cache).forEach(function (k) { var e = S.cache[k]; kill(e.base); kill(e.edge); kill(e.blur); });
-    S.cache = {}; S.cacheList = []; S.cachePx = 0;
+    S.cache = {}; S.cachePx = 0; S.jobs = []; S.jobKeys = {}; S.jobPx = 0; S.shown = {};
+    drainPool();
     Object.keys(S.shadow).forEach(function (k) { kill(S.shadow[k]); }); S.shadow = {};
     Object.keys(S.jewel).forEach(function (k) { kill(S.jewel[k]); }); S.jewel = {};
     Object.keys(S.pip).forEach(function (k) { kill(S.pip[k]); }); S.pip = {};
@@ -9702,6 +9842,9 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   function blit(main, src, n, x, y, sc, alpha) {
     var d = S.dpr, s = n * sc, px = Math.round(x * d - s / 2), py = Math.round(y * d - s / 2);
     main.globalAlpha = alpha;
+    if (sc !== 1 && src.width > n) {   // a scaled draw filters half a pixel past the source rect: keep that seam clear of stale pixels
+      var sg = src.getContext('2d'); sg.clearRect(n, 0, 1, n + 1); sg.clearRect(0, n, n + 1, 1);
+    }
     if (sc === 1) main.drawImage(src, 0, 0, n, n, px, py, n, n); else main.drawImage(src, 0, 0, n, n, px, py, s, s);
     main.globalAlpha = 1;
   }
@@ -9715,43 +9858,102 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     return [x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)];
   }
   function clipTo(g, vr) { g.save(); if (vr) { g.beginPath(); g.rect(vr[0], vr[1], vr[2], vr[3]); g.clip(); } }
-  function composeCrisp(en, pal, ang, la, li, now, gi, flash, vr) {
-    var n = en.size, c = en.c, g = S.scratch.getContext('2d'), ge = S.scratchE.getContext('2d');
+
+  /* Per-gear screen-space caches, kept on the layout gear. The lamp light and the rim light are fixed in screen space
+     for a gear (its lamp angle never changes), so each is resampled once at the sprite's size instead of being drawn
+     rotated and scaled in every compose; the blurred disc does not turn at all, so it is kept already lit. Each is an
+     exact replay of the draw it replaces, onto a clear canvas, then blitted at an integer offset (a straight copy).
+     All of them are dropped on a resize, a quality change or a train switch, and counted in S.gcPx. */
+  var GC_AGE = 30;
+  function gearCache(Gp, name, n, key, paint) {
+    var gc = Gp._gc || (Gp._gc = {}), e = gc[name];
+    if (e && e.key === key && e.cv) { e.f = S.frame; return e.cv; }
+    if (!e) { e = gc[name] = { cv: null, key: null }; S.gcList.push(e); }
+    e.f = S.frame;
+    var g;
+    if (!e.cv || e.cv.width !== n) {
+      if (e.cv) { S.gcPx -= e.cv.width * e.cv.height; kill(e.cv); }
+      e.cv = mk(n, n); S.gcPx += n * n; g = e.cv.getContext('2d'); makeRoom(null);
+    } else {
+      g = e.cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, n, n);
+    }
+    e.key = key; paint(g, n, n / 2);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    return e.cv;
+  }
+  function ageGearCaches() {   // a cache not used for GC_AGE frames (the gear went fully blurred, or stopped re-composing) is freed
+    for (var k = 0; k < S.gcList.length; k++) {
+      var e = S.gcList[k];
+      if (e.cv && S.frame - e.f > GC_AGE) { S.gcPx -= e.cv.width * e.cv.height; kill(e.cv); e.cv = null; e.key = null; }
+    }
+    var L = S.layouts[S.train];
+    if (L) L.gears.forEach(function (Gp) {
+      var cc = Gp._cc;
+      if (cc && cc.cv && S.frame - (cc.f || 0) > GC_AGE) { S.gcPx -= cc.cv.width * cc.cv.height; kill(cc.cv); Gp._cc = null; }
+    });
+  }
+  function killGearCaches() {
+    for (var k = 0; k < S.gcList.length; k++) { var e = S.gcList[k]; if (e.cv) kill(e.cv); e.cv = null; e.key = null; }
+    S.gcList = []; S.gcPx = 0;
+    Object.keys(S.layouts).forEach(function (t) {
+      var L = S.layouts[t]; if (!L) return;
+      L.gears.forEach(function (Gp) { Gp._gc = null; if (Gp._cc && Gp._cc.cv) kill(Gp._cc.cv); Gp._cc = null; });
+    });
+  }
+  function lampLight(Gp, pal, n) {
+    return gearCache(Gp, 'lt', n, pal.id + '|' + Gp.la, function (g, n2, c) { g.translate(c, c); g.rotate(Gp.la); g.drawImage(getLight(pal), -c, -c, n2, n2); });
+  }
+  function rimLight(Gp, pal, n) {
+    return gearCache(Gp, 'el', n, pal.id + '|' + Gp.la, function (g, n2, c) { g.translate(c, c); g.rotate(Gp.la); g.drawImage(getEdgeLight(pal), -c, -c, n2, n2); });
+  }
+  function litBlur(Gp, en, pal) {   // the first three steps of composeBlur, which do not change while the gear spins
+    return gearCache(Gp, 'lb', en.size, en.id + '|' + pal.id + '|' + Gp.li + '|' + Gp.la, function (g, n, c) {
+      g.drawImage(en.blur, 0, 0);
+      g.globalCompositeOperation = 'source-atop'; g.globalAlpha = Gp.li * 1.08;
+      g.save(); g.translate(c, c); g.rotate(Gp.la); g.drawImage(getLight(pal), -c, -c, n, n); g.restore();
+    });
+  }
+  function composeCrisp(en, pal, ang, Gp, now, gi, flash, vr) {
+    var n = en.size, c = en.c, g = S.scratch.getContext('2d'), ge = S.scratchE.getContext('2d'), li = Gp.li;
+    var lt = lampLight(Gp, pal, n), el = rimLight(Gp, pal, n);
     clipTo(g, vr); clipTo(ge, vr);
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, n, n);
     g.save(); g.translate(c, c); g.rotate(ang); g.drawImage(en.base, -c, -c); g.restore();
     g.globalCompositeOperation = 'source-atop'; g.globalAlpha = li;
-    g.save(); g.translate(c, c); g.rotate(la); g.drawImage(getLight(pal), -c, -c, n, n); g.restore();
-    if (pal.kind === 'star') drawStars(g, n, now, gi);
+    g.drawImage(lt, 0, 0);
+    if (pal.kind === 'star') drawStars(g, n, now, gi, vr);
     if (flash > 0.01) { g.globalAlpha = flash * 0.55; g.fillStyle = 'rgb(' + pal.rim.map(Math.round).join(',') + ')'; g.fillRect(0, 0, n, n); }
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     ge.globalAlpha = 1; ge.globalCompositeOperation = 'source-over'; ge.clearRect(0, 0, n, n);
     ge.save(); ge.translate(c, c); ge.rotate(ang); ge.drawImage(en.edge, -c, -c); ge.restore();
     ge.globalCompositeOperation = 'source-in';
-    ge.save(); ge.translate(c, c); ge.rotate(la); ge.drawImage(getEdgeLight(pal), -c, -c, n, n); ge.restore();
+    ge.drawImage(el, 0, 0);
     ge.globalCompositeOperation = 'source-over';
     g.globalCompositeOperation = 'lighter'; g.globalAlpha = pal.edge * li;
     g.drawImage(S.scratchE, 0, 0, n, n, 0, 0, n, n);
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     g.restore(); ge.restore();
   }
-  function drawStars(g, n, now, gi) {
+  /* The two drifting star layers, laid source-atop over the lit metal. Two source-atop layers in a row equal one
+     source-atop of the two stacked source-over, so they are stacked in scratchE (free at this point of a compose)
+     and laid over in one straight blit: a pattern fill costs about half as much over a clear canvas as atop. */
+  function drawStars(g, n, now, gi, vr) {
     getStars();
-    var tile = S.stars.width, t = now * 0.001, ox = (t * 9 + gi * 37) % tile, oy = (t * 4 + gi * 91) % tile;
-    g.save(); g.globalAlpha = 1;
-    g.translate(ox, oy); g.fillStyle = S.starPat; g.fillRect(-ox, -oy, n, n);
-    g.restore();
-    g.save(); g.globalAlpha = 0.35 + 0.35 * Math.sin(t * 1.7 + gi); g.translate(-oy * 0.6 + 40, ox * 0.5 + 17); g.fillStyle = S.starPat; g.fillRect(oy * 0.6 - 40, -ox * 0.5 - 17, n, n);
-    g.restore();
+    var tile = S.stars.width, t = now * 0.001, ox = (t * 9 + gi * 37) % tile, oy = (t * 4 + gi * 91) % tile, l = S.scratchE.getContext('2d');
+    clipTo(l, vr);
+    l.globalAlpha = 1; l.globalCompositeOperation = 'source-over'; l.clearRect(0, 0, n, n);
+    l.save(); l.translate(ox, oy); l.fillStyle = S.starPat; l.fillRect(-ox, -oy, n, n); l.restore();
+    l.save(); l.globalAlpha = 0.35 + 0.35 * Math.sin(t * 1.7 + gi); l.translate(-oy * 0.6 + 40, ox * 0.5 + 17); l.fillStyle = S.starPat; l.fillRect(oy * 0.6 - 40, -ox * 0.5 - 17, n, n);
+    l.restore(); l.restore();
+    g.save(); g.globalAlpha = 1; g.globalCompositeOperation = 'source-atop'; g.drawImage(S.scratchE, 0, 0, n, n, 0, 0, n, n); g.restore();
   }
-  function composeBlur(en, pal, la, li, pa, now, gi, intensity, flash, vr) {
-    var n = en.size, c = en.c, g = S.scratch.getContext('2d');
+  function composeBlur(en, pal, Gp, pa, now, gi, intensity, flash, vr) {
+    var n = en.size, c = en.c, g = S.scratch.getContext('2d'), lb = litBlur(Gp, en, pal);
     clipTo(g, vr);
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, n, n);
-    g.drawImage(en.blur, 0, 0);
-    g.globalCompositeOperation = 'source-atop'; g.globalAlpha = li * 1.08;
-    g.save(); g.translate(c, c); g.rotate(la); g.drawImage(getLight(pal), -c, -c, n, n); g.restore();
-    if (pal.kind === 'star') drawStars(g, n, now, gi);
+    g.drawImage(lb, 0, 0);
+    g.globalCompositeOperation = 'source-atop';
+    if (pal.kind === 'star') drawStars(g, n, now, gi, vr);
     var st = getStreaks(pal), sh = 0.82 + 0.18 * Math.sin(now * 0.011 + gi * 2.1);
     g.globalAlpha = clamp(1.0 * intensity * sh, 0, 1);
     g.save(); g.translate(c, c); g.rotate(pa); g.drawImage(st, -c, -c, n, n); g.restore();
@@ -9813,11 +10015,16 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       return;
     }
     if (state === 'dim') {
-      en = getSprite({ kind: 'dim', N: Gp.N, R: Rpx, pal: PAL.dim, style: Gp.style, seed: seed, la: Gp.la - Gp.o });
+      var dsp = { kind: 'dim', N: Gp.N, R: Rpx, pal: PAL.dim, style: Gp.style, seed: seed, la: Gp.la - Gp.o, o: Gp.o }, dkey = spriteKey(dsp);
+      en = S.cache[dkey];
+      if (!en && gs.vis < 0.2 && !reduced) {   // just revealed and fading in from nothing: build it in the background, hold the fade
+        if (S.lastNow - startJob(dkey, dsp, 0, false).t0 < JOB_STALE) { gs.vis = 0; return; }
+      }
+      en = en || getSprite(dsp); en.used = now;
       var sh0 = getShadow(Rpx, Gp.N);
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = 0.5 * gs.vis; ctx.drawImage(sh0, Math.round((Gp.x + ox) * d - sh0.width / 2), Math.round((Gp.y + oy) * d - sh0.height / 2));
-      ctx.globalAlpha = gs.vis; ctx.translate(Math.round(Gp.x * d), Math.round(Gp.y * d)); ctx.rotate(Gp.o); ctx.drawImage(en.base, -en.c, -en.c);
+      ctx.globalAlpha = gs.vis; ctx.drawImage(en.base, Math.round(Gp.x * d) - en.c, Math.round(Gp.y * d) - en.c);   // already turned to Gp.o
       ctx.restore();
       /* the lock sits on the hub, or on the middle of what shows when the stage edge crops the gear */
       var lu = Math.max(5, Math.min(Gp.r * 0.3, 16)), lx2 = Gp.vis < 0.999 ? Gp.ax : Gp.x, ly2 = Gp.vis < 0.999 ? Gp.ay : Gp.y;
@@ -9826,8 +10033,20 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       return;
     }
     // owned
-    var spec = { kind: 'crisp', N: Gp.N, R: Rpx, pal: pal, style: Gp.style, seed: seed };
-    en = getSprite(spec);
+    var spec = { kind: 'crisp', N: Gp.N, R: Rpx, pal: pal, style: Gp.style, seed: seed }, key = spriteKey(spec), slot = tid + ':' + i;
+    en = S.cache[key];
+    if (!en) {
+      /* a new metal: build it in the background and keep showing the sprite this gear showed last frame (its previous
+         metal) until it is ready, at most JOB_STALE ms; a gear with nothing on show builds now */
+      var shw = S.shown[slot], fb = shw && shw.f === S.frame - 1 ? S.cache[shw.key] : null;
+      if (fb && fb.N === spec.N && fb.R === spec.R) {
+        var jb = startJob(key, spec, 0, gs.blur > 0.005);
+        if (S.lastNow - jb.t0 >= JOB_STALE) { finishJob(jb); en = S.cache[key]; }
+        if (!en) en = fb;
+      } else en = getSprite(spec);
+    }
+    en.used = now; S.shown[slot] = { key: en.key, f: S.frame };
+    pal = en.pal;   // the metal actually on show
     var rps = 0, lg = gs.lg;
     if (lg > -6) rps = Math.pow(10, Math.min(lg, 6));
     if (!gs.init) { gs.disp = g ? g.phase || 0 : 0; gs.init = true; gs.lvl = g ? g.lvl : 0; }
@@ -9838,6 +10057,13 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     gs.blur += (bt - gs.blur) * (1 - Math.exp(-dt / (bt > gs.blur ? 0.1 : 0.2)));
     if (Math.abs(bt - gs.blur) < 0.004) gs.blur = bt;
     var b = gs.blur;
+    if (!en.blur) {   // the blur is built in the background as the gear nears blur speed, and drawn crisp until it is ready
+      if (b > 0.005) {
+        var bj = startBlurJob(en, 0);
+        if (S.lastNow - bj.t0 >= BLUR_STALE) finishJob(bj);
+        if (!en.blur) b = 0;
+      } else if (bt > 0 || tf > 20 || rps > 3 || lg > 0.7) startBlurJob(en, 1);
+    }
     var om = lg > 0 ? clamp(lg, 0, 13) : 0;
     gs.pa += Gp.dir * TAU * (0.7 + 0.12 * om) * dt;
     var ang = Gp.o + Gp.dir * TAU * gs.disp;
@@ -9853,8 +10079,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     var vr = visRect(en.size, Gp.x, Gp.y, sc);
     if (b < 0.995) composeBlitCrisp(ctx, en, pal, ang, Gp, now, i, sc, (1 - b), gs.flash, vr);
     if (b > 0.005) {
-      if (!en.blur) { en.blur = buildBlur(en); en.px += en.size * en.size; S.cachePx += en.size * en.size; }
-      composeBlur(en, pal, Gp.la, Gp.li, gs.pa, now, i, clamp(0.5 + 0.5 * Math.min(om / 5, 1), 0, 1), gs.flash, vr);
+      composeBlur(en, pal, Gp, gs.pa, now, i, clamp(0.5 + 0.5 * Math.min(om / 5, 1), 0, 1), gs.flash, vr);
       blit(ctx, S.scratch, en.size, Gp.x, Gp.y, sc, b);
     }
     ctx.restore();
@@ -9880,14 +10105,17 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     var n = en.size, cc = Gp._cc, vk = vr ? vr.join(',') : '';
     var still = pal.kind !== 'star' && !(flash > 0.01);
     var step = cc && cc.last != null ? Math.abs(wrapHalf((ang - cc.last) / TAU)) * TAU * en.c : 1e9;
-    if (cc) cc.last = ang;
+    if (cc) { cc.last = ang; cc.f = S.frame; }
     if (still && cc && cc.ok && cc.en === en && cc.li === Gp.li && cc.vk === vk && Math.abs(wrapHalf((ang - cc.ang) / TAU)) * TAU * en.c < 0.5) {
       blit(ctx, cc.cv, n, Gp.x, Gp.y, sc, alpha);
       return;
     }
-    composeCrisp(en, pal, ang, Gp.la, Gp.li, now, gi, flash, vr);
+    composeCrisp(en, pal, ang, Gp, now, gi, flash, vr);
     if (still && step < 0.5) {
-      if (!cc || !cc.cv || cc.cv.width < n) { if (cc && cc.cv) kill(cc.cv); cc = Gp._cc = { cv: mk(n, n), last: ang }; }
+      if (!cc || !cc.cv || cc.cv.width < n) {
+        if (cc && cc.cv) { S.gcPx -= cc.cv.width * cc.cv.height; kill(cc.cv); }
+        cc = Gp._cc = { cv: mk(n, n), last: ang }; S.gcPx += n * n;
+      }
       var g2 = cc.cv.getContext('2d');
       g2.globalAlpha = 1; g2.globalCompositeOperation = 'copy';
       g2.drawImage(S.scratch, 0, 0, n, n, 0, 0, n, n);
@@ -10056,13 +10284,14 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     var ctx = S.ctx, now = nowMs == null ? S.lastNow : nowMs;
     var dt = clamp(((dtMs == null ? (now - S.lastNow) : dtMs)) / 1000, 0, 0.1);
     S.lastNow = now; S.frame++;
-    var t0 = (typeof performance !== 'undefined') ? performance.now() : 0, builds0 = S.builds;
+    var t0 = (typeof performance !== 'undefined') ? performance.now() : 0, sync0 = S.syncBuilds, jobMs = 0;
     if ((S.frame & 63) === 0) checkSize();
     if (S.W < 4 || S.H < 4) return;
     if (!S.bg) rebuild();
     var reduced = !!(s.settings && s.settings.reducedMotion), d = S.dpr;
     var tid = (view && view.train) || 'main';
     if (tid !== 'main' && !trainList(tid)) tid = 'main';   // a part without a train (the Spine) keeps the mechanism on stage
+    if (S.train && S.train !== tid) killGearCaches();   // the per-gear caches belong to the train that was on stage
     S.train = tid;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     ctx.drawImage(S.bg, 0, 0);
@@ -10107,10 +10336,17 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       else drawOverwind(ctx, s, Hp, now, dt, reduced);
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (t0) {
+      var tj = performance.now();
+      if (tid === 'main' && (S.frame & 3) === 0) prewarm(s, L);
+      if ((S.frame & 15) === 0) ageGearCaches();
+      runJobs();
+      jobMs = performance.now() - tj;
+    }
     /* adaptive quality: when the CPU cost of drawing alone stays above budget (software-rasterised canvas), drop the
        backing-store resolution a step. Measured draw time only, never the caller's frame delta; sprite builds excluded. */
-    if (t0 && S.builds === builds0) {
-      var tn = performance.now(), cost = tn - t0;
+    if (t0 && S.syncBuilds === sync0) {
+      var tn = performance.now(), cost = tn - t0 - jobMs;
       S.avg = S.avg ? S.avg + (cost - S.avg) * 0.1 : cost;
       if (!S.govT) S.govT = tn;
       if (tn - S.govT >= 2000) {                       // judged on time (2 s windows), not frame counts
@@ -10127,24 +10363,42 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
         if (nq !== S.q) { S.q = nq; S.lastGov = S.frame; S.avg = 0; resize(); return; }
       }
     }
-    if (tid === 'main' && t0 && S.builds === builds0 && performance.now() - t0 < 10) prewarm(s, L);
   }
 
-  /* Tempering swaps a gear's metal, and a new metal is a new sprite (plus its 12-pass blur). Build the next metal of
-     a gear that is close to its cap ahead of time, one sprite per spare frame, so the Temper frame does not stall. */
+  /* Tempering swaps a gear's metal, and a new metal is a new sprite (plus its blur). Queue, as background jobs, the
+     next metal of every gear that has one (the closest to its cap first), the sprite of a gear that can be bought,
+     and the silhouette of the next gear to unlock, so the frame that needs one usually finds it already built. At most
+     PREWARM_JOBS run at once, in spare frame budget only. */
+  var PREWARM_JOBS = 2;
   function prewarm(s, L) {
-    var gears = s.trains && s.trains.main, MAXT = BAL.MAX_TEMPER || 4, d = S.dpr;
+    var gears = s.trains && s.trains.main, MAXT = BAL.MAX_TEMPER || 4, d = S.dpr, i, k, cand = [], ghost = -1;
     if (!gears) return;
-    for (var i = 0; i < gears.length && i < L.gears.length; i++) {
-      var g = gears[i];
-      if (!g || !(g.lvl > 0) || g.temper >= MAXT || g.temper + 1 >= MAIN_PAL.length) continue;
-      var capN = 0;
-      try { capN = I.sim && I.sim.cap ? numOf(I.sim.cap(s, i)) : 0; } catch (e) { capN = 0; }
-      if (!capN || g.lvl < capN - 3) continue;
-      var Gp = L.gears[i], spec = { kind: 'crisp', N: Gp.N, R: Math.max(6, Math.round(Gp.r * d)), pal: PAL[MAIN_PAL[g.temper + 1]], style: Gp.style, seed: hashStr('main' + i) };
-      var en = S.cache[spriteKey(spec)];
-      if (!en) { getSprite(spec); return; }
-      if (!en.blur && getGS('main', i).blur > 0.005) { en.blur = buildBlur(en); en.px += en.size * en.size; S.cachePx += en.size * en.size; return; }
+    for (i = 0; i < gears.length && i < L.gears.length; i++) {
+      var g = gears[i], gs = getGS('main', i), Gp = L.gears[i], R = Math.max(6, Math.round(Gp.r * d)), seed = hashStr('main' + i), t = -1, u = 0;
+      if (!g) continue;
+      if (gs.state === 'ghost') {
+        if (ghost < 0) { ghost = i; cand.push({ u: 0.5, sp: { kind: 'dim', N: Gp.N, R: R, pal: PAL.dim, style: Gp.style, seed: seed, la: Gp.la - Gp.o, o: Gp.o } }); }
+        continue;
+      }
+      if (gs.state === 'dim') { t = g.temper; u = 2; }
+      else if (gs.state === 'owned' && g.lvl > 0 && g.temper < MAXT && g.temper + 1 < MAIN_PAL.length) {
+        var capN = 0;
+        try { capN = I.sim && I.sim.cap ? numOf(I.sim.cap(s, i)) : 0; } catch (e) { capN = 0; }
+        t = g.temper + 1; u = capN > 0 ? clamp(g.lvl / capN, 0, 1) : 0;
+      }
+      if (t < 0) continue;
+      cand.push({ u: u, blur: gs.blur > 0.005, sp: { kind: 'crisp', N: Gp.N, R: R, pal: PAL[MAIN_PAL[clamp(t, 0, MAIN_PAL.length - 1)]], style: Gp.style, seed: seed } });
+    }
+    cand.sort(function (a, b) { return b.u - a.u; });
+    var running = 0;
+    for (k = 0; k < S.jobs.length; k++) if (S.jobs[k].prio > 0) running++;
+    for (k = 0; k < cand.length; k++) {
+      var c = cand[k], key = spriteKey(c.sp), en = S.cache[key];
+      if (en) { if (c.blur && !en.blur && running < PREWARM_JOBS && !S.jobKeys['blur#' + en.id]) { startBlurJob(en, 1); running++; } continue; }
+      if (S.jobKeys[key] || running >= PREWARM_JOBS) continue;
+      var sz = spriteSize(c.sp.N, c.sp.R);
+      if (!roomFor(3 * sz * sz)) break;   // what the job holds while it runs
+      startJob(key, c.sp, 1, c.blur); running++;
     }
   }
 
