@@ -271,9 +271,10 @@ section('mods fold order and rules');
   nearBN(M.tick, MS3.mul(CH2).mul(VT).mul(M1), 1e-12, 'mind needs built >= 7');
   s.journeys.done.j1 = true; s.journeys.done.j2 = true; s.dreams.done.d1 = true; s.dreams.done.d3 = true; s.creatures.hare = true;
   I.dirty(s); M = I.mods(s);
-  ok(M.bell.eq(10) && M.sparks.eq(4) && M.gameSpeed === 2 * 3 * 1 && M.speed.gte(3), 'journey / dream / creature rewards');
+  const D3GS = B.DREAMS.find(d => d.id === 'd3').eff[0][1](), HARE = B.CREATURES.find(c => c.id === 'hare').eff[0][1]();
+  ok(M.bell.eq(10) && M.sparks.eq(4) && M.gameSpeed === D3GS * HARE * 1 && M.speed.gte(3), 'journey / dream / creature rewards');
   s.dreams.active = 'd8'; I.dirty(s); M = I.mods(s);
-  ok(M.noJourneyRewards === 1 && M.noMenagerie === 1 && M.bell.eq(1) && M.gameSpeed === 2, 'rules switch off journey rewards and menagerie');
+  ok(M.noJourneyRewards === 1 && M.noMenagerie === 1 && M.bell.eq(1) && M.gameSpeed === D3GS, 'rules switch off journey rewards and menagerie');
   s.dreams.active = null;
   /* derived and buffs */
   s.res.cogs = BN.from(0); s.workshop.cogmemory = 1; s.res.grip = BN.from(1e4); I.dirty(s); M = I.mods(s);
@@ -472,7 +473,7 @@ section('gear purchases: cost, geometric sums, cap, unlocks');
     ok(g.lvl === B.BASE_CAP + B.TEMPER_CAP_ADD, 'new cap reached');
     for (let k = 2; k <= B.MAX_TEMPER; k++) { ok(I.act(s, { k: 'temper', i: 0 }), 'temper tier ' + k); I.act(s, { k: 'gear', t: 'main', i: 0, n: 'max' }); }
     ok(g.temper === B.MAX_TEMPER, 'max temper reached');
-    ok(!I.can(s, { k: 'temper', i: 0 }) && I.info(s, { k: 'temper', i: 0 }).max && !I.act(s, { k: 'temper', i: 0 }), 'no tempering past MAX_TEMPER');
+    ok(!I.can(s, { k: 'temper', i: 0 }) && !I.act(s, { k: 'temper', i: 0 }) && I.info(s, { k: 'temper', i: 0 }).locked === 'Build the Heart to temper beyond Star-Iron', 'no tempering past Star-Iron before the Heart');
     off();
     s.workshop.annealing = 1; s.journeys.done.j3 = true; I.dirty(s);
     ok(I.sim.cap(s, 0) === B.BASE_CAP + B.TEMPER_CAP_ADD * B.MAX_TEMPER + 10, 'capAdd from Workshop and Journey rewards');
@@ -949,6 +950,159 @@ section('BN.from repairs a fractional exponent from a crafted save');
   ok(Math.abs(x.log10() - (Math.log10(5) + 2.5)) < 1e-12, 'value kept (log10 5e2.5)');
   ok(Number.isFinite(x.toNumber()) && x.add(1).gt(x), 'arithmetic works on it');
   ok(BN.from({ m: NaN, e: 3 }).isZero() && BN.from({ m: 2, e: NaN }).isZero(), 'non-finite parts -> ZERO');
+}
+
+/* ====================================================================== */
+section('Star ranks: an endless Temper once the Heart is built');
+{
+  const star = (n, built) => {
+    const s = I.newState(0); s.pawl = true; s.built = built === undefined ? 1 : built; rich(s, 'ticks', '1e300');
+    const g = s.trains.main[0]; g.temper = B.MAX_TEMPER; g.star = n || 0; g.lvl = I.sim.cap(s, 0); I.dirty(s);
+    return s;
+  };
+  const T = { k: 'temper', i: 0 };
+  let s = I.newState(0);
+  ok(s.trains.main.every(g => g.star === 0) && Object.keys(s.trains).every(t => s.trains[t].every(g => g.star === 0)), 'every gear starts at star 0');
+  s = star(0, 0);
+  let inf = I.info(s, T);
+  ok(!I.can(s, T) && !I.act(s, T) && inf.locked === 'Build the Heart to temper beyond Star-Iron' && inf.max === false && inf.n === 0, 'locked before the Heart, and never "max"');
+  ok(s.trains.main[0].star === 0 && s.counts.tempers === 0, 'a refused star Temper changes nothing');
+  s = star(0);
+  inf = I.info(s, T);
+  ok(I.can(s, T) && inf.n === 1 && inf.locked === null && inf.max === false, 'with the Heart a Star-Iron gear at its cap can be Tempered again');
+  const g = s.trains.main[0];
+  g.teeth = BN.from(77); g.mult = BN.from(9);
+  const tev = []; const off = I.on('temper', e => tev.push(JSON.stringify(e)));
+  const cap0 = I.sim.cap(s, 0), gain0 = I.sim.gain(s, 'main', 0);
+  ok(I.act(s, T), 'star rank 1');
+  off();
+  ok(tev.length === 1 && tev[0] === JSON.stringify({ i: 0, tier: B.MAX_TEMPER, star: 1 }), 'temper event carries { i, tier: MAX_TEMPER, star }: ' + tev[0]);
+  ok(g.temper === B.MAX_TEMPER && g.star === 1 && g.lvl === B.TEMPER_DROP && s.counts.tempers === 1, 'metal stays Star-Iron, star +1, level drops to TEMPER_DROP');
+  ok(g.teeth.eq(77) && g.mult.eq(9), 'teeth and mult are kept');
+  ok(I.sim.cap(s, 0) === cap0 + B.TEMPER_CAP_ADD && cap0 === B.BASE_CAP + B.TEMPER_CAP_ADD * B.MAX_TEMPER, 'cap = BASE_CAP + TEMPER_CAP_ADD * (temper + star)');
+  nearBN(I.sim.gain(s, 'main', 0), gain0.mul(B.STAR_GAIN), 1e-9, 'gain x STAR_GAIN');
+  near(I.sim.gain(s, 'main', 0).toNumber(), B.GEARS[0].baseGain * Math.pow(B.TEMPER_GAIN, B.MAX_TEMPER) * B.STAR_GAIN, 1e-12, 'gain = baseGain * TEMPER_GAIN^temper * STAR_GAIN^star');
+  nearBN(I.costOf(s, { k: 'gear', t: 'main', i: 0, n: 1 }).amt,
+    B.GEARS[0].baseCost * Math.pow(B.GEARS[0].growth, B.TEMPER_DROP) * Math.pow(B.TEMPER_COST_MUL, B.MAX_TEMPER) * B.STAR_COST_MUL, 1e-9, 'level cost x STAR_COST_MUL per rank');
+  ok(!I.can(s, T) && I.info(s, T).locked === 'Reach level ' + I.sim.cap(s, 0) && !I.info(s, T).max, 'not at the new cap yet');
+  ok(I.act(s, { k: 'gear', t: 'main', i: 0, n: 'max' }) && g.lvl === I.sim.cap(s, 0), 'the new cap is reachable');
+  ok(I.act(s, T) && g.star === 2 && I.sim.cap(s, 0) === cap0 + 2 * B.TEMPER_CAP_ADD, 'rank 2, endless');
+  nearBN(I.sim.gain(s, 'main', 0), gain0.mul(Math.pow(B.STAR_GAIN, 2)), 1e-9, 'gain x STAR_GAIN^2');
+  /* a high rank stays finite (BN, no Number overflow) */
+  const hi = star(400); hi.trains.main[0].lvl = 5; I.dirty(hi);
+  ok(Number.isFinite(I.sim.gain(hi, 'main', 0).log10()) && I.sim.gain(hi, 'main', 0).log10() > 400 * Math.log10(B.STAR_GAIN), 'rank 400: gain is a finite BN');
+  ok(I.costOf(hi, { k: 'gear', t: 'main', i: 0, n: 1 }).amt.log10() > 400 * Math.log10(B.STAR_COST_MUL), 'rank 400: cost is a finite BN');
+  assertSane(hi, 'rank 400');
+  /* the multiplier actually grows STAR_GAIN times faster per revolution */
+  const a0 = star(0), a1 = star(1);
+  a0.trains.main[0].lvl = a1.trains.main[0].lvl = 20; I.dirty(a0); I.dirty(a1);
+  I.sim.step(a0, 1); I.sim.step(a1, 1);
+  const q = B.MULT_POW;
+  near(a1.trains.main[0].mult.pow(q).sub(1).toNumber() / a0.trains.main[0].mult.pow(q).sub(1).toNumber(), B.STAR_GAIN, 1e-6, 'a star rank multiplies the per-revolution gain in the engine');
+  /* clone keeps it; the preview works and reports a (negative) Ticks/s */
+  const cl = I.util.clone(s);
+  ok(cl.trains.main[0].star === s.trains.main[0].star, 'clone keeps star');
+  ok(I.econ.pct(star(0), T) < 0 && I.econ.effect(star(0), T).unit === 'Ticks/s' && I.econ.effect(star(0), T).pct < 0, 'star Temper previews a negative Ticks/s');
+  /* a non-Star-Iron gear is unaffected: an ordinary Temper still adds a metal tier, not a star */
+  const m = I.newState(0); m.pawl = true; rich(m, 'ticks', '1e300'); m.trains.main[0].lvl = I.sim.cap(m, 0); I.dirty(m);
+  I.act(m, T);
+  ok(m.trains.main[0].temper === 1 && m.trains.main[0].star === 0, 'below Star-Iron a Temper is still a metal tier');
+  /* M.tempDrop, if a mod ever defines it, is honoured */
+  B.MODS.tempDrop = ['max', 0]; B.JOURNEYS[0].rules.push(['tempDrop', 12]);
+  const td = star(0); td.journeys.active = 'j1'; I.dirty(td);
+  ok(I.act(td, T) && td.trains.main[0].lvl === 12, 'M.tempDrop replaces TEMPER_DROP for a star rank');
+  delete B.MODS.tempDrop; B.JOURNEYS[0].rules.pop();
+}
+
+section('Bell Cam octaves');
+{
+  const payoutAt = (lvl, bellMod) => {
+    const s = I.newState(0); s.pawl = true; s.globals.bell = lvl;
+    if (bellMod) { s.journeys.done.j1 = true; }
+    I.dirty(s);
+    return I.sim.payout(s, 'main');
+  };
+  const base = I.sim.payout((() => { const s = I.newState(0); s.pawl = true; return s; })(), 'main');
+  const O = B.BELL_OCTAVE, per = B.GLOBALS.bell.per;
+  const want = (L, m) => 1 + L * per * (m || 1) * Math.pow(2, Math.floor(L / O));
+  [O - 1, O, O + 1, 2 * O, 2 * O - 1, 3 * O].forEach(L => nearBN(payoutAt(L), base.mul(want(L)), 1e-9, `Bell level ${L}: 1 + level*per*2^floor(level/${O})`));
+  ok(payoutAt(O).div(base).toNumber() > payoutAt(O - 1).div(base).toNumber() * 1.9, 'crossing the octave roughly doubles the Bell term');
+  nearBN(payoutAt(O, true), base.mul(want(O, 10)), 1e-9, 'M.bell (the Silent Road) multiplies inside the term, octave included');
+  ok(/octave/.test(B.GLOBALS.bell.desc) && B.GLOBALS.bell.desc.indexOf(String(O)) >= 0, 'the Bell Cam desc names the octave rule');
+  const huge = I.newState(0); huge.pawl = true; huge.globals.bell = 1e6; I.dirty(huge);
+  ok(Number.isFinite(I.sim.payout(huge, 'main').log10()), 'a huge Bell level keeps the payout a finite BN');
+}
+
+section('Grip, Reach and Miles keep mattering (derived effects)');
+{
+  const withParts = (n, res, v) => { const s = I.newState(0); s.built = n; s.res[res] = BN.from(v); I.dirty(s); return s; };
+  const l1p = v => Math.log10(1 + v);
+  [0, 9, 99, 1e3, 1e6, 1e15].forEach(v => {
+    nearBN(I.mods(withParts(3, 'grip', v)).teeth, Math.pow(1 + l1p(v), B.GRIP_TEETH_POW), 1e-9, `Grip ${v}: cascade teeth x (1+log10(1+Grip))^GRIP_TEETH_POW`);
+    nearBN(I.mods(withParts(4, 'reach', v)).blueprints, Math.pow(1 + l1p(v), B.REACH_BP_POW), 1e-9, `Reach ${v}: Blueprints x (1+log10(1+Reach))^REACH_BP_POW`);
+    nearBN(I.mods(withParts(5, 'miles', v)).speed, Math.pow(1 + l1p(v), B.MILES_SPEED_POW), 1e-9, `Miles ${v}: gear speed x (1+log10(1+Miles))^MILES_SPEED_POW`);
+  });
+  ok(I.mods(withParts(2, 'grip', 1e9)).teeth.eq(1), 'no Left Arm: no teeth bonus');
+  ok(I.mods(withParts(3, 'reach', 1e9)).blueprints.eq(1), 'no Right Arm: no Blueprint bonus');
+  ok(I.mods(withParts(4, 'miles', 1e9)).speed.eq(1), 'no Legs: no momentum');
+  ok(B.GRIP_TEETH_POW === 1 && B.REACH_BP_POW === 1 && B.MILES_SPEED_POW === 1.5, 'tuned exponents 1 / 1 / 1.5 (PACING.md 2026-12-04)');
+  /* Grip really bites more teeth in the engine */
+  const a = I.newState(0), b = I.newState(0);
+  [a, b].forEach(s => { s.pawl = true; s.built = 3; s.trains.main[0].lvl = 5; s.trains.main[1].lvl = 5; });
+  b.res.grip = BN.from(1e6); I.dirty(a); I.dirty(b);
+  I.sim.step(a, 1); I.sim.step(b, 1);
+  near(b.trains.main[0].teeth.div(a.trains.main[0].teeth).toNumber(), Math.pow(1 + 6, B.GRIP_TEETH_POW), 1e-3, 'cascade teeth gained scale with Grip');
+}
+
+section('I.econ.effect: previews that tell the truth');
+{
+  const mk = () => { const s = I.newState(0); s.pawl = true; s.trains.main[0].lvl = 5; s.trains.main[1].lvl = 3; rich(s, 'ticks', '1e9'); return s; };
+  let s = mk(), e;
+  ok(typeof I.econ.effect === 'function', 'I.econ.effect exists');
+  e = I.econ.effect(s, { k: 'gear', t: 'main', i: 0, n: 1 });
+  ok(e.unit === 'Ticks/s' && Math.abs(e.pct - I.econ.pct(s, { k: 'gear', t: 'main', i: 0, n: 1 })) < 1e-12 && e.pct > 0, 'a gear: Ticks/s, the same number as pct');
+  e = I.econ.effect(s, { k: 'global', id: 'oil', n: 1 });
+  ok(e.unit === 'Ticks/s' && e.pct > 0.1, 'Oil: Ticks/s');
+  e = I.econ.effect(s, { k: 'global', id: 'ratchet', n: 1 });
+  ok(e.unit === 'multiplier gain' && Math.abs(e.pct - (B.GLOBALS.ratchet.per - 1)) < 1e-9, 'Ratchet: +25% multiplier gain, not "+0% Ticks/s" (' + JSON.stringify(e) + ')');
+  ok(I.econ.pct(s, { k: 'global', id: 'ratchet', n: 1 }) === 0, 'and pct still reads 0');
+  e = I.econ.effect(s, { k: 'global', id: 'bell', n: 1 });
+  ok(e.unit === 'Ticks/s' && e.pct > 0, 'Bell Cam: Ticks/s');
+  /* an unaffordable preview ends where you are now */
+  const poor = mk(); poor.res.ticks = BN.ZERO; I.dirty(poor);
+  e = I.econ.effect(poor, { k: 'global', id: 'ratchet', n: 1 });
+  ok(e.unit === 'multiplier gain' && e.pct > 0.24, 'unaffordable: still previewed');
+  /* Temper keeps reporting its (negative) Ticks/s */
+  const t = mk(); t.trains.main[0].lvl = B.BASE_CAP; I.dirty(t);
+  e = I.econ.effect(t, { k: 'temper', i: 0 });
+  ok(e.unit === 'Ticks/s' && e.pct < 0 && e.pct === I.econ.pct(t, { k: 'temper', i: 0 }), 'Temper: negative Ticks/s (' + JSON.stringify(e) + ')');
+  /* the Pawl turns a stopped Heart */
+  const p0 = I.newState(0); rich(p0, "ticks", 1e3);
+  e = I.econ.effect(p0, { k: 'pawl' });
+  ok(e.unit === 'Ticks/s' && e.pct === Infinity, 'Pawl on a stopped Heart: Infinity Ticks/s');
+  /* with a stopped Heart nothing moves Ticks/s: the first thing that does is reported */
+  const stopped = I.newState(0); rich(stopped, 'ticks', 1e9);
+  e = I.econ.effect(stopped, { k: 'global', id: 'ratchet', n: 1 });
+  ok(e.unit === 'multiplier gain', 'stopped Heart: Ratchet still says what it does');
+  e = I.econ.effect(stopped, { k: 'gear', t: 'main', i: 0, n: 1 });
+  ok(e.pct === 0 && e.unit === 'Ticks/s', 'stopped Heart: a gear changes nothing -> { 0, Ticks/s }');
+  /* a body-train gear reports that train's own rate, as pct does */
+  const b = mk(); b.built = 1; b.trains.heart[0].lvl = 1; rich(b, 'blueprints', 1e9);
+  e = I.econ.effect(b, { k: 'gear', t: 'heart', i: 0, n: 1, res: true });
+  ok(e.unit === 'Pulse/s' && e.pct > 0.9 && Math.abs(e.pct - I.econ.pct(b, { k: 'gear', t: 'heart', i: 0, n: 1, res: true })) < 1e-12, 'train gear: Pulse/s (' + JSON.stringify(e) + ')');
+  e = I.econ.effect(b, { k: 'gear', t: 'main', i: 0, n: 1 });
+  ok(e.unit === 'Ticks/s', 'without res the main rate is measured');
+  /* a refused action is { 0, Ticks/s } */
+  e = I.econ.effect(mk(), { k: 'global', id: 'nope', n: 1 });
+  ok(e.pct === 0 && e.unit === 'Ticks/s', 'unknown action: { 0, Ticks/s }');
+  /* cached like pct: the same object until the state changes */
+  const c = mk();
+  const e1 = I.econ.effect(c, { k: 'global', id: 'oil', n: 1 });
+  ok(I.econ.effect(c, { k: 'global', id: 'oil', n: 1 }) === e1, 'cached within a revision and time bucket');
+  I.dirty(c);
+  ok(I.econ.effect(c, { k: 'global', id: 'oil', n: 1 }) !== e1, 'I.dirty invalidates it');
+  /* the live state is untouched */
+  ok(c.globals.oil === 0, 'previews never change the real state');
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

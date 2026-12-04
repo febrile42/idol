@@ -16,6 +16,11 @@ function ok(cond, msg) {
 }
 function eq(a, b, msg) { ok(a === b, `${msg} (got ${a}, want ${b})`); }
 function bnEq(a, b, msg) { ok(BN.from(a).eq(BN.from(b)), `${msg} (got ${BN.from(a)}, want ${BN.from(b)})`); }
+function nearBN(a, b, rel, msg) {
+  a = BN.from(a); b = BN.from(b);
+  if (a.isZero() || b.isZero()) { ok(a.isZero() && b.isZero(), `${msg} (got ${a}, want ${b})`); return; }
+  ok(Math.abs(a.log10() - b.log10()) <= rel, `${msg} (got ${a}, want ${b})`);
+}
 function section(name) { console.log('- ' + name); }
 
 /* ---------- helpers ---------- */
@@ -463,12 +468,18 @@ section('Awaken gain and reset');
   // keeps: Owl (Mind + Spine), Fox (Chambers); Journey-based Workshop keep does not apply to Awaken
   s = mk(); s.workshop = { mainspring: 1 };
   s.chambers = [3, 2, 1, 1]; s.mind = { m1: true }; s.counts.overhauls = 30; s.built = B.PARTS.length;
+  s.creatures.owl = true; I.dirty(s);
+  I.act(s, { k: 'awaken' });
+  ok(s.chambers.join() === '0,0,0,0', 'no Fox: the Chambers go');
+  ok(s.mind.m1 === true, 'Owl keeps the Mind');
+  eq(s.counts.overhauls, 30, 'Owl keeps the Spine count');
+  ok(Object.keys(s.workshop).length === 0, 'Workshop is wiped even with keeps (no Fox)');
+  s = mk(); s.workshop = { mainspring: 1 };
+  s.chambers = [3, 2, 1, 1]; s.mind = { m1: true }; s.counts.overhauls = 30; s.built = B.PARTS.length;
   s.creatures.owl = true; s.creatures.fox = true; I.dirty(s);
   I.act(s, { k: 'awaken' });
   ok(s.chambers.join() === '3,2,1,1', 'Fox keeps the Chambers');
-  ok(s.mind.m1 === true, 'Owl keeps the Mind');
-  eq(s.counts.overhauls, 30, 'Owl keeps the Spine count');
-  ok(Object.keys(s.workshop).length === 0, 'Workshop is wiped even with keeps');
+  ok(s.workshop.mainspring === 1, 'Fox keeps the Workshop through Awaken');
   bnEq(s.res.sparks, 1, 'one Spark');
 
   // noGain: same wipe, nothing paid or counted
@@ -587,9 +598,9 @@ section('automation: bulk, instant, body');
   ok(B.GLOBAL_ORDER.every(id => s.globals[id] > 1), 'bulk: every global got a share, none swallowed the budget (' + JSON.stringify(s.globals) + ')');
   ok(s.res.ticks.gt(0), 'some Ticks are left over');
 
-  // Fox: autoInt 0 -> a pass every step
-  s = fresh(); fitGears(s); s.creatures.fox = true; s.trains.main[0].lvl = 1; give(s, 1e9); I.dirty(s);
-  eq(I.mods(s).autoInt, 0, 'Fox sets autoInt to 0');
+  // a strong Grip (Left Arm): the interval falls to about one step -> a pass every step
+  s = fresh(); fitGears(s); s.built = 3; setRes(s, 'grip', 1e3); s.trains.main[0].lvl = 1; give(s, 1e9); I.dirty(s);
+  ok(I.mods(s).autoInt < 0.2, 'Grip 1e3 drives autoInt down to ' + I.mods(s).autoInt);
   I.sim.step(s, B.STEP);
   eq(s.trains.main[0].lvl >= 2, true, 'a pass in the very first step');
   const l1 = s.trains.main[0].lvl;
@@ -622,6 +633,7 @@ section('automation: bulk, instant, body');
 
 section('automation: Rewind / Overhaul');
 {
+  const reachBpPow = B.REACH_BP_POW; B.REACH_BP_POW = 0;      // the Right Arm's own Blueprint bonus is tested separately: here 1 Blueprint stays 1
   const armed = (s, tier, patch) => {
     s.built = 4; s.res.reach = BN.from('1e12'); I.dirty(s);
     I.act(s, { k: 'setAuto', key: tier, patch: Object.assign({ on: true }, patch) });
@@ -699,6 +711,7 @@ section('automation: Rewind / Overhaul');
   s = fresh(); armed(s, 'rewind', { mode: 'gain', value: 2 }); s.tot.ticksRewind = BN.from(4e10); s.time.rewind = 5; s._offline = true; I.dirty(s);
   const ol = events(['reset', 'buy'], () => { run(s, 2); });
   ok(ol.length === 0 && s.counts.rewinds === 1, 'offline: auto-Rewind happens silently');
+  B.REACH_BP_POW = reachBpPow;
 }
 
 section('unlock events');
@@ -865,7 +878,7 @@ section('per-item auto-buyers: switches and the effective rule');
   eq(L.autoInterval(f), B.AUTO_INTERVAL * 0.5, 'interval: the Hand halves it');
   f.workshop.apprentice = 1; I.dirty(f);
   eq(L.autoInterval(f), B.AUTO_INTERVAL * 0.25, 'interval: the Apprentice halves it again');
-  f.creatures.fox = true; I.dirty(f);
+  f.built = 3; setRes(f, 'grip', 1e15); I.dirty(f);
   eq(L.autoInterval(f), B.STEP, 'interval never below one step');
 }
 
@@ -916,10 +929,11 @@ section('per-item auto-buyers: the automation pass');
   run(s, B.AUTO_INTERVAL * 1.1);
   ok(s.globals.bell === 1 && s.globals.ratchet === 0, 'GLOBAL_ORDER respected');
 
-  // bulk (Fox: autoBulk and instant): the budget is split over the ACTIVE globals only
+  // bulk (Grip 1e3: autoBulk and a pass per step): the budget is split over the ACTIVE globals only
   const T = 1e12;
-  s = fresh(); s.creatures.fox = true; s.autoOwn.globals.bell = true; s.autoOwn.globals.esc = true; give(s, T); I.dirty(s);
-  eq(I.mods(s).autoBulk, 1, 'Fox: autoBulk');
+  const gripped = (s) => { s.built = 3; setRes(s, 'grip', 1e3); return s; };
+  s = gripped(fresh()); s.autoOwn.globals.bell = true; s.autoOwn.globals.esc = true; give(s, T); I.dirty(s);
+  eq(I.mods(s).autoBulk, 1, 'Grip: autoBulk');
   I.sim.step(s, B.STEP);
   ok(s.globals.ratchet === 0 && s.globals.oil === 0, 'bulk: unfitted globals get nothing');
   ok(s.globals.bell > 1 && s.globals.esc >= 0, 'bulk: the Bell got a share');
@@ -927,12 +941,12 @@ section('per-item auto-buyers: the automation pass');
   ok(bellSpent > T / 4 * 0.999 && bellSpent <= T / 2 * 1.001, 'bulk: the Bell was offered half the budget (two active), not a quarter (spent ' + bellSpent.toExponential(3) + ')');
   ok(s.res.ticks.gt(0), 'bulk: Ticks left over');
   // the same with every global fitted: a quarter each
-  s = fresh(); s.creatures.fox = true; fitGlobals(s); give(s, T); I.dirty(s);
+  s = gripped(fresh()); fitGlobals(s); give(s, T); I.dirty(s);
   I.sim.step(s, B.STEP);
   const bell4 = B.GLOBALS.bell.base * (Math.pow(B.GLOBALS.bell.growth, s.globals.bell) - 1);
   ok(bell4 <= T / 4 * 1.001 && bell4 > T / 8 * 0.999, 'bulk: with all four fitted the Bell gets a quarter (spent ' + bell4.toExponential(3) + ')');
   // a switched-off global is out of the split too
-  s = fresh(); s.creatures.fox = true; fitGlobals(s); ['ratchet', 'oil', 'esc'].forEach(id => { s.auto.globalOn[id] = false; }); give(s, T); I.dirty(s);
+  s = gripped(fresh()); fitGlobals(s); ['ratchet', 'oil', 'esc'].forEach(id => { s.auto.globalOn[id] = false; }); give(s, T); I.dirty(s);
   I.sim.step(s, B.STEP);
   const bell1 = B.GLOBALS.bell.base * (Math.pow(B.GLOBALS.bell.growth, s.globals.bell) - 1);
   ok(bell1 > T / 2 * 1.001 && s.globals.ratchet === 0 && s.globals.oil === 0 && s.globals.esc === 0, 'bulk: a lone active global gets the whole budget (spent ' + bell1.toExponential(3) + ')');
@@ -1111,6 +1125,219 @@ section('determinism and sanity');
   ok(g && g.kind === 'awaken', 'nextGoal: Awaken once the body is complete');
   s.lucid = true;
   ok(I.layers.nextGoal(s) === null, 'nextGoal: nothing once Lucid');
+}
+
+/* ====================================================================== */
+section('Masterworks: the Workshop second act');
+{
+  const MW = ['drafting', 'lathe', 'starspring'];
+  const open = () => { const s = fresh(); s.workshop.mainspring = B.MASTERWORKS_AT; setRes(s, 'cogs', '1e100'); return s; };
+  const MW0 = B.MASTERWORKS[0], G0 = MW0.growth, LATHE = B.MASTERWORKS[1].eff[0][1](1);
+  ok(B.MASTERWORKS.map(d => d.id).join() === MW.join(), 'three Masterworks in BAL.MASTERWORKS');
+  const ids = B.WORKSHOP.concat(B.MASTERWORKS).map(d => d.id);
+  ok(new Set(ids).size === ids.length, 'ids are unique across both Workshop lists');
+  ok(B.MASTERWORKS.every(d => d.max === Infinity) && B.MASTERWORKS_AT === 20, 'uncapped, opened by Mainspring level 20');
+  ok(B.MASTERWORKS[0].cost === 1e60 && B.MASTERWORKS[1].cost === 1e64 && B.MASTERWORKS[2].cost === 1e68 &&
+     B.MASTERWORKS.every(d => d.growth === 1e6), 'tuned costs and growth (PACING.md 2026-12-04)');
+  ok(L.workshopDef('drafting') === B.MASTERWORKS[0] && L.workshopDef('mainspring') === B.WORKSHOP[0] && L.workshopDef('nope') === null, 'I.layers.workshopDef finds both lists');
+  ok(L.isMasterwork('lathe') && !L.isMasterwork('hand'), 'I.layers.isMasterwork');
+  ok(L.workshopLists().workshop === B.WORKSHOP && L.workshopLists().masterworks === B.MASTERWORKS, 'I.layers.workshopLists');
+
+  // the gate
+  let s = fresh(); setRes(s, 'cogs', '1e100');
+  const D = { k: 'workshop', id: 'drafting' };
+  const GATE = 'Tempered Mainspring level ' + B.MASTERWORKS_AT + ' opens the Masterworks';
+  ok(!L.masterworksOpen(s), 'closed at Mainspring 0');
+  s.workshop.mainspring = B.MASTERWORKS_AT - 1; I.dirty(s);
+  ok(!L.masterworksOpen(s) && !I.can(s, D) && !I.act(s, D) && I.info(s, D).locked === GATE && !I.info(s, D).max && I.info(s, D).n === 0, 'Mainspring 19: locked with the stated reason, never max');
+  ok(I.costOf(s, D) && I.costOf(s, D).res === 'cogs' && I.costOf(s, D).amt.eq(MW0.cost), 'locked, yet costOf still reports the price');
+  ok(s.workshop.drafting === undefined && s.res.cogs.eq(1e100), 'a refused buy changes nothing');
+  s.workshop.mainspring = B.MASTERWORKS_AT; I.dirty(s);
+  ok(L.masterworksOpen(s) && I.can(s, D) && I.info(s, D).locked === null && I.info(s, D).n === 1, 'Mainspring 20 opens them');
+  ok(I.act(s, D) === 1 && s.workshop.drafting === 1 && s.res.cogs.eq(BN.from(1e100).sub(MW0.cost)), 'one buy pays the Drafting Table price');
+
+  // cost curve: cost * growth^level, exact
+  s = open();
+  B.MASTERWORKS.forEach(d => {
+    [0, 1, 2, 5, 20].forEach(lv => {
+      s.workshop[d.id] = lv; I.dirty(s);
+      bnEq(L.workshopCost(s, d.id), BN.from(d.cost).mul(BN.from(d.growth).pow(lv)), `${d.id} level ${lv} costs cost*growth^level`);
+      bnEq(I.costOf(s, { k: 'workshop', id: d.id }).amt, L.workshopCost(s, d.id), `${d.id}: costOf agrees`);
+    });
+  });
+  // bulk: n and 'max' use the geometric sum, and terminate
+  s = open(); setRes(s, 'cogs', BN.from(MW0.cost).mul(BN.from(G0).pow(4)).mul(1.5));
+  const q3 = I.costOf(s, { k: 'workshop', id: 'drafting', n: 3 });
+  bnEq(q3.amt, BN.from(MW0.cost).mul(1 + G0 + G0 * G0), 'three levels: the geometric sum');
+  const mx = I.info(s, { k: 'workshop', id: 'drafting', n: 'max' });
+  ok(mx.n === 5 && !mx.max, "n:'max' with 1.5 x cost x growth^4 Cogs buys 5 levels, and is never max (" + mx.n + ')');
+  ok(I.act(s, { k: 'workshop', id: 'drafting', n: 'max' }) === 5 && s.workshop.drafting === 5, 'bought');
+  s = open(); s.workshop.drafting = 1000; setRes(s, 'cogs', BN.from(MW0.cost).mul(BN.from(G0).pow(1001))); I.dirty(s);
+  ok(!I.info(s, D).max && I.info(s, D).n >= 1 && I.can(s, D), 'level 1000: never max, still buyable');
+  setRes(s, 'cogs', 0);
+  ok(!I.can(s, D) && I.info(s, D).n === 0 && !I.info(s, D).max, 'unaffordable: n 0, not max');
+  // the Workshop's other entries are untouched
+  s = fresh(); setRes(s, 'cogs', 100);
+  ok(I.act(s, { k: 'workshop', id: 'mainspring' }) === 1 && s.workshop.mainspring === 1, 'Mainspring buys as before');
+
+  // effects in the mods
+  const mods = (lvl) => { const t = open(); Object.assign(t.workshop, lvl); I.dirty(t); return I.mods(t); };
+  [1, 3, 10, 40].forEach(n => {
+    nearBN(mods({ drafting: n }).blueprints, Math.pow(1.25, n), 1e-9, `Drafting Table ${n}: Blueprints x1.25^n`);
+    nearBN(mods({ lathe: n }).trainSpeed, Math.pow(LATHE, n), 1e-9, `Master Lathe ${n}: body trains x${LATHE}^n`);
+    nearBN(mods({ starspring: n }).tick, Math.pow(1.5, n) * Math.pow(1.5, B.MASTERWORKS_AT), 1e-9, `Mainspring of Stars ${n}: Ticks x1.5^n (on top of Mainspring 20)`);
+  });
+  ok(Number.isFinite(mods({ drafting: 1e5, lathe: 1e5, starspring: 1e5 }).blueprints.log10()), 'absurd levels stay finite BNs');
+  const nw = open(); nw.workshop.drafting = 3; nw.workshop.starspring = 3; nw.journeys.active = 'j6'; I.dirty(nw);
+  ok(I.mods(nw).blueprints.eq(1) && I.mods(nw).tick.eq(1) && I.info(nw, D).locked === 'Sealed in this challenge' && !I.can(nw, D), 'noWorkshop (Barehanded) skips and seals the Masterworks too');
+
+  // Overhaul and Awaken
+  const rich1 = () => { const t = open(); t.workshop.drafting = 2; t.workshop.lathe = 1; t.autoOwn.gears[0] = true; t.tot.ticksOverhaul = BN.pow10(B.OVERHAUL_AT_E); I.dirty(t); return t; };
+  s = rich1(); I.act(s, { k: 'overhaul' });
+  ok(Object.keys(s.workshop).length === 0 && s.autoOwn.gears.every(x => !x), 'Overhaul wipes the Workshop, Masterworks and installed auto-buyers');
+  s = rich1(); vert(s, 60); I.act(s, { k: 'overhaul' });
+  ok(s.workshop.drafting === 2 && s.workshop.lathe === 1 && s.workshop.mainspring === B.MASTERWORKS_AT && s.autoOwn.gears[0], 'the Vertebra that keeps the Workshop keeps the Masterworks and fitted auto-buyers');
+  const aw = () => { const t = rich1(); t.built = B.PARTS.length; I.sim.addRes(t, 'ticks', BN.pow10(B.CAP_E)); t.workshop.wound = 1; t.autoOwn.globals.bell = true; return t; };
+  s = aw(); vert(s, 60); I.dirty(s); I.act(s, { k: 'awaken' });
+  ok(Object.keys(s.workshop).length === 0 && !s.autoOwn.gears[0], 'Awaken wipes the Workshop even with the Overhaul Vertebra');
+  s = aw(); s.creatures.fox = true; I.dirty(s);
+  ok(I.mods(s).keepWorkshopAw === 1 && I.mods(s).keepChambers === 1, 'Fox: keepChambers + keepWorkshopAw');
+  ok(I.mods(s).autoInt === 1 && !I.mods(s).autoBulk, 'Fox no longer touches the auto-buyers (its dead effects are gone)');
+  I.act(s, { k: 'awaken' });
+  ok(s.counts.awakens === 1 && s.workshop.drafting === 2 && s.workshop.lathe === 1 && s.workshop.mainspring === B.MASTERWORKS_AT && s.workshop.wound === 1,
+    'Fox: Awaken keeps the Workshop and the Masterworks');
+  ok(s.autoOwn.gears[0] === true && s.autoOwn.globals.bell === true, 'Fox: Awaken keeps the fitted auto-buyers');
+  ok(s.res.ticks.eq(I.mods(s).startTicks) && s.res.ticks.gt(0), 'Fox: the kept Wound Tight seeds the new run');
+  s = aw(); I.act(s, { k: 'awaken' });
+  ok(s.res.ticks.isZero(), 'without the Fox nothing seeds the new run');
+  // starting a Dream is an Awaken reset: the Fox keeps the Workshop through it too (the rules only seal it)
+  s = aw(); s.creatures.fox = true; s.dreams.active = 'd8'; I.dirty(s);          // the Dream of Waking: noMenagerie hides the Fox's own effects
+  L.reset(s, 'awaken', { noGain: true });
+  ok(s.workshop.drafting === 2 && s.autoOwn.gears[0] === true, 'a Dream entry is an Awaken reset: the Fox keeps the Workshop through it, whatever the Dream forbids');
+}
+
+section('Star ranks through the resets, and auto-Temper');
+{
+  const starred = (temper, star, lvl) => {
+    const s = fresh(); const g = s.trains.main[0];
+    g.temper = temper; g.star = star; g.lvl = lvl === undefined ? I.sim.cap(s, 0) : lvl; g.mult = BN.from(5);
+    s.trains.main[1].temper = 2; s.trains.main[1].lvl = 20;
+    s.tot.ticksRewind = BN.from(1e12); s.tot.ticksOverhaul = BN.pow10(B.OVERHAUL_AT_E); I.dirty(s);
+    return s;
+  };
+  let s = starred(B.MAX_TEMPER, 3);
+  I.act(s, { k: 'rewind' });
+  ok(s.trains.main[0].temper === 0 && s.trains.main[0].star === 0 && s.trains.main[1].temper === 0, 'Rewind resets star with temper');
+  s = starred(B.MAX_TEMPER, 3); vert(s, 7);                       // Rewind keeps Tempered metal (keepTemper)
+  ok(I.mods(s).keepTemper === 1, 'keepTemper Vertebra in force');
+  I.act(s, { k: 'rewind' });
+  ok(s.trains.main[0].temper === B.MAX_TEMPER && s.trains.main[0].star === 3 && s.trains.main[1].temper === 2, 'keepTemper keeps star ranks with the metal');
+  s = starred(B.MAX_TEMPER, 2); vert(s, 70);                      // + keepLvl 999
+  const cap = I.sim.cap(s, 0);
+  ok(I.mods(s).keepLvl === 999 && cap === B.BASE_CAP + B.TEMPER_CAP_ADD * (B.MAX_TEMPER + 2) + I.mods(s).capAdd, 'keepLvl 999 in force, cap counts stars');
+  I.act(s, { k: 'rewind' });
+  ok(s.trains.main[0].lvl === cap && s.trains.main[0].star === 2, 'the kept level is clamped to the cap including stars (not the metal alone): ' + s.trains.main[0].lvl + ' vs ' + cap);
+  s = starred(B.MAX_TEMPER, 3); vert(s, 7); I.act(s, { k: 'overhaul' });
+  ok(s.trains.main[0].temper === 0 && s.trains.main[0].star === 0, 'Overhaul resets star (no keeps)');
+  s = starred(B.MAX_TEMPER, 3); s.built = B.PARTS.length; I.sim.addRes(s, 'ticks', BN.pow10(B.CAP_E)); s.creatures.owl = true; I.dirty(s); I.act(s, { k: 'awaken' });
+  ok(s.trains.main[0].temper === 0 && s.trains.main[0].star === 0, 'Awaken resets star');
+  // body trains never carry stars
+  ok(Object.keys(B.TRAINS).every(id => s.trains[id].every(g => g.star === 0)), 'body trains stay at star 0');
+
+  // auto-Temper covers star ranks
+  s = fresh(); s.built = 4; setRes(s, 'reach', 1e12);
+  const g = s.trains.main[0]; g.temper = B.MAX_TEMPER; g.star = 1; g.lvl = I.sim.cap(s, 0); I.dirty(s);
+  ok(I.mods(s).autoTemper === 1, 'Reach unlocks auto-Temper');
+  run(s, 0.6);
+  ok(g.star === 2 && g.lvl < I.sim.cap(s, 0), 'auto-Temper takes a star rank when the gear reaches its cap (star ' + g.star + ')');
+  const n = s.counts.tempers; run(s, 1);
+  ok(s.counts.tempers === n, 'and waits for the next cap');
+  s = fresh(); s.built = 0; const g0 = s.trains.main[0]; g0.temper = B.MAX_TEMPER; g0.lvl = I.sim.cap(s, 0); s.res.ticks = BN.ZERO;
+  s.creatures.owl = true; I.dirty(s);
+  ok(!I.can(s, { k: 'temper', i: 0 }), 'before the Heart no star rank, by hand or automatically');
+}
+
+section('I.econ.effect for the Workshop and its automation');
+{
+  const mk = () => { const s = fresh(); s.trains.main[0].lvl = 6; s.trains.main[1].lvl = 4; setRes(s, 'cogs', 1e9); return s; };
+  let e;
+  let s = mk();
+  e = I.econ.effect(s, { k: 'workshop', id: 'mainspring' });
+  ok(e.unit === 'Ticks/s' && Math.abs(e.pct - 0.5) < 1e-9, 'Tempered Mainspring: +50% Ticks/s ' + JSON.stringify(e));
+  e = I.econ.effect(s, { k: 'workshop', id: 'jewels' });
+  ok(e.unit === 'multiplier gain' && Math.abs(e.pct - 0.3) < 1e-9, 'Jewel Bearings: +30% multiplier gain, not +0% Ticks/s ' + JSON.stringify(e));
+  ok(I.econ.pct(s, { k: 'workshop', id: 'jewels' }) === 0, 'pct still says 0');
+  e = I.econ.effect(s, { k: 'workshop', id: 'compound' });
+  ok(e.unit === 'Cogs per Rewind' && Math.abs(e.pct - 0.3) < 1e-9, 'Compound Interest: +30% Cogs per Rewind ' + JSON.stringify(e));
+  e = I.econ.effect(s, { k: 'workshop', id: 'finecut' });
+  ok(e.unit === 'cascade teeth' && Math.abs(e.pct - 0.3) < 1e-9, 'Fine-Cut Teeth: cascade teeth ' + JSON.stringify(e));
+  e = I.econ.effect(s, { k: 'workshop', id: 'fineoil' });
+  ok(e.unit === 'Ticks/s' && e.pct > 0.1, 'Fine Oil: Ticks/s');
+  const still = fresh(); still.pawl = false; still.trains.main[0].lvl = 6; setRes(still, 'cogs', 1e9);
+  e = I.econ.effect(still, { k: 'workshop', id: 'fineoil' });
+  ok(e.unit === 'gear speed' && Math.abs(e.pct - 0.1) < 1e-9, 'a stopped Heart: Fine Oil says "gear speed" ' + JSON.stringify(e));
+  e = I.econ.effect(s, { k: 'workshop', id: 'hand' });
+  ok(e.unit === 'auto-buyer speed' && Math.abs(e.pct - 1) < 1e-9, "Clockmaker's Hand: +100% auto-buyer speed " + JSON.stringify(e));
+  e = I.econ.effect(s, { k: 'autobuy', kind: 'gear', i: 0 });
+  ok(e.pct === 0 && e.unit === 'Ticks/s', 'an auto-buyer: { 0, Ticks/s }');
+  e = I.econ.effect(s, { k: 'workshop', id: 'annealing' });
+  ok(e.pct === 0 && e.unit === 'Ticks/s', 'Annealing changes none of those: { 0, Ticks/s }');
+  e = I.econ.effect(s, { k: 'workshop', id: 'cogmemory' });
+  ok(e.unit === 'Ticks/s' && e.pct > 0, 'Cog Memory: Ticks/s');
+  // Masterworks
+  s = mk(); s.workshop.mainspring = B.MASTERWORKS_AT; I.dirty(s);
+  e = I.econ.effect(s, { k: 'workshop', id: 'drafting' });
+  ok(e.unit === 'Blueprints per Overhaul' && Math.abs(e.pct - 0.25) < 1e-9, 'Drafting Table: +25% Blueprints per Overhaul ' + JSON.stringify(e));
+  e = I.econ.effect(s, { k: 'workshop', id: 'lathe' });
+  ok(e.unit === 'body train speed' && Math.abs(e.pct - (B.MASTERWORKS[1].eff[0][1](1) - 1)) < 1e-9, 'Master Lathe: +' + Math.round(100 * (B.MASTERWORKS[1].eff[0][1](1) - 1)) + '% body train speed ' + JSON.stringify(e));
+  e = I.econ.effect(s, { k: 'workshop', id: 'starspring' });
+  ok(e.unit === 'Ticks/s' && Math.abs(e.pct - 0.5) < 1e-9, 'Mainspring of Stars: +50% Ticks/s ' + JSON.stringify(e));
+  s = mk(); s.workshop.mainspring = 3; I.dirty(s);
+  e = I.econ.effect(s, { k: 'workshop', id: 'drafting' });
+  ok(e.pct === 0 && e.unit === 'Ticks/s', 'a closed Masterwork previews nothing');
+  // Reach and Grip in the preview of a Right Arm / Left Arm build are tested with the body suite
+}
+
+section('Release fixes: previews keep the purse, the Fox keeps the Workshop past the next Overhaul');
+{
+  /* a Masterwork far out of reach with Cog Memory owned: add-then-spend used to lose the held Cogs (1e40 + 1e68 - 1e68 = 0) */
+  const s = fresh(); s.trains.main[0].lvl = 6; s.trains.main[1].lvl = 4;
+  s.workshop.cogmemory = 1; s.workshop.mainspring = B.MASTERWORKS_AT; setRes(s, 'cogs', 1e40);
+  let e = I.econ.effect(s, { k: 'workshop', id: 'starspring' });
+  ok(!I.can(s, { k: 'workshop', id: 'starspring' }) && e.unit === 'Ticks/s' && Math.abs(e.pct - 0.5) < 1e-9, 'unaffordable Mainspring of Stars with Cog Memory: +50% Ticks/s, not -99.9% ' + JSON.stringify(e));
+  ok(Math.abs(I.econ.pct(s, { k: 'workshop', id: 'starspring' }) - 0.5) < 1e-9, 'pct agrees on the unaffordable preview');
+  e = I.econ.effect(s, { k: 'workshop', id: 'lathe' });
+  ok(e.unit === 'body train speed', 'unaffordable Master Lathe with Cog Memory: body train speed ' + JSON.stringify(e));
+  /* affordable with Cog Memory: the spend no longer outvotes the purchase's own unit */
+  const d = B.MASTERWORKS[0];
+  setRes(s, 'cogs', d.cost * 10);
+  e = I.econ.effect(s, { k: 'workshop', id: 'drafting' });
+  ok(I.can(s, { k: 'workshop', id: 'drafting' }) && e.unit === 'Blueprints per Overhaul' && Math.abs(e.pct - 0.25) < 1e-9, 'affordable Drafting Table with Cog Memory: +25% Blueprints per Overhaul ' + JSON.stringify(e));
+  const c = I.costOf(s, { k: 'workshop', id: 'compound' });
+  s.res.cogs = c.amt.mul(1.01); I.dirty(s);
+  e = I.econ.effect(s, { k: 'workshop', id: 'compound' });
+  ok(e.unit === 'Cogs per Rewind' && Math.abs(e.pct - 0.3) < 1e-9, 'Compound Interest bought with nearly every Cog: Cogs per Rewind, not a Ticks/s dip ' + JSON.stringify(e));
+}
+for (const owl of [false, true]) {
+  const s = fresh(); s.counts.rewinds = 50; s.built = B.PARTS.length; s.counts.overhauls = 2000;
+  s.creatures.fox = true; if (owl) s.creatures.owl = true;
+  s.workshop.mainspring = 40; s.workshop.starspring = 3; s.autoOwn.gears[0] = true;
+  s.res.ticks = BN.pow10(B.CAP_E); s.tot.ticksAwaken = BN.pow10(B.CAP_E); I.dirty(s);
+  I.act(s, { k: 'awaken' });
+  ok(s.built === 0 && s.workshop.starspring === 3 && s.autoOwn.gears[0], 'Fox' + (owl ? ' + Owl' : '') + ': Awaken keeps the Workshop, Masterworks and auto-buyers');
+  L.reset(s, 'overhaul');
+  ok(s.workshop.mainspring === 40 && s.workshop.starspring === 3 && s.autoOwn.gears[0], 'Fox' + (owl ? ' + Owl' : '') + ': ...and the first Overhaul of the new Awakening keeps them too');
+}
+{
+  const s = fresh(); s.built = 1; s.journeys.active = 'j3'; I.dirty(s);    // gearLimit 4
+  const g = s.trains.main[6]; g.temper = B.MAX_TEMPER; g.lvl = I.sim.cap(s, 6); I.dirty(s);
+  const inf = I.info(s, { k: 'temper', i: 6 });
+  ok(!I.sim.usable(s, 'main', 6) && !I.can(s, { k: 'temper', i: 6 }) && inf.locked === 'Sealed in this challenge', 'a gear outside the gearLimit cannot be Tempered ' + JSON.stringify(inf));
+}
+{
+  const s = fresh(); s.workshop.mainspring = 40; I.dirty(s);
+  L.reset(s, 'overhaul');
+  ok(!s.workshop.mainspring, 'without the Fox or the Vertebra an Overhaul still wipes the Workshop');
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

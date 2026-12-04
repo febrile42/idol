@@ -1215,9 +1215,10 @@
     if (M.keepMind) kept.push('the Mind');
     if (M.keepSpine) kept.push('the Vertebrae');
     if (M.keepChambers) kept.push('the Chambers');
+    if (M.keepWorkshopAw) kept.push('the Workshop, the Masterworks and every fitted auto-buyer');
     ask('Awaken?', [
       { text: 'You will strike ' + fmt(gain, { int: true }) + (gain.eq(1) ? ' Spark.' : ' Sparks.'), cls: 'mg-ask-big' },
-      'Gears, Cogs, the Workshop, Blueprints, the body and everything it breathes, grips, walks and thinks all reset.',
+      (M.keepWorkshopAw ? 'Gears, Cogs, ' : 'Gears, Cogs, the Workshop, ') + 'Blueprints, the body and everything it breathes, grips, walks and thinks all reset.',
       { text: 'Kept: ' + kept.join(', ') + '.', cls: 'mg-ask-keep' }
     ], 'Awaken', true, function () {
       var s2 = I.S;

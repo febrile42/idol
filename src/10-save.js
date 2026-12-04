@@ -99,6 +99,7 @@
         var g = tr[i];
         g.lvl = int0(g.lvl, 1e6);
         g.temper = t === 'main' ? int0(g.temper, B.MAX_TEMPER) : 0;
+        g.star = (t === 'main' && g.temper >= B.MAX_TEMPER) ? int0(g.star, 1e6) : 0;     // star ranks exist only on Star-Iron main gears
         g.phase = isNum(g.phase) ? g.phase - Math.floor(g.phase) : 0;
         if (g.mult.isZero()) g.mult = BN.ONE;
       }
@@ -120,11 +121,11 @@
     for (k in s.counts) s.counts[k] = int0(s.counts[k]);
 
     /* id dictionaries: unknown ids are dropped */
-    var ws = {}, wsDefs = ids(B.WORKSHOP), v;
+    var ws = {}, wsDefs = ids(B.WORKSHOP.concat(B.MASTERWORKS)), v;
     for (k in s.workshop) {
       if (!hasOwn(wsDefs, k)) continue;
       v = s.workshop[k];
-      v = int0(v, wsDefs[k].max);
+      v = int0(v, wsDefs[k].max < 1e6 ? wsDefs[k].max : 1e6);       // Masterworks are uncapped (max Infinity)
       if (v > 0) ws[k] = v;
     }
     s.workshop = ws;

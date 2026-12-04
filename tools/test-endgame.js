@@ -552,5 +552,48 @@ if (realLayers) {
   }
 }
 
+/* ====================================================================== */
+section('Windfall text tells the real seconds; Fox; Whale preview');
+{
+  const w = B.BUFFS.find(b => b.id === 'windfall');
+  let s = fresh();
+  ok(typeof I.golden.buffText === 'function', 'I.golden.buffText exists');
+  eq(I.golden.buffText(s, 'windfall'), '2 minutes of Ticks at once', 'Windfall: base text states the real time');
+  eq(w.desc, '2 minutes of Ticks at once', 'the static desc is the base text');
+  s.workshop.gilded = 1; I.dirty(s);
+  eq(I.golden.buffText(s, 'windfall'), '4 minutes of Ticks at once', 'Gilded Luck (goldDur x2): 4 minutes');
+  /* the text matches what a tap really pays */
+  s.res.ticks = BN.from(1000); s.tot.ticks = BN.from(1000); s.trains.main[0].lvl = 5; s.trains.main[0].mult = BN.from(1e6); I.dirty(s);
+  const rate = I.sim.rate(s, 'main'), before = s.res.ticks;
+  s.golden.life = 5; I.act(s, { k: 'golden', buff: 'windfall' });
+  near(s.res.ticks.sub(before).div(rate).toNumber(), 240, 1e-6, 'a Gilded Windfall pays exactly the 240 s it says');
+  s = fresh(); s.journeys.done.j6 = true; s.dreams.done.d1 = true; I.dirty(s);
+  eq(I.golden.buffText(s, 'windfall'), '2 minutes of Ticks at once', 'unrelated mods do not change it');
+  const w2 = w.secs; w.secs = 90;
+  eq(I.golden.buffText(fresh(), 'windfall'), '1 minute 30 seconds of Ticks at once', 'follows BAL.BUFFS secs (retunable)');
+  w.secs = 20; s = fresh(); s.workshop.gilded = 1; I.dirty(s);
+  eq(I.golden.buffText(s, 'windfall'), '40 seconds of Ticks at once', 'under a minute: seconds');
+  w.secs = w2;
+  eq(I.golden.buffText(fresh(), 'frenzy'), B.BUFFS.find(b => b.id === 'frenzy').desc, 'other buffs report their desc');
+  eq(I.golden.buffText(fresh(), 'nope'), '', 'unknown id: empty');
+
+  // Fox
+  s = fresh(); s.creatures.fox = true; I.dirty(s);
+  const M = I.mods(s);
+  ok(M.keepChambers === 1 && M.keepWorkshopAw === 1 && M.autoInt === 1 && M.autoBulk === 0, 'Fox = keepChambers + keepWorkshopAw, nothing else');
+  eq(B.CREATURES.find(c => c.id === 'fox').desc, 'Quick paws. Awaken keeps the Chambers, the Workshop and every fitted auto-buyer.', 'Fox desc');
+  ok(B.CREATURES.find(c => c.id === 'fox').eff.length === 2, 'exactly two effects');
+
+  // Whale preview: Sparks per Awaken (its Ticks bonus is 1 with no Sparks yet)
+  s = fresh(); s.res.sparks = BN.from(1e6); I.dirty(s);
+  const e = I.econ.effect(s, { k: 'creature', id: 'whale' });
+  ok(e.unit === 'Sparks per Awaken' && Math.abs(e.pct - 4) < 1e-9, 'Whale with no Sparks struck yet: x5 Sparks per Awaken, not +0% ' + JSON.stringify(e));
+  s = fresh(); s.res.sparks = BN.from(1e6); s.tot.sparks = BN.ZERO; s.trains.main[0].lvl = 1; I.dirty(s);
+  const e2 = I.econ.effect(s, { k: 'creature', id: 'beetle' });
+  ok(e2.unit === 'Blueprints per Overhaul' && Math.abs(e2.pct - 9) < 1e-9, 'Beetle: x10 Blueprints per Overhaul ' + JSON.stringify(e2));
+  const e3 = I.econ.effect(s, { k: 'creature', id: 'hare' });
+  ok(e3.unit === 'Ticks/s' && Math.abs(e3.pct - 2) < 1e-9, 'Hare: Ticks/s (x3 whole mechanism) ' + JSON.stringify(e3));
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

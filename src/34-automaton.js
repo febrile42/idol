@@ -119,6 +119,16 @@
   /* smallest log10(x) at which a BAL.DERIVED condition holds, found by bisection on a probe state (the thresholds
      live inside balance closures; this reads them without copying numbers) */
   var probeMemo = {};
+  /* what a BAL.DERIVED entry is worth for state s, straight from the manifest's own formula (the same one I.mods folds in);
+     1 when the entry is unknown or throws. Shared with the Legs screen in 34b-parts.js. */
+  function derivedValue(id, s) {
+    var ds = BAL.DERIVED || [], k;
+    for (k = 0; k < ds.length; k++) if (ds[k].id === id) {
+      try { return num(ds[k].eff[0][1](0, s)); } catch (e) { errOnce('derived-' + id, e); return 1; }
+    }
+    return 1;
+  }
+  ui.derivedValue = derivedValue;
   function derivedThreshold(id, res) {
     var key = id + ':' + res;
     if (probeMemo[key] !== undefined) return probeMemo[key];
@@ -264,7 +274,7 @@
   var OH_LOSES = 'Your Ticks, gears, globals and Cogs reset';
   function overhaulText(s, gain) {
     var M = mods(s);
-    var lose = OH_LOSES + (M.keepWorkshop ? '.' : ', and so does the Workshop.');
+    var lose = OH_LOSES + ((M.keepWorkshop || M.keepWorkshopAw) ? '.' : ', and so does the Workshop.');
     return lose + ' Your body parts, their trains, Chambers, Mind and Journeys all stay. You receive ' + fmt(gain) + ' Blueprint' + (gain.eq && gain.eq(1) ? '' : 's') + '.';
   }
 
@@ -448,6 +458,8 @@
     H.needDraw = true;
   }
 
+  var SHORT_UNIT = { 'multiplier gain': 'gain', 'Cogs per Rewind': 'Cogs', 'Blueprints per Overhaul': 'BP', 'Sparks per Awaken': 'Sparks', 'cascade teeth': 'teeth', 'gear speed': 'speed', 'body train speed': 'speed', 'auto-buyer speed': 'auto' };
+  function shortUnit(u) { return SHORT_UNIT[u] || String(u).replace(/\/s$/, ''); }
   function chipMarkup(p, kind, afford) {
     var name = '<span class="am-chip-name">' + esc(p.name) + '</span>';
     if (kind === 'built') {
@@ -486,10 +498,17 @@
         else txt = (I.body && I.body.vertebrae ? I.body.vertebrae(s) : 0) + ' / ' + (BAL.VERTEBRAE ? BAL.VERTEBRAE.length : 0);
       } else txt = fmt(I.body && I.body.partCost ? I.body.partCost(i) : p.cost);
       if (b._pct) {
-        var pv = 0;
-        try { pv = I.econ && I.econ.pct ? I.econ.pct(s, { k: 'build' }) : 0; } catch (e2) { pv = 0; }
-        setText(b._pct, I.fmtPct ? I.fmtPct(pv || 0) : '+0%');
-        b._pct.setAttribute('aria-label', (I.fmtPct ? I.fmtPct(pv || 0) : '+0%') + ' Ticks per second');
+        var pv = 0, pu = 'Ticks/s';
+        try {
+          if (I.econ && I.econ.effect) { var ef = I.econ.effect(s, { k: 'build' }); pv = ef.pct; pu = ef.unit; }
+          else if (I.econ && I.econ.pct) pv = I.econ.pct(s, { k: 'build' });
+        } catch (e2) { pv = 0; }
+        var pt = I.fmtPct ? I.fmtPct(pv || 0) : '+0%';
+        /* the chip is narrow: a Ticks/s change prints the figure alone (as ever), any other quantity adds a one-word tag */
+        setText(b._pct, pu === 'Ticks/s' ? pt : pt + ' ' + shortUnit(pu));
+        b._pct.setAttribute('aria-label', pt + ' ' + pu);
+        setCls(b._pct, 'is-tag', pu !== 'Ticks/s');
+        setHidden(b._pct, pv === 0);                // the Head opens the Mind: no rate to print, so no "+0%"
       }
       setText(b._amt, txt);
       setCls(b, 'is-long', txt.length > 6);
@@ -540,7 +559,7 @@
     setAttr(O.btn, 'aria-disabled', can ? 'false' : 'true');
     setText(O.btnT, can ? 'Overhaul  +' + fmt(gain) + (gain.eq(1) ? ' Blueprint' : ' Blueprints') : 'Overhaul');
     setCls(O.btn, 'afford', can);
-    var note = 'Resets Ticks, gears, globals, Cogs' + (M.keepWorkshop ? '' : ' and the Workshop') + '. Your body stays.';
+    var note = 'Resets Ticks, gears, globals, Cogs' + ((M.keepWorkshop || M.keepWorkshopAw) ? '' : ' and the Workshop') + '. Your body stays.';
     setText(O.note, note);
   }
 
@@ -931,7 +950,7 @@
   ui.partViews.heart = {
     mount: function (host) {
       var card = el('div', 'card am-hv');
-      card.innerHTML = '<div class="am-hv-head"><span class="card-title">Chambers</span><span class="dim small">Pulse buys permanent multipliers</span></div>' +
+      card.innerHTML = '<div class="am-hv-head"><span class="card-title">Chambers</span><span class="dim small">Pulse buys lasting multipliers</span></div>' +
         '<div class="am-hv-grid"><svg class="am-hv-bg" viewBox="0 0 100 92" preserveAspectRatio="none" aria-hidden="true">' +
         '<path class="am-hv-aura" d="M50 88C16 62 3 44 3 27 3 14 13 5 26 5c10 0 18 5 24 15C56 10 64 5 74 5c13 0 23 9 23 22 0 17-13 35-47 61z"/>' +
         '<path class="am-hv-line" d="M50 88C16 62 3 44 3 27 3 14 13 5 26 5c10 0 18 5 24 15C56 10 64 5 74 5c13 0 23 9 23 22 0 17-13 35-47 61z"/></svg></div>';
@@ -995,10 +1014,15 @@
         setText(c.now, (lvl > 0 ? 'Now ×' + fmt(eff) : 'Not yet awakened') + (state !== 'locked' ? ' · next ×' + fmt(nxt) : ''));
         setText(c.cost, info.locked ? info.locked : (cost ? fmt(cost.amt) : ''));
         setCls(c.costBox, 'is-text', !!info.locked);
-        var p = 0;
-        if (state !== 'locked') { try { p = I.econ.pct(s, a); } catch (e1) { p = 0; } }
+        var p = 0, pu = 'Ticks/s';
+        if (state !== 'locked') {
+          try {
+            if (I.econ.effect) { var ef = I.econ.effect(s, a); p = ef.pct; pu = ef.unit; }
+            else p = I.econ.pct(s, a);
+          } catch (e1) { p = 0; }
+        }
         void effKey;
-        if (state !== 'locked') { setText(c.pctB, I.fmtPct(p || 0)); setText(c.pctU, 'Ticks/s'); }
+        if (state !== 'locked') { setText(c.pctB, I.fmtPct(p || 0)); setText(c.pctU, pu); }
         else { setText(c.pctB, ''); setText(c.pctU, ''); }
         setCls(c.pct, 'is-zero', !(p > 0));
       }
@@ -1146,11 +1170,14 @@
         '<div class="am-av-big"><div><i>Interval between passes</i><b class="num am-l-iv"></b></div><div class="am-av-x num"></div></div>' +
         '<div class="am-av-ivbar"><div class="progress"><i></i></div><div class="am-av-ivl num"><span>slow</span><span class="am-l-base"></span><span>instant</span></div></div>' +
         '<div class="am-av-list"></div>' +
+        '<div class="am-grow"><div class="am-grow-h"><span class="am-grow-t">Cascade teeth</span><b class="am-grow-v num am-l-teeth"></b></div>' +
+        '<div class="am-grow-l dim small">Grip bites more teeth from every gear. It keeps growing with Grip: now <span class="num am-l-grip"></span>.</div></div>' +
         '<div class="am-av-bulk"><div class="am-av-bulk-h"><span class="am-av-bulk-t">Bulk buying</span><span class="am-av-bulk-s"></span></div><div class="progress"><i></i></div><div class="am-av-bulk-l dim small num"></div></div>';
       host.appendChild(card);
       this.card = card;
       this.iv = card.querySelector('.am-l-iv'); this.ivx = card.querySelector('.am-av-x'); this.ivBar = card.querySelector('.am-av-ivbar .progress > i');
       this.base = card.querySelector('.am-l-base');
+      this.teeth = card.querySelector('.am-l-teeth'); this.gripNow = card.querySelector('.am-l-grip');
       this.list = card.querySelector('.am-av-list');
       this.bulkS = card.querySelector('.am-av-bulk-s'); this.bulkBar = card.querySelector('.am-av-bulk .progress > i'); this.bulkL = card.querySelector('.am-av-bulk-l'); this.bulk = card.querySelector('.am-av-bulk');
       this.items = {};
@@ -1191,6 +1218,8 @@
           setText(it._n, fit + '/' + of + ' on');
         } else setCls(it, 'is-on', !!M[k]);
       }
+      setText(this.teeth, '×' + fmt(derivedValue('gripTeeth', s)));
+      setText(this.gripNow, fmt(s.res.grip) + ' Grip');
       var l = s.res.grip.l1p(), thr = this.thr, bulkOn = !!M.autoBulk;
       if (thr == null) { setHidden(this.bulk, true); return; }
       var bp = clamp(l / thr, 0, 1), bw = Math.round(bp * 1000) / 10 + '%';
@@ -1208,6 +1237,8 @@
     mount: function (host) {
       var card = el('div', 'card am-rv');
       card.innerHTML = '<div class="am-rv-head"><span class="card-title">Reach</span><span class="dim small">Reach far enough and it works by itself</span></div><div class="am-rv-list"></div>' +
+        '<div class="am-grow"><div class="am-grow-h"><span class="am-grow-t">Blueprints from Reach</span><b class="am-grow-v num am-r-bp"></b></div>' +
+        '<div class="am-grow-l dim small">Every Overhaul draws more Blueprints. It keeps growing with Reach: now <span class="num am-r-reach"></span>.</div></div>' +
         '<button type="button" class="btn ghost am-rv-link">Open automation in the Workshop</button>';
       var list = card.querySelector('.am-rv-list');
       var rows = [];
@@ -1224,9 +1255,12 @@
       card.querySelector('.am-rv-link').addEventListener('click', function () { haptic('tap'); if (ui.go) ui.go('workshop', 'automation'); });
       host.appendChild(card);
       this.card = card; this.rows = rows;
+      this.bp = card.querySelector('.am-r-bp'); this.reachNow = card.querySelector('.am-r-reach');
     },
     update: function (s) {
       if (!this.card) return;
+      setText(this.bp, '×' + fmt(derivedValue('reachBlueprints', s)));
+      setText(this.reachNow, fmt(s.res.reach) + ' Reach');
       var l = s.res.reach.l1p(), at = BAL.REACH_AT || [];
       for (var k = 0; k < this.rows.length; k++) {
         var r = this.rows[k], thr = at[k], on = l >= thr;

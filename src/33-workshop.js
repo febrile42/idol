@@ -89,6 +89,9 @@
     cogmemory: svg24('<path d="' + gearD(12, 12, 5.400, 4, 8, 1.500) + '"/><path d="M20.200 12a8.200 8.200 0 1 1-2.600-6"/><path d="M20.800 3.800v3.800h-3.800"/>'),
     gilded: svg24('<path d="M11 3 13.100 9 19 11l-5.900 2L11 19 8.900 13 3 11l5.900-2z"/><path d="M18.500 14.500l.9 2.100 2.100.9-2.100.9-.9 2.100-.9-2.100-2.100-.9 2.100-.9z"/>'),
     annealing: svg24('<path d="M12 2.800c.7 3.400 5 5.200 5 10.200a5 5 0 0 1-10 0c0-2.200 1.100-3.700 2.200-4.800.1 1.700.8 2.400 1.500 2.800C10.400 8.200 11.400 5.800 12 2.800z"/><path d="M12 20.200a2.400 2.400 0 0 1-2.400-2.400c0-1.500 1.200-2.200 2.400-3.600 1.200 1.400 2.400 2.100 2.400 3.600A2.400 2.400 0 0 1 12 20.200z"/>'),
+    drafting: svg24('<path d="M4 20.500 20.500 4 20.500 20.500z"/><path d="M8.800 20.500v-1.800M12.600 20.500v-3.200M16.400 20.500v-5M20.500 12.500l-2.200 2.200"/><circle cx="7.200" cy="7.200" r="2.600"/><path d="M7.200 4.600v5.200M4.600 7.200h5.200"/>'),
+    lathe: svg24('<path d="M3 17.500h18M5 17.500V9.500h7v8"/><path d="M12 11.500h4.500l2-1.800v7.800"/><path d="M7.500 9.500V6.500h2.500v3M16.500 11.500v-3"/><circle cx="8.500" cy="13.500" r="1.200"/>'),
+    starspring: svg24('<path d="M12 2.800 14 8l5.400.4-4.200 3.400 1.400 5.300L12 14.200 7.400 17.100l1.400-5.300L4.600 8.400 10 8z"/><path d="M12 20.500c-1.600 0-2.800-.6-2.800-1.600s1.200-1.600 2.800-1.600 2.800.6 2.800 1.600-1.200 1.600-2.800 1.600z"/>'),
     compound: svg24('<circle cx="5.600" cy="18" r="2.600"/><circle cx="11.200" cy="13" r="3.800"/><circle cx="18" cy="7" r="4.800"/><path d="M5.600 16.400v-.4M11.200 11.400v3.200M18 5v4"/>')
   };
   var FALLBACK_ICON = svg24('<path d="' + gearD(12, 12, 9.600, 7.600, 10, 2.800) + '"/>');
@@ -148,7 +151,7 @@
 
   /* ---------- derived numbers ---------- */
   var INCOME_KEYS = { tick: 1, speed: 1, gain: 1, teeth: 1 };
-  var MUL_LABEL = { tick: 'Ticks', speed: 'Gear speed', gain: 'Multiplier gain', teeth: 'Teeth', cogs: 'Cogs', goldFreq: 'Golden Cog rate', goldDur: 'Buff length' };
+  var MUL_LABEL = { tick: 'Ticks', speed: 'Gear speed', gain: 'Multiplier gain', teeth: 'Teeth', cogs: 'Cogs', goldFreq: 'Golden Cog rate', goldDur: 'Buff length', blueprints: 'Blueprints', trainSpeed: 'Body train speed' };
 
   function isIncome(def) {
     for (var k = 0; k < def.eff.length; k++) if (INCOME_KEYS[def.eff[k][0]]) return true;
@@ -268,6 +271,7 @@
   var P = {};
   var R = null;               // DOM references, filled in mount()
   var cards = [];             // one per BAL.WORKSHOP entry
+  var mwCards = [];           // one per BAL.MASTERWORKS entry
   var autoRows = [];
   var offReset = null;
 
@@ -449,7 +453,7 @@
       name: n.querySelector('.ws-item-name'), pipbar: n.querySelector('.ws-pipbar'), lvlTxt: n.querySelector('.ws-lvl'),
       desc: n.querySelector('.ws-item-desc'), now: n.querySelector('.ws-item-now'),
       costIco: n.querySelector('.ws-cost-ico'), cost: n.querySelector('.ws-cost-amt'),
-      pct: n.querySelector('.ws-pct'), pctB: n.querySelector('.ws-pct b'), sliver: n.querySelector('.ws-sliver u'),
+      pct: n.querySelector('.ws-pct'), pctB: n.querySelector('.ws-pct b'), pctU: n.querySelector('.ws-pct em'), pctUnit: null, foot: n.querySelector('.ws-item-foot'), sliver: n.querySelector('.ws-sliver u'),
       pips: [], pctAt: 0, pctRev: -1, pctVal: null
     };
     c.name.textContent = def.name;
@@ -571,16 +575,21 @@
     /* exact +x% Ticks/s, throttled; always shown while the item can be bought */
     var wantPct = state === 'afford' || state === 'poor';
     var pctShown = false;
-    if (wantPct && I.econ && I.econ.pct) {
+    if (wantPct && I.econ && (I.econ.effect || I.econ.pct)) {
       var t = nowMs();
       if (c.pctRev !== s._rev || t - c.pctAt > 250) {
         c.pctRev = s._rev; c.pctAt = t;
-        try { c.pctVal = I.econ.pct(s, a); } catch (e3) { errOnce('pct', e3); c.pctVal = null; }
+        try {
+          if (I.econ.effect) { var ef = I.econ.effect(s, a); c.pctVal = ef.pct; c.pctUnit = ef.unit; }
+          else { c.pctVal = I.econ.pct(s, a); c.pctUnit = 'Ticks/s'; }
+        } catch (e3) { errOnce('pct', e3); c.pctVal = null; }
       }
       var p = c.pctVal;
-      if (p != null && I.fmtPct) {          // every buyable shows its exact figure, +0% included (CONTRACT §6)
+      if (p != null && p !== 0 && I.fmtPct) {   // every buyable shows its exact figure; a flat 0 (Annealing's cap, Gilded Luck) shows none (CONTRACT §6)
         pctShown = true;
-        setText(c.pctB, I.fmtPct(p));
+        setText(c.pctB, I.fmtPct(p).replace(/^-/, '\u2212'));
+        setText(c.pctU, c.pctUnit || 'Ticks/s');
+        setCls(c.foot, 'is-long', (c.pctUnit || 'Ticks/s').length > 9 || String(amt).length > 6);   // e-notation prices squeeze the unit too
         setCls(c.pct, 'is-zero', !p);
         setCls(c.pct, 'is-neg', p < 0);
       }
@@ -596,6 +605,49 @@
     }
     frac = Math.round(frac * 200) / 200;
     if (c.sliver._f !== frac) { c.sliver._f = frac; c.sliver.style.transform = 'scaleX(' + frac + ')'; }
+  }
+
+  /* ---------- Masterworks: the Workshop's second act ---------- */
+  function buildMasterworks() {
+    var wrap = el('section', 'ws-mw');
+    wrap.innerHTML = '<div class="ws-sec"><span class="ws-sec-t">Masterworks</span><i class="ws-sec-rule"></i></div>' +
+      '<div class="ws-mw-seal">' +
+        '<span class="ws-mw-seal-ico">' + uiIcon('lock') + '</span>' +
+        '<div class="ws-mw-seal-txt"><div class="ws-mw-seal-t">Sealed</div>' +
+        '<div class="ws-mw-seal-s">Raise <b>Tempered Mainspring</b> to level <b class="num ws-mw-at"></b> to open the Masterworks.</div>' +
+        '<div class="ws-mw-seal-bar"><i></i></div><div class="ws-mw-seal-v num"></div></div></div>' +
+      '<p class="ws-mw-text">Repeatable, with no ceiling. Each level costs a thousandfold more Cogs than the last.</p>' +
+      '<div class="ws-grid ws-mw-grid"></div>';
+    R.mw = wrap;
+    R.mwSeal = wrap.querySelector('.ws-mw-seal');
+    R.mwBar = wrap.querySelector('.ws-mw-seal-bar i');
+    R.mwV = wrap.querySelector('.ws-mw-seal-v');
+    R.mwText = wrap.querySelector('.ws-mw-text');
+    R.mwGrid = wrap.querySelector('.ws-mw-grid');
+    wrap.querySelector('.ws-mw-at').textContent = String(B.MASTERWORKS_AT || 20);
+    (B.MASTERWORKS || []).forEach(function (def) {
+      var c = buildCard(def);
+      mwCards.push(c);
+      R.mwGrid.appendChild(c.node);
+    });
+    return wrap;
+  }
+  function updateMasterworks(s) {
+    var list = B.MASTERWORKS || [];
+    setHidden(R.mw, !list.length);
+    if (!list.length) return;
+    var at = B.MASTERWORKS_AT || 20, lvl = s.workshop.mainspring || 0;
+    var open = I.layers.masterworksOpen ? !!I.layers.masterworksOpen(s) : lvl >= at;
+    setHidden(R.mwSeal, open);
+    setHidden(R.mwText, !open);
+    setHidden(R.mwGrid, !open);
+    if (!open) {
+      var f = Math.round(clamp01(lvl / at) * 200) / 200;
+      if (R.mwBar._f !== f) { R.mwBar._f = f; R.mwBar.style.transform = 'scaleX(' + f + ')'; }
+      setText(R.mwV, 'Tempered Mainspring ' + lvl + ' / ' + at);
+      return;
+    }
+    for (var i = 0; i < mwCards.length; i++) updateCard(mwCards[i], s);
   }
 
   /* ---------- Automation ---------- */
@@ -821,6 +873,7 @@
       grid.appendChild(c.node);
     });
     live.appendChild(grid);
+    live.appendChild(buildMasterworks());
     live.appendChild(buildAuto());
     live.appendChild(buildAutomatonCard());
     root.appendChild(live);
@@ -846,6 +899,7 @@
     setText(R.wsCogs, fmt(s.res.cogs));
     setHidden(R.sealNote, !M.noWorkshop);
     for (var i = 0; i < cards.length; i++) updateCard(cards[i], s);
+    updateMasterworks(s);
     for (var j = 0; j < autoRows.length; j++) updateAutoRow(autoRows[j], s, M);
     setHidden(R.autoNote, !M.noAuto);
     updateAutoInfo(s, M);

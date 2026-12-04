@@ -65,6 +65,11 @@
         n = s.workshop[d.id];
         if (n > 0) applyEffs(M, d.eff, n, s);
       }
+      for (k = 0; k < B.MASTERWORKS.length; k++) {      // the Workshop's second act
+        d = B.MASTERWORKS[k];
+        n = s.workshop[d.id];
+        if (n > 0) applyEffs(M, d.eff, n, s);
+      }
     }
     /* 3. Chambers */
     if (s.built >= 1 && !M.noChambers) {
@@ -157,9 +162,21 @@
     var gears = s.trains[t];
     return !!gears && i < gears.length && gears[i - 1].lvl >= (t === 'main' ? B.UNLOCK_LVL : B.TRAIN_UNLOCK_LVL);
   }
-  function cap(s, i) {
-    var g = s.trains.main[i];
-    return B.BASE_CAP + B.TEMPER_CAP_ADD * (g ? g.temper : 0) + I.mods(s).capAdd;
+  function capOf(g, M) { return B.BASE_CAP + B.TEMPER_CAP_ADD * (g ? g.temper + (g.star | 0) : 0) + M.capAdd; }
+  function cap(s, i) { return capOf(s.trains.main[i], I.mods(s)); }
+  function tempDrop(M) { return M.tempDrop > 0 ? M.tempDrop : B.TEMPER_DROP; }      // M.tempDrop: a mod that does not exist yet
+  /* multiplier gain a gear's metal and star ranks give: TEMPER_GAIN^temper (a Number) and STAR_GAIN^star (a BN: star is unbounded) */
+  function metalGain(g) { return g.temper ? Math.pow(B.TEMPER_GAIN, g.temper) : 1; }
+  function starGain(g) { return BN.pow10(g.star * Math.log10(B.STAR_GAIN)); }
+  /* BN: base multiplier gain per revolution of a main/body gear before the train factor G */
+  function baseGainOf(def, g) {
+    var v = BN.from(def.baseGain * metalGain(g));
+    return g.star > 0 ? v.mul(starGain(g)) : v;
+  }
+  /* Bell Cams: every BELL_OCTAVE-th level rings an octave higher, all of them x2 */
+  function bellOctaves(level) {
+    var o = B.BELL_OCTAVE > 0 ? Math.floor(level / B.BELL_OCTAVE) : 0;
+    return o < 1000 ? BN.from(Math.pow(2, o)) : BN.pow10(o * Math.log10(2));
   }
   function warpActive(s, t, M) { return t !== 'lungs' && s.warp.on && !M.noWarp; }
   function timeMul(s, t) {
@@ -178,7 +195,7 @@
       var oil = (M.noOil || ng || !gl.oil) ? ONE : BN.from(G.oil.per + M.oilBase).pow(gl.oil);
       var rat = (ng || !gl.ratchet) ? ONE : BN.from(G.ratchet.per).pow(gl.ratchet);
       var esc = (ng || !gl.esc) ? ONE : BN.from(G.esc.per).pow(gl.esc);
-      var bell = (M.noBell || ng || !gl.bell) ? ONE : M.bell.mul(gl.bell * G.bell.per).add(1);
+      var bell = (M.noBell || ng || !gl.bell) ? ONE : M.bell.mul(gl.bell * G.bell.per).mul(bellOctaves(gl.bell)).add(1);
       f.S = M.speed.mul(M.speedRule).mul(oil);
       f.G = M.gain.mul(rat);
       f.pre = bell.mul(esc).mul(M.tick);
@@ -256,7 +273,7 @@
     var g = s.trains[t][i];
     if (!g) return ZERO;
     var M = I.mods(s);
-    return factors(s, t, M).G.mul(defsOf(t)[i].baseGain * Math.pow(B.TEMPER_GAIN, g.temper));
+    return factors(s, t, M).G.mul(baseGainOf(defsOf(t)[i], g));
   };
   sim.payout = function (s, t) { return payoutOf(s, t, I.mods(s)); };
   sim.rate = function (s, t) {
@@ -344,7 +361,7 @@
       } else {
         whole = 1e15;                                   // r mod 1 is 0 at this size: phase stays
       }
-      g.mult = accMult(g.mult, r.mul(f.G).mul(defs[i].baseGain * (g.temper ? Math.pow(B.TEMPER_GAIN, g.temper) : 1)));
+      g.mult = accMult(g.mult, r.mul(f.G).mul(g.star > 0 ? baseGainOf(defs[i], g) : defs[i].baseGain * metalGain(g)));
       if (i > 0) {
         if (tpm) gears[i - 1].teeth = gears[i - 1].teeth.add(r.mul(tpm));
       } else {
@@ -512,9 +529,10 @@
     return want < room ? Math.floor(want) : room;
   }
 
-  function gearParams(def, temper, M) {
+  function gearParams(def, g, M) {
     var q = M.costPow;
-    var c0 = BN.from(def.baseCost * Math.pow(B.TEMPER_COST_MUL, temper));
+    var c0 = BN.from(def.baseCost * Math.pow(B.TEMPER_COST_MUL, g.temper));
+    if (g.star > 0) c0 = c0.mul(BN.pow10(g.star * Math.log10(B.STAR_COST_MUL)));
     if (q !== 1) c0 = c0.pow(q);
     return { c0: c0, r: Math.pow(def.growth, q), lr: Math.log10(def.growth) * q };
   }
@@ -533,10 +551,10 @@
       locked = 'Needs ' + defsOf(t)[i - 1].name + ' at level ' + (main ? B.UNLOCK_LVL : B.TRAIN_UNLOCK_LVL);
     }
     if (main) {
-      room = cap(s, i) - g.lvl;
+      room = capOf(g, M) - g.lvl;
       if (room <= 0) max = true;
     }
-    var p = gearParams(def, g.temper, M);
+    var p = gearParams(def, g, M);
     var n = 0, cost = null, next = null, batch = 1;
     if (!max) {
       var wanted = levelsWanted(want, room);
@@ -605,27 +623,32 @@
   };
 
   /* ---------- Temper ---------- */
+  /* A Temper is a new metal until Star-Iron; at Star-Iron it is a star rank (endless, once the Heart is built), so
+     the action is never `max`. */
   function temperState(s, i) {
     var g = s.trains.main[i];
-    if (!g) return { ok: false, max: false, locked: 'No such gear' };
+    if (!g) return { ok: false, max: false, locked: 'No such gear', star: false };
     var c = cap(s, i);
-    var max = g.temper >= B.MAX_TEMPER;
-    var locked = (!max && !(g.lvl >= c)) ? 'Reach level ' + c : null;
-    return { ok: !max && !locked && g.lvl > 0, max: max, locked: locked };
+    var star = g.temper >= B.MAX_TEMPER;
+    var locked = null;
+    if (!usable(s, 'main', i)) locked = 'Sealed in this challenge';   // outside a gearLimit: a Temper would drop it with no way to buy it back
+    else if (star && s.built < 1) locked = 'Build the Heart to temper beyond Star-Iron';
+    else if (!(g.lvl >= c)) locked = 'Reach level ' + c;
+    return { ok: !locked && g.lvl > 0, max: false, locked: locked, star: star };
   }
   I.infos.temper = function (s, a) {
     var st = temperState(s, a.i);
-    return { n: st.ok ? 1 : 0, max: st.max, locked: st.locked };
+    return { n: st.ok ? 1 : 0, max: st.max, locked: st.locked, star: st.star };
   };
   I.cans.temper = function (s, a) { return temperState(s, a.i).ok; };
   I.actions.temper = function (s, a) {
     if (!temperState(s, a.i).ok) return false;
     var g = s.trains.main[a.i];
-    g.lvl = B.TEMPER_DROP;
-    g.temper++;
+    g.lvl = tempDrop(I.mods(s));
+    if (g.temper >= B.MAX_TEMPER) g.star = (g.star | 0) + 1; else g.temper++;
     s.counts.tempers++;
     I.dirty(s);
-    I.emit('temper', { i: a.i, tier: g.temper });
+    I.emit('temper', { i: a.i, tier: g.temper, star: g.star | 0 });
     return true;
   };
 
@@ -676,17 +699,123 @@
   I.econ = I.econ || {};
   I.econ.pct = function (s, a) {
     if (a.k === 'autobuy') return 0;                     // an auto-buyer changes no income; the UI still shows its cost
-    var n = (a.k === 'gear' || a.k === 'global') ? wantOf(s, a) : '';
+    var n = (a.k === 'gear' || a.k === 'global') ? wantOf(s, a) : (a.k === 'workshop' && a.n !== undefined ? a.n : '');
     var key = a.k + '|' + (a.t || '') + '|' + (a.i === undefined ? '' : a.i) + '|' + (a.id || '') + '|' + n + '|' + (a.res ? 1 : 0) + (a.wound ? 'w' : '');
     var bucket = Math.floor(s.time.played / 0.25);
     var c = s._pc;
-    if (!c || c.rev !== s._rev || c.b !== bucket) c = s._pc = { rev: s._rev, b: bucket, map: {}, base: {} };
+    if (!c || c.rev !== s._rev || c.b !== bucket) c = s._pc = { rev: s._rev, b: bucket, map: {}, eff: {}, base: {} };
     var hit = c.map[key];
     if (hit !== undefined) return hit;
     var v = computePct(s, a, c);
     c.map[key] = v;
     return v;
   };
+
+  /* I.econ.effect(s, a) -> { pct: Number, unit: String }: what the buy control should print. The Ticks/s change when
+     that is non-zero; otherwise the first quantity that does change on the same clone (gain, Cogs, Blueprints, Sparks,
+     teeth, gear speed, body train speed, auto-buyer speed, then each resource multiplier); otherwise { 0, 'Ticks/s' }.
+     Cached like pct (same revision / 250 ms bucket). pct is the plain relative change (0.3 = +30%), Infinity for the
+     Pawl. A body-train gear passed with {res:true} reports that train's own rate ('Pulse/s'). */
+  var EFF_EPS = 1e-6;                                   // below display precision (+0.0001%): rounding noise never picks the unit
+  I.econ.effect = function (s, a) {
+    var n = (a.k === 'gear' || a.k === 'global') ? wantOf(s, a) : (a.k === 'workshop' && a.n !== undefined ? a.n : '');
+    var key = a.k + '|' + (a.t || '') + '|' + (a.i === undefined ? '' : a.i) + '|' + (a.id || '') + '|' + n + '|' + (a.res ? 1 : 0) + (a.wound ? 'w' : '');
+    var bucket = Math.floor(s.time.played / 0.25);
+    var c = s._pc;
+    if (!c || c.rev !== s._rev || c.b !== bucket) c = s._pc = { rev: s._rev, b: bucket, map: {}, eff: {}, base: {} };
+    var hit = c.eff[key];
+    if (hit !== undefined) return hit;
+    var v = computeEffect(s, a);
+    c.eff[key] = v;
+    return v;
+  };
+
+  function ratioNum(after, before) {                     // BN | Number after / before -> relative change; 0 when undefined
+    var r;
+    if (isBN(after) || isBN(before)) {
+      var b = BN.from(before);
+      if (b.m === 0) return BN.from(after).m === 0 ? 0 : Number.MAX_VALUE;
+      r = BN.from(after).div(b).toNumber();
+    } else {
+      if (!(before > 0)) return after > 0 ? Number.MAX_VALUE : 0;
+      r = after / before;
+    }
+    if (r !== r) return 0;
+    if (r === Infinity) return Number.MAX_VALUE;
+    return r - 1;
+  }
+  function resUnit(res) {
+    for (var k = 0; k < B.PARTS.length; k++) if (B.PARTS[k].res === res) return B.PARTS[k].resName + '/s';
+    return 'Ticks/s';
+  }
+  /* the quantities effect() compares, read off one state (before and after the action) */
+  function snapEffect(cl) {
+    var M = I.mods(cl), L = I.layers;
+    return {
+      M: M,
+      gain: sim.gain(cl, 'main', 0),
+      cogGain: L && L.cogGain ? L.cogGain(cl) : ZERO,
+      bpGain: L && L.bpGain ? L.bpGain(cl) : ZERO
+    };
+  }
+  var RES_MULTS = ['pulse', 'steam', 'grip', 'reach', 'miles', 'thought'];
+
+  function computeEffect(s, a) {
+    var NONE = { pct: 0, unit: 'Ticks/s' };
+    if (a.k === 'autobuy') return NONE;                  // an auto-buyer changes no income and no multiplier
+    var t = a.res ? (a.t || 'main') : 'main';
+    var unit = a.res && t !== 'main' ? resUnit(resOf(t)) : 'Ticks/s';
+    var cl = I.util.clone(s);
+    if (a.wound && !cl.pawl) cl.crank.momentum = 1;
+    var rateBefore = sim.rate(cl, t);
+    var zero = rateBefore.m === 0;
+    var b = snapEffect(cl);
+    /* The purchase is measured with your purse as it is now: the price is lent before the action and the held balance
+       put back after it, affordable or not. Adding then spending a price far above the balance lost the balance to
+       BigNum precision (1e40 + 1e68 - 1e68 = 0), so Cog Memory / Obsession collapsed and a x1.5 Masterwork read -99.9%;
+       and even an exact spend let the dip in an unspent-currency bonus outvote the purchase's own unit. */
+    var cost = I.costOf(s, a);
+    var held = cost && cl.res[cost.res] ? cl.res[cost.res] : null;
+    if (held && held.lt(cost.amt)) cl.res[cost.res] = held.add(cost.amt);
+    var ok = I.mute(function () { return I.act(cl, a); });
+    if (!ok) return a.res ? { pct: 0, unit: unit } : NONE;
+    if (held) { cl.res[cost.res] = held; I.dirty(cl); }
+    var rateAfter = sim.rate(cl, t);
+    if (a.k === 'temper') return { pct: zero ? 0 : ratioNum(rateAfter, rateBefore), unit: unit };      // Temper always reports its (negative) Ticks/s
+    if (zero) { if (rateAfter.m !== 0 && a.k === 'pawl') return { pct: Infinity, unit: unit }; }
+    else {
+      var r = ratioNum(rateAfter, rateBefore);
+      if (Math.abs(r) > EFF_EPS) return { pct: r, unit: unit };
+    }
+    var f = snapEffect(cl), x;
+    var bM = b.M, aM = f.M;
+    var gx = ratioNum(f.gain, b.gain);
+    if (Math.abs(gx) > EFF_EPS) return { pct: gx, unit: 'multiplier gain' };
+    x = ratioNum(aM.cogs, bM.cogs);
+    if (Math.abs(x) <= EFF_EPS) x = ratioNum(f.cogGain, b.cogGain);
+    if (Math.abs(x) > EFF_EPS) return { pct: x, unit: 'Cogs per Rewind' };
+    x = ratioNum(aM.blueprints, bM.blueprints);
+    if (Math.abs(x) <= EFF_EPS) x = ratioNum(f.bpGain, b.bpGain);
+    if (Math.abs(x) > EFF_EPS) return { pct: x, unit: 'Blueprints per Overhaul' };
+    x = ratioNum(aM.sparks, bM.sparks);
+    if (Math.abs(x) > EFF_EPS) return { pct: x, unit: 'Sparks per Awaken' };
+    x = ratioNum(aM.teeth, bM.teeth);
+    if (Math.abs(x) > EFF_EPS) return { pct: x, unit: 'cascade teeth' };
+    x = ratioNum(aM.speed, bM.speed);
+    if (Math.abs(x) > EFF_EPS) return { pct: x, unit: 'gear speed' };
+    x = ratioNum(aM.trainSpeed, bM.trainSpeed);
+    if (Math.abs(x) > EFF_EPS) return { pct: x, unit: 'body train speed' };
+    if (aM.autoInt !== bM.autoInt) {                      // autoInt is a delay: the speed is its inverse
+      x = aM.autoInt > 0 ? bM.autoInt / aM.autoInt - 1 : Number.MAX_VALUE;
+      if (x === Infinity) x = Number.MAX_VALUE;
+      if (Math.abs(x) > EFF_EPS) return { pct: x, unit: 'auto-buyer speed' };
+    }
+    for (var k = 0; k < RES_MULTS.length; k++) {
+      x = ratioNum(aM[RES_MULTS[k]], bM[RES_MULTS[k]]);
+      if (Math.abs(x) > EFF_EPS) return { pct: x, unit: resUnit(RES_MULTS[k]) };
+    }
+    return { pct: 0, unit: unit };
+  }
 
   function computePct(s, a, cache) {
     var t = a.res ? (a.t || 'main') : 'main';
@@ -702,9 +831,12 @@
     /* Not affordable yet: lend the clone the price ON TOP of what you hold, so it ends where you are now. Topping
        up only to the price left the clone with nothing, and anything that pays for unspent currency (Cog Memory,
        Obsession) then collapsed and swamped the purchase's own effect: a x1.5 upgrade read as -99.9%. */
-    if (cost && cl.res[cost.res] && cl.res[cost.res].lt(cost.amt)) cl.res[cost.res] = cl.res[cost.res].add(cost.amt);
+    var lent = cost && cl.res[cost.res] && cl.res[cost.res].lt(cost.amt) ? cl.res[cost.res] : null;
+    if (lent) cl.res[cost.res] = lent.add(cost.amt);
     var ok = I.mute(function () { return I.act(cl, a); });
     if (!ok) return 0;
+    /* ...and put the held balance back exactly: add-then-spend loses it to BigNum precision when the price dwarfs it */
+    if (lent) { cl.res[cost.res] = lent; I.dirty(cl); }
     var after = sim.rate(cl, t);
     if (zero) return after.m === 0 ? 0 : Infinity;      // the Pawl turns a stopped Heart: from nothing to something
     var ratio = after.div(before).toNumber();

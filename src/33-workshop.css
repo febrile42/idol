@@ -377,3 +377,30 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 .ws-ainfo-sub b { font-weight: 700; color: var(--brass-100, #f4d27a); }
 .ws-ainfo.is-all .ws-ainfo-sub b { color: var(--teal-300, #5fd0c0); }
 .ws-ainfo-go { flex: 0 0 auto; min-width: 88px; min-height: 44px; padding: 0 12px; }
+
+/* ---------- Masterworks: the Workshop's second act ---------- */
+.ws-mw { display: flex; flex-direction: column; gap: 10px; }
+.ws-mw-text { margin: 0; padding: 0 2px; font-size: 12px; line-height: 1.35; color: var(--ivory-3); }
+.ws-mw-seal {
+  display: flex; align-items: flex-start; gap: 12px; padding: 12px;
+  border-radius: 13px; border: 1px dashed #4a3620;
+  background: linear-gradient(180deg, rgba(40, 29, 18, 0.7), rgba(23, 16, 10, 0.7));
+}
+.ws-mw-seal-ico { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; color: var(--ivory-3); box-shadow: inset 0 0 0 1.5px #4a3620, inset 0 2px 5px rgba(0, 0, 0, 0.7); background: #120c07; }
+.ws-mw-seal-ico .ico { width: 18px; height: 18px; display: block; }
+.ws-mw-seal-txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.ws-mw-seal-t { font-family: var(--font-display); font-size: 14px; font-weight: 600; color: #c9bd9f; letter-spacing: 0.04em; }
+.ws-mw-seal-s { font-size: 12px; line-height: 1.35; color: var(--ivory-2); }
+.ws-mw-seal-s b { color: var(--brass-100); font-weight: 700; }
+.ws-mw-seal-bar { height: 5px; border-radius: 3px; background: #0a0704; box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.8); overflow: hidden; }
+.ws-mw-seal-bar i { display: block; height: 100%; transform-origin: 0 50%; transform: scaleX(0); background: linear-gradient(90deg, #8a5a1c, #d9a441); }
+.ws-mw-seal-v { font-size: 11px; font-weight: 700; color: var(--ivory-3); letter-spacing: 0.02em; }
+.ws-mw-grid .ws-item { min-height: 168px; }
+/* a long unit ("Blueprints per Overhaul") takes the foot's second line, so the price never gets squeezed */
+.ws-pct { min-width: 0; text-align: right; }
+/* a short unit never breaks mid-word ("TICKS/ S"); the foot stacks instead when the unit or the price is long */
+.ws-pct em { white-space: nowrap; font-size: 10.5px; letter-spacing: 0.04em; line-height: 1.15; }
+.ws-item-foot.is-long { flex-direction: column; align-items: stretch; gap: 3px; }
+.ws-item-foot.is-long .ws-pct { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 6px; }
+.ws-item-foot.is-long .ws-pct em { text-align: right; white-space: normal; overflow-wrap: normal; }
+.ws-cost-amt { overflow: visible; }

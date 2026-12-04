@@ -455,5 +455,54 @@ section('per-item auto-buyers: round trip, sanitising, migration');
   assertSame(o, o2, 'a migrated save round-trips unchanged');
 }
 
+/* ====================================================================== */
+section('star ranks and Masterworks in the save');
+{
+  const mk = () => {
+    const s = I.newState(1000);
+    const g = s.trains.main[2]; g.temper = B.MAX_TEMPER; g.star = 7; g.lvl = 12;
+    s.workshop = { mainspring: 25, drafting: 3, lathe: 150, starspring: 1 };
+    return s;
+  };
+  let s = mk();
+  let back = I.save.parse(I.save.serialize(s));
+  assertSame(s, back, 'star and Masterworks round trip exactly');
+  eq(back.trains.main[2].star, 7, 'star kept');
+  ok(back.workshop.lathe === 150 && back.workshop.drafting === 3 && back.workshop.starspring === 1 && back.workshop.mainspring === 25, 'Masterwork levels (beyond any finite cap) kept');
+  back = I.save.importString(I.save.exportString(s));
+  eq(back.trains.main[2].star, 7, 'star survives export / import');
+
+  // an old save has no star at all: every gear gets 0
+  const o = JSON.parse(I.save.serialize(mk()));
+  for (const t in o.trains) o.trains[t].forEach(g => { delete g.star; });
+  back = I.save.parse(JSON.stringify(o));
+  ok(Object.keys(back.trains).every(t => back.trains[t].every(g => g.star === 0)), 'old save: star 0 everywhere');
+  eq(back.trains.main[2].temper, B.MAX_TEMPER, 'old save: the rest of the gear is untouched');
+
+  // sanitising
+  const bad = (star, temper) => {
+    const x = JSON.parse(I.save.serialize(mk()));
+    x.trains.main[2].star = star;
+    if (temper !== undefined) x.trains.main[2].temper = temper;
+    return I.save.parse(JSON.stringify(x)).trains.main[2].star;
+  };
+  eq(bad(-3), 0, 'negative star -> 0');
+  eq(bad(2.9), 2, 'fractional star floors');
+  eq(bad('5'), 0, 'string star -> 0');
+  eq(bad(null), 0, 'null star -> 0');
+  eq(bad(1e30), 1e6, 'absurd star is clamped');
+  eq(bad(4, B.MAX_TEMPER - 1), 0, 'star without Star-Iron is dropped');
+  const body = JSON.parse(I.save.serialize(mk())); body.trains.heart[0].star = 5; body.trains.main[0].star = 'x';
+  back = I.save.parse(JSON.stringify(body));
+  ok(back.trains.heart[0].star === 0 && back.trains.main[0].star === 0, 'body gears never carry stars');
+
+  // the Workshop dictionary: unknown ids go, Masterworks stay, absurd levels clamp, Workshop caps still bind
+  const w = JSON.parse(I.save.serialize(mk()));
+  w.workshop = { hand: 99, drafting: -4, lathe: 2.7, starspring: 1e99, nonsense: 5, mainspring: 99 };
+  back = I.save.parse(JSON.stringify(w));
+  ok(back.workshop.hand === 1 && back.workshop.mainspring === B.WORKSHOP[0].max, 'capped Workshop items still clamp to max');
+  ok(back.workshop.drafting === undefined && back.workshop.lathe === 2 && back.workshop.starspring === 1e6 && back.workshop.nonsense === undefined, 'Masterworks: negatives drop, fractions floor, absurd levels clamp, unknown ids go');
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

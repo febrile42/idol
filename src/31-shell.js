@@ -171,6 +171,12 @@
     if (tab === 'workshop') {
       var ws = BAL.WORKSHOP || [];
       for (i = 0; i < ws.length; i++) can({ k: 'workshop', id: ws[i].id }, 'w:' + ws[i].id);
+      try {
+        if (I.layers && I.layers.masterworksOpen && I.layers.masterworksOpen(s)) {
+          var mw = BAL.MASTERWORKS || [];
+          for (i = 0; i < mw.length; i++) can({ k: 'workshop', id: mw[i].id }, 'w:' + mw[i].id);
+        }
+      } catch (e0) { /* ignore */ }
       try { if (I.layers && I.layers.canRewind(s)) out.rewind = 1; } catch (e1) { /* ignore */ }
       try { if (I.layers && I.layers.canOverhaul(s)) out.overhaul = 1; } catch (e2) { /* ignore */ }
     } else if (tab === 'automaton') {
@@ -462,7 +468,7 @@
       setText(nDesc, desc == null ? '' : String(desc));
 
       /* exact "+x% Ticks/s", throttled to ~4 Hz per button */
-      var showPct = o.showPct !== false && (state === 'afford' || state === 'poor') && I.econ && I.econ.pct;
+      var showPct = o.showPct !== false && (state === 'afford' || state === 'poor') && I.econ && (I.econ.effect || I.econ.pct);
       if (showPct) {
         var key = (a.k || '') + (a.t || '') + (a.i == null ? '' : a.i) + (a.id || '') + ':' + (a.n == null ? s.buyMode : a.n);
         var t = nowMs();
@@ -471,14 +477,22 @@
           var a2 = a, p = null;
           try {
             if (o.res && !a.res) { a2 = {}; for (var kk in a) a2[kk] = a[kk]; a2.res = true; }
-            p = I.econ.pct(s, a2);
+            if (I.econ.effect) {
+              var ef = I.econ.effect(s, a2);
+              p = ef.pct; st.unit = ef.unit;
+            } else {
+              p = I.econ.pct(s, a2);
+              st.unit = (a2.res && a2.t && BAL.PARTS ? partRes(a2.t) : 'Ticks') + '/s';
+            }
           } catch (e3) { errOnce('pct', e3); }
           st.pct = p;
-          st.unit = a2.res && a2.t && BAL.PARTS ? partRes(a2.t) : 'Ticks';
         }
-        if (st.pct != null && I.fmtPct) {
-          setText(nPctB, I.fmtPct(st.pct));
-          setText(nPctU, st.unit + '/s');
+        /* a one-off whose effect is not a rate (the Fox's keeps, the Head opening the Mind) prints nothing rather than a
+           misleading "+0% Ticks/s"; gears, globals, Temper and the Pawl still show a real zero */
+        var zeroHides = st.pct === 0 && !(a.k === 'gear' || a.k === 'global' || a.k === 'temper' || a.k === 'pawl');
+        if (st.pct != null && I.fmtPct && !zeroHides) {
+          setText(nPctB, I.fmtPct(st.pct).replace(/^-/, '\u2212'));   // a true minus, as on the Temper plate
+          setText(nPctU, st.unit);
           setCls(nPct, 'is-zero', !st.pct);
           setHidden(nPct, false);
         } else setHidden(nPct, true);
@@ -686,10 +700,12 @@
         n.innerHTML = '<span class="ring"><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-bg" cx="12" cy="12" r="10"/><circle class="ring-fg" cx="12" cy="12" r="10" stroke-dasharray="' + r2(RING) + '"/></svg><b class="num"></b></span><span class="hud-buff-name"></span>';
         n._fg = n.querySelector('.ring-fg'); n._n = n.querySelector('b'); n._nm = n.querySelector('.hud-buff-name');
         setText(n._nm, def ? def.name : id);
-        n.setAttribute('data-tip', def ? def.name + ': ' + def.desc : id);
+        var bdesc = def ? def.desc : '';
+        try { if (def && I.golden && I.golden.buffText) bdesc = I.golden.buffText(s, id) || bdesc; } catch (e) { /* base text */ }
+        n.setAttribute('data-tip', def ? def.name + ': ' + bdesc : id);
         n.setAttribute('role', 'button');
-        n.setAttribute('aria-label', def ? def.name + ': ' + def.desc : id);
-        if (def && def.desc) setText(n._nm, def.name + ' · ' + def.desc.replace(/^Ticks /, ''));
+        n.setAttribute('aria-label', def ? def.name + ': ' + bdesc : id);
+        if (def && bdesc) setText(n._nm, def.name + ' · ' + bdesc.replace(/^Ticks /, ''));
         D.chips.insertBefore(n, D.warp);
         buffMax[id] = b.t;
       }

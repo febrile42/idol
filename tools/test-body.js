@@ -77,7 +77,7 @@ section('part build order and costs');
     const ev = events('build', () => ok(act(s, { k: 'build' }), 'build ' + B.PARTS[i].id));
     ok(s.built === i + 1, 'built counter after ' + B.PARTS[i].id);
     ok(ev.length === 1 && ev[0].part === B.PARTS[i].id, 'build event carries the part id');
-    near(s.res.blueprints.toNumber(), 7, 1e-9, 'exactly the part cost was paid (' + B.PARTS[i].id + ')');
+    near(s.res.blueprints.toNumber(), 7, Math.max(1e-9, B.PARTS[i].cost * 1e-14), 'exactly the part cost was paid (' + B.PARTS[i].id + ')');
     ok(s._rev > 0 && s._dm === true, 'I.dirty was called');
   }
   ok(I.body.nextPart(s) === null, 'nextPart is null when complete');
@@ -666,13 +666,13 @@ section('mind prerequisites');
   ok(co.res === 'thought' && co.amt.eq(B.MIND[0].cost), 'costOf mind: Thought, node cost');
 
   /* cost matters */
-  s.res.thought = BN.from(9);
+  s.res.thought = BN.from(B.MIND[0].cost - 1);
   ok(!I.can(s, { k: 'mind', id: 'm1' }) && !act(s, { k: 'mind', id: 'm1' }), 'one short: cannot buy');
-  s.res.thought = BN.from(1e30);
+  s.res.thought = BN.from(1e50);
   ok(I.mods(s).tick.eq(1), 'no Mind yet: tick x1');
   const ev = events('buy', () => ok(act(s, { k: 'mind', id: 'm1' }), 'buy m1'));
   ok(ev.length === 1 && ev[0].k === 'mind' && ev[0].id === 'm1', 'buy event for the node');
-  ok(s.mind.m1 === true && s.res.thought.eq(BN.from(1e30).sub(10)), 'owned and paid');
+  ok(s.mind.m1 === true && s.res.thought.eq(BN.from(1e50).sub(B.MIND[0].cost)), 'owned and paid');
   ok(I.mods(s).tick.eq(B.MIND.find(m => m.id === 'm1').eff[0][1](1, s)) && I.mods(s).tick.gt(1), 'Cogito multiplies Ticks (needs the Head)');
   ok(I.info(s, { k: 'mind', id: 'm1' }).max === true && !I.can(s, { k: 'mind', id: 'm1' }), 'owned node reads as maxed');
   ok(!act(s, { k: 'mind', id: 'm1' }), 'cannot buy twice');
@@ -694,7 +694,7 @@ section('mind prerequisites');
   /* the whole tree is reachable in dependency order */
   const t = fresh();
   t.built = NP;
-  t.res.thought = BN.from(1e40);
+  t.res.thought = BN.from(1e60);
   let progress = true, n = 0;
   while (progress) {
     progress = false;
@@ -766,7 +766,7 @@ section('Reach, Journey and Vertebra read-outs');
 section('integration: a body run');
 {
   const s = fresh();
-  s.res.blueprints = BN.from(1e7);
+  s.res.blueprints = BN.from(1e12);
   const log = [];
   const off = I.on('build', d => log.push(d.part));
   while (I.can(s, { k: 'build' })) act(s, { k: 'build' });
@@ -780,6 +780,65 @@ section('integration: a body run');
   /* clone round trip keeps things working */
   const c = I.util.clone(s);
   ok(I.can(c, { k: 'chamber', i: 0 }) === I.can(s, { k: 'chamber', i: 0 }), 'clone behaves the same');
+}
+
+/* ====================================================================== */
+section('I.econ.effect for Chambers and Mind nodes');
+{
+  const heart = (n) => { const s = built(n); s.pawl = true; s.trains.main[0].lvl = 5; s.res.pulse = BN.from(1e30); s.res.thought = BN.from(1e30); I.dirty(s); return s; };
+  let s = heart(1), e;
+  e = I.econ.effect(s, { k: 'chamber', i: 0 });
+  ok(e.unit === 'Ticks/s' && Math.abs(e.pct - 2) < 1e-9, 'Chamber of Ticks: +200% Ticks/s ' + JSON.stringify(e));
+  e = I.econ.effect(s, { k: 'chamber', i: 1 });
+  ok(e.unit === 'Ticks/s' && e.pct > 0.4, 'Chamber of Motion: Ticks/s');
+  e = I.econ.effect(s, { k: 'chamber', i: 2 });
+  ok(e.unit === 'multiplier gain' && Math.abs(e.pct - 1) < 1e-9, 'Chamber of Memory: +100% multiplier gain, not +0% Ticks/s ' + JSON.stringify(e));
+  ok(I.econ.pct(s, { k: 'chamber', i: 2 }) === 0, 'pct still reads 0');
+  e = I.econ.effect(s, { k: 'chamber', i: 3 });
+  ok(e.unit === 'Cogs per Rewind' && Math.abs(e.pct - 2) < 1e-9, 'Chamber of Brass: +200% Cogs per Rewind ' + JSON.stringify(e));
+  s = heart(7); s.mind = { m1: true, m2: true };
+  e = I.econ.effect(s, { k: 'mind', id: 'm4' });
+  ok(e.unit === 'Blueprints per Overhaul' && Math.abs(e.pct - 4) < 1e-9, 'Insight: +400% Blueprints per Overhaul ' + JSON.stringify(e));
+  s.mind = { m1: true, m3: true };
+  e = I.econ.effect(s, { k: 'mind', id: 'm5' });
+  ok(e.unit === 'Grip/s' && Math.abs(e.pct - 9) < 1e-9, 'Dexterity: Grip/s (and Reach/s) x10 ' + JSON.stringify(e));
+  s.mind = { m1: true, m3: true };
+  e = I.econ.effect(s, { k: 'mind', id: 'm6' });
+  ok(e.unit === 'Miles/s' && Math.abs(e.pct - 9) < 1e-9, 'Wanderlust: Miles/s ' + JSON.stringify(e));
+  s.mind = { m1: true };
+  e = I.econ.effect(s, { k: 'mind', id: 'm2' });
+  ok(e.unit === 'Thought/s' && Math.abs(e.pct - 2) < 1e-9, 'Recall: Thought/s ' + JSON.stringify(e));
+  s.mind = { m1: true, m2: true, m4: true };
+  e = I.econ.effect(s, { k: 'mind', id: 'm8' });
+  ok(e.unit === 'Pulse/s' && Math.abs(e.pct - 9) < 1e-9, 'Heartbeat: Pulse/s ' + JSON.stringify(e));
+  s.mind = { m1: true, m2: true, m4: true };
+  e = I.econ.effect(s, { k: 'mind', id: 'm7' });
+  ok(e.unit === 'Steam/s' && Math.abs(e.pct - 9) < 1e-9, 'Breath: Steam/s ' + JSON.stringify(e));
+  s.mind = { m1: true };
+  e = I.econ.effect(s, { k: 'mind', id: 'm1' });
+  ok(e.pct === 0 && e.unit === 'Ticks/s', 'an owned node: nothing to preview');
+}
+
+section('Body blurbs and text');
+{
+  const blurb = id => B.PARTS.find(p => p.id === id).blurb;
+  ok(blurb('heart') === 'Four Chambers, each a lasting multiplier.', 'Heart blurb');
+  ok(blurb('larm') === 'A steadier Grip works the auto-buyers faster and bites more cascade teeth.', 'Left Arm blurb');
+  ok(blurb('rarm') === 'Reach far enough and it Tempers, Rewinds and Overhauls for you, and draws more Blueprints.', 'Right Arm blurb');
+  ok(blurb('legs') === 'Walk the Miles to six Journeys; every Mile adds momentum to the gears.', 'Legs blurb');
+  const vd = n => B.VERTEBRAE.find(v => v.eff[0][0] === n).desc;
+  ok(vd('autoGears') === 'Every gear auto-buyer is installed' && vd('autoGlobals') === 'Every global auto-buyer is installed', 'Vertebrae 4 and 12: no "for good"');
+  ok(B.MIND.find(m => m.id === 'm5').desc === 'Grip and Reach ×10', 'Dexterity desc stays');
+}
+
+section('Release fix: a Mind node you cannot afford keeps your Thought in the preview (Obsession)');
+{
+  const s = I.newState(0); s.pawl = true; s.built = B.PARTS.length; s.trains.main[0].lvl = 6;
+  B.MIND.forEach(d => { if (d.id !== 'm10') s.mind[d.id] = true; });
+  const d = B.MIND.find(x => x.id === 'm10');
+  s.res.thought = BN.from(d.cost).div(1e9); I.dirty(s);
+  const e = I.econ.effect(s, { k: 'mind', id: 'm10' });
+  ok(!I.can(s, { k: 'mind', id: 'm10' }) && e.unit !== 'Ticks/s' && e.pct > 0, 'unaffordable ' + d.name + ' with Obsession owned: its own unit, not a noise Ticks/s figure ' + JSON.stringify(e));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

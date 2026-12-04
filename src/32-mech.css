@@ -192,7 +192,7 @@
 @keyframes mech-ping { 0% { transform: scale(1); filter: brightness(1); } 28% { transform: scale(1.34); filter: brightness(1.9) saturate(1.3); } 100% { transform: scale(1); filter: brightness(1); } }
 
 .mech-id { flex: 1 1 auto; min-width: 0; }
-.mech-nm { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mech-nm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; row-gap: 3px; min-width: 0; }   /* a long metal tag (STAR-IRON ★1.23K) drops under the name rather than cutting it */
 .mech-name {
   min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -333,19 +333,14 @@
 @keyframes mech-deny { 0%, 100% { transform: none; } 18% { transform: translateX(-5px); } 45% { transform: translateX(4px); } 72% { transform: translateX(-2px); } }
 @media (hover: hover) { .mech-temper:hover { filter: brightness(1.08); } }
 
-/* Perfected: quiet */
-.mech-perfect {
-  display: flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 40px;
-  padding: 0 12px;
-  border-radius: 11px;
-  border: 1px dashed rgba(63, 184, 166, 0.3);
-  font-family: var(--font-display);
-  font-size: 15px; font-weight: 600; letter-spacing: 0.06em;
-  color: var(--ivory-2);
+/* Star-Iron before the Heart: the plate is cold, and says why */
+.mech-temper.is-locked {
+  animation: none; filter: saturate(0.45) brightness(0.9);
+  border: 1px dashed rgba(226, 89, 59, 0.38);
+  box-shadow: inset 0 1px 0 rgba(255, 190, 150, 0.08), 0 2px 0 #0a0603;
 }
-.mech-perfect .ico { width: 15px; height: 15px; color: var(--teal); }
-.mech-perfect em { font-size: 12px; font-style: italic; font-weight: 400; letter-spacing: 0; color: var(--ivory-3); }
+.mech-temper.is-locked .mt-l2 { color: var(--ember-300); }
+.mt-l1 { flex-wrap: wrap; row-gap: 2px; }
 
 /* teaser and sealed rows */
 .mech-row[data-st="teaser"], .mech-row[data-st="sealed"] {
@@ -531,6 +526,8 @@
   color: var(--ember-300);
 }
 .mech-globals { display: flex; flex-direction: column; gap: 10px; }
+/* the four Movement rows carry their rule in the description (the Bell Cam octave needs five lines at 360): never clamp it away */
+.mech-glob .buy-desc { -webkit-line-clamp: 6; }
 
 /* ---------- Rewind teaser ---------- */
 .mech-rw { margin-top: 18px; padding: 14px 14px 14px; }
@@ -573,3 +570,6 @@ body.reduced-motion .mech-auto { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .mech-temper, .mech-ow[data-st="ready"], .mech-pawl-wheel { animation: none; }
 }
+
+/* the gear's name keeps its full width; a long metal tag (STAR-IRON ★12) wraps under it instead of cutting it */
+.mech-nm > .mech-name { flex: 0 0 auto; max-width: 100%; }
