@@ -33,6 +33,10 @@ const SCENES = {
     setup: LATE + `s.trains.main.forEach((g,i)=>{g.temper=i===1?3:4;});I.dirty(s);`,
     warm: 120, change: `const g=s.trains.main[1];g.temper=4;I.dirty(s);`, shots: [0, 5, 15, 40]
   },
+  buy: {   // gears 4 and 5 bought: one was a silhouette, one a ghost (auto-buyers skip the silhouette)
+    setup: `s.pawl=true;const T=[1,1,1,0,0,0,0,0],L=[30,25,20,14,0,0,0,0];s.trains.main.forEach((g,i)=>{g.lvl=L[i];g.temper=T[i];});I.dirty(s);for(let k=0;k<60;k++)I.sim.step(s,0.05);`,
+    warm: 90, change: `s.trains.main[4].lvl=1;s.trains.main[5].lvl=1;s.trains.main[4].phase=0;s.trains.main[5].phase=0;I.dirty(s);`, shots: [0, 5, 15, 40]
+  },
   rewind: {
     setup: `s.pawl=true;s.counts.rewinds=30;s.counts.overhauls=5;s.built=4;I.sim.addRes(s,'reach',I.BN.from(1e6));I.sim.addRes(s,'cogs',I.BN.from(1e9));I.sim.addRes(s,'ticks',I.BN.from(100));s.workshop={mainspring:25,fineoil:15,jewels:12,finecut:10,hand:1,apprentice:1,wound:6};s.trains.main.forEach((g,i)=>{g.lvl=30+i;g.temper=4;});I.dirty(s);for(let k=0;k<100;k++)I.sim.step(s,0.05);`,
     warm: 90, change: `I.act(s,{k:'rewind'});`, shots: [0, 5, 15, 40]

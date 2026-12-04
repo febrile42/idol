@@ -9136,10 +9136,9 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 
   /* ------------------------------------------------------------------ the gear sprite
      A sprite is built by a generator that yields the canvas it is drawing into at every natural break (and every 64
-     brush strokes): buildSprite drains it at once, a background job (see "build jobs") runs a few steps per frame.
+     brush strokes): getSprite drains it at once, a background job (see "build jobs") runs a few steps per frame.
      Same code, same random stream, so both give the same pixels. */
   function drain(it) { var r; do r = it.next(); while (!r.done); return r.value; }
-  function buildSprite(sp) { return drain(spriteGen(sp)); }
   function* spriteGen(sp) {
     var N = sp.N, R = sp.R, pal = sp.pal, mm = 2 * R / N, Ro = R + ADDEN * mm, Rr = R - DEDEN * mm;
     var size = Math.ceil(Ro + 4) * 2, c = size / 2;
@@ -9280,7 +9279,6 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   }
 
   /* smear the crisp sprite into a full-circle motion blur: average by doubling (6 steps = 64 angles, no banding) */
-  function buildBlur(en) { return drain(blurGen(en)); }
   function* blurGen(en) {
     var n = en.size, c = en.c, a = take(n), b = take(n), ga = a.getContext('2d'), gb = b.getContext('2d'), step, tmp, gt;
     ga.drawImage(en.base, 0, 0);
@@ -9376,7 +9374,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     return free >= px;
   }
   function cacheAdd(key, en) {
-    en.id = ++S.eid; en.used = S.lastNow; en.key = key;
+    en.id = ++S.eid; en.used = S.lastNow; en.key = key; en.kind = key.slice(0, key.indexOf('|'));
     S.cache[key] = en; S.cachePx += en.px;
     ensureScratch(en.size);
     makeRoom(key);
@@ -9416,10 +9414,14 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
      gear is waiting for it is finished outright once it is JOB_STALE ms old on the frame clock, so an old metal never
      shows for longer than that. Jobs nobody waits for yet (the next metal of a gear near its cap) use spare budget. */
   var JOB_STALE = 110, BLUR_STALE = 50, JOB_BUDGET = 4, JOB_BUDGET_WAIT = 8;   // ms; the larger budget while a gear waits
-  function flushCv(cv) {   // pay for a slice's raster now (canvas drawing is deferred until the canvas is read)
+  /* Pay for a slice's raster now: canvas drawing is recorded and only rasterised when the canvas is read, which would
+     land the whole build on the frame that first draws the sprite. Reading one pixel of it through a 1x1 canvas runs
+     the recording; reading that 1x1 back too releases its snapshot of the sprite at once, so the build's next stroke
+     does not make the canvas copy itself (copy-on-write), which cost half again the build. */
+  function flushCv(cv) {
     if (!cv || !cv.width) return;
-    if (!S.flushG) S.flushG = mk(1, 1).getContext('2d');
-    S.flushG.drawImage(cv, 0, 0, 1, 1, 0, 0, 1, 1);
+    if (!S.flushG) S.flushG = mk(1, 1).getContext('2d', { willReadFrequently: true });
+    S.flushG.drawImage(cv, 0, 0, 1, 1, 0, 0, 1, 1); S.flushG.getImageData(0, 0, 1, 1);
   }
   function startJob(key, sp, prio, blur) {
     var jb = S.jobKeys[key];
@@ -10005,8 +10007,25 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     var state = gs.state, en, sc = 1;
     var ox = -Math.cos(Gp.la) * (Gp.r * 0.075 + 2.2), oy = -Math.sin(Gp.la) * (Gp.r * 0.075 + 2.2);
 
+    var slot = tid + ':' + i, shw = S.shown[slot];
+    if (state === 'owned') {
+      var spec = { kind: 'crisp', N: Gp.N, R: Rpx, pal: pal, style: Gp.style, seed: seed }, key = spriteKey(spec);
+      en = S.cache[key];
+      if (!en) {
+        /* Not built yet (a new metal, or a gear just bought): build it in the background and keep showing what this gear
+           showed last frame (its previous metal, or its ghost or silhouette, with the purchase pop held back) until it
+           is ready, at most JOB_STALE ms. A gear that showed nothing builds now. */
+        var fb = shw && shw.f === S.frame - 1 ? S.cache[shw.key] : null;
+        if (fb && (fb.kind === 'crisp' ? fb.N === spec.N && fb.R === spec.R : !reduced)) {
+          var jb = startJob(key, spec, 0, fb.kind === 'crisp' && gs.blur > 0.005);
+          if (S.lastNow - jb.t0 >= JOB_STALE) { finishJob(jb); en = S.cache[key]; }
+          if (!en) { if (fb.kind === 'crisp') en = fb; else { state = fb.kind; gs.pop = 0.84; gs.flash = 1; gs.vis = 1; } }
+        } else en = getSprite(spec);
+      }
+    }
     if (state === 'ghost') {
       en = getSprite({ kind: 'ghost', N: Gp.N, R: Rpx, pal: PAL.dim, style: 0, seed: 0 });
+      S.shown[slot] = { key: en.key, f: S.frame };
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = Gp.ghostA * gs.vis;
       var ga = Gp.o + (reduced ? 0 : now * 0.00003 * Gp.dir);
@@ -10020,7 +10039,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       if (!en && gs.vis < 0.2 && !reduced) {   // just revealed and fading in from nothing: build it in the background, hold the fade
         if (S.lastNow - startJob(dkey, dsp, 0, false).t0 < JOB_STALE) { gs.vis = 0; return; }
       }
-      en = en || getSprite(dsp); en.used = now;
+      en = en || getSprite(dsp); en.used = now; S.shown[slot] = { key: en.key, f: S.frame };
       var sh0 = getShadow(Rpx, Gp.N);
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = 0.5 * gs.vis; ctx.drawImage(sh0, Math.round((Gp.x + ox) * d - sh0.width / 2), Math.round((Gp.y + oy) * d - sh0.height / 2));
@@ -10033,18 +10052,6 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       return;
     }
     // owned
-    var spec = { kind: 'crisp', N: Gp.N, R: Rpx, pal: pal, style: Gp.style, seed: seed }, key = spriteKey(spec), slot = tid + ':' + i;
-    en = S.cache[key];
-    if (!en) {
-      /* a new metal: build it in the background and keep showing the sprite this gear showed last frame (its previous
-         metal) until it is ready, at most JOB_STALE ms; a gear with nothing on show builds now */
-      var shw = S.shown[slot], fb = shw && shw.f === S.frame - 1 ? S.cache[shw.key] : null;
-      if (fb && fb.N === spec.N && fb.R === spec.R) {
-        var jb = startJob(key, spec, 0, gs.blur > 0.005);
-        if (S.lastNow - jb.t0 >= JOB_STALE) { finishJob(jb); en = S.cache[key]; }
-        if (!en) en = fb;
-      } else en = getSprite(spec);
-    }
     en.used = now; S.shown[slot] = { key: en.key, f: S.frame };
     pal = en.pal;   // the metal actually on show
     var rps = 0, lg = gs.lg;
@@ -10377,8 +10384,9 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       var g = gears[i], gs = getGS('main', i), Gp = L.gears[i], R = Math.max(6, Math.round(Gp.r * d)), seed = hashStr('main' + i), t = -1, u = 0;
       if (!g) continue;
       if (gs.state === 'ghost') {
-        if (ghost < 0) { ghost = i; cand.push({ u: 0.5, sp: { kind: 'dim', N: Gp.N, R: R, pal: PAL.dim, style: Gp.style, seed: seed, la: Gp.la - Gp.o, o: Gp.o } }); }
-        continue;
+        if (ghost >= 0) continue;   // the next gear to unlock: its silhouette, and its metal (auto-buyers skip the silhouette)
+        ghost = i; cand.push({ u: 0.5, sp: { kind: 'dim', N: Gp.N, R: R, pal: PAL.dim, style: Gp.style, seed: seed, la: Gp.la - Gp.o, o: Gp.o } });
+        t = g.temper; u = 1.5;
       }
       if (gs.state === 'dim') { t = g.temper; u = 2; }
       else if (gs.state === 'owned' && g.lvl > 0 && g.temper < MAXT && g.temper + 1 < MAIN_PAL.length) {
