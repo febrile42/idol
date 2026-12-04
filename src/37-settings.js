@@ -544,7 +544,7 @@
         lines.push('  ' + 'total     ' + tot.toFixed(2) + '  of ' + (sum / n).toFixed(1) + ' per frame');
         lines.push('quality     ' + (S && S.q !== undefined ? S.q : '?') + '   pixel ratio ' + (window.devicePixelRatio || 1));
         lines.push('canvases    gears ' + (cv ? cv.width + 'x' + cv.height : '?') + '   effects ' + (fx ? fx.width + 'x' + fx.height : '?'));
-        lines.push('tab ' + (I.ui && I.ui.tab) + '   speed x' + (I.S && I.S.dev ? I.S.dev.speed : 1) + '   ' + (I.VERSION || ''));
+        lines.push('tab ' + (I.ui && I.ui.tab) + '   speed x' + (I.S && I.S.dev ? I.S.dev.speed : 1) + '   ' + (I.VERSION ? 'v' + I.VERSION : ''));
         benchOut.textContent = lines.join('\n'); benchOut.hidden = false;
         benchBtn._busy = false; benchBtn.textContent = 'Benchmark (10 s)';
       }
