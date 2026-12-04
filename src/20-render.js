@@ -654,10 +654,10 @@
   /* build jobs: a sprite (or a blur) built a few steps per frame inside a time budget, so no frame stalls on one.
      While a gear's next metal builds it keeps drawing what it had (its previous metal with that metal's own light,
      or its ghost), and a job a gear is waiting for is finished outright as soon as the next frame would show the old
-     look past JOB_STALE ms (judged with the last frame interval, so at a low frame rate it is built at once, as before).
+     look past JOB_STALE ms (judged with twice the last frame interval, so below about 13 fps it is built at once, as before).
      Jobs nobody waits for yet (prewarm) get a quarter of the frame interval, a waited-for job half. */
   var JOB_STALE = 150, BLUR_STALE = 50;
-  function late(jb) { return S.lastNow - jb.t0 + (S.lastDt || 16.7) > (jb.isBlur ? BLUR_STALE : JOB_STALE); }
+  function late(jb) { return S.lastNow - jb.t0 + 2 * (S.lastDt || 16.7) > (jb.isBlur ? BLUR_STALE : JOB_STALE); }   // two frames of margin: the next one may be slower
   /* Pay for a slice's raster now: canvas drawing is recorded and only rasterised when the canvas is read, which would
      land the whole build on the frame that first draws the sprite. Reading one pixel of it through a 1x1 canvas runs
      the recording; reading that 1x1 back too releases its snapshot of the sprite at once, so the build's next stroke
@@ -670,7 +670,7 @@
   function startJob(key, sp, prio, blur) {
     var jb = S.jobKeys[key];
     if (jb) { if (prio < jb.prio) { jb.prio = prio; jb.t0 = S.lastNow; sortJobs(); } if (blur) jb.blur = true; return jb; }
-    jb = { key: key, sp: sp, prio: prio, t0: S.lastNow, blur: !!blur, done: false, pace: 2.5, px: 3 * spriteSize(sp.N, sp.R) * spriteSize(sp.N, sp.R) };
+    jb = { key: key, sp: sp, prio: prio, t0: S.lastNow, blur: !!blur, done: false, pace: 2.5, px: 4 * spriteSize(sp.N, sp.R) * spriteSize(sp.N, sp.R) };   // base, edge and two blur buffers at most
     jb.it = jobGen(sp, jb);
     S.jobs.push(jb); S.jobKeys[key] = jb; S.jobPx += jb.px; sortJobs(); makeRoom(null);
     return jb;
@@ -698,7 +698,9 @@
       else give(r.value);
     } else { cacheAdd(jb.key, r.value); S.builds++; }
   }
-  function finishJob(jb) { var t0 = performance.now(); while (!jb.done) stepJob(jb); S.jobs = S.jobs.filter(function (j) { return !j.done; }); stat('finish', t0); }
+  function finishJob(jb) {   // finish now (a frame waits for it): counted as a synchronous build, so the governor skips this frame
+    var t0 = performance.now(); while (!jb.done) stepJob(jb); S.jobs = S.jobs.filter(function (j) { return !j.done; }); S.syncBuilds++; stat('finish', t0);
+  }
   function stat(k, t0) {   // build-time counters for the profiling tools: count, total and worst ms per kind
     var d = performance.now() - t0, e = S.st[k] || (S.st[k] = { n: 0, ms: 0, max: 0 });
     e.n++; e.ms += d; if (d > e.max) e.max = d;
@@ -716,7 +718,7 @@
     for (k = 0; k < list.length; k++) {
       jb = list[k];
       if (jb.done) continue;
-      if (jb.prio === 0 && late(jb)) { var ts = performance.now(); while (!jb.done) stepJob(jb); stat('stale', ts); continue; }
+      if (jb.prio === 0 && late(jb)) { var ts = performance.now(); while (!jb.done) stepJob(jb); S.syncBuilds++; stat('stale', ts); continue; }
       var left = bud - (performance.now() - t0);
       if (left <= 0 && k > 0) continue;
       runSlice(jb, Math.max(left, 0.1));
@@ -1321,7 +1323,8 @@
     gs.blur += (bt - gs.blur) * (1 - Math.exp(-dt / (bt > gs.blur ? 0.1 : 0.2)));
     if (Math.abs(bt - gs.blur) < 0.004) gs.blur = bt;
     var b = gs.blur;
-    if (!en.blur) {   // the blur is built in the background as the gear nears blur speed, and drawn crisp until it is ready
+    if (!en.blur && en.pal !== spec.pal) { if (b > 0.005) b = 0; }   // the previous metal, on show for a moment: no blur built for it
+    else if (!en.blur) {   // the blur is built in the background as the gear nears blur speed, and drawn crisp until it is ready
       if (b > 0.005) {
         var bj = startBlurJob(en, 0);
         if (late(bj)) finishJob(bj);
