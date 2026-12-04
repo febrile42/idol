@@ -614,3 +614,367 @@ had no warp at all; it now sets the sustainable factor every 3 minutes.
   - `SUSAW`: the same per Awakening, measured from its start.
   - `LUNGSE`: log10 Steam/s at each part and before each Awaken.
   - Sustain is sampled every 10 s of sim time in the run loop, not in `decide`.
+
+## No dead ends: star ranks, Masterworks, Grip / Reach / Miles (2026-12-04)
+
+The logic lane added:
+- star ranks (endless Temper after the Heart);
+- three uncapped Masterworks;
+- Grip → cascade teeth, Reach → Blueprints, Miles² → gear speed;
+- Bell Cam octaves;
+- the Fox's new keep.
+
+At the spec's initial numbers the greedy bot built the Head at 1:52–1:57. Lucid came at 4:53–5:00, or 3:59 on seed 1 once
+the bot also bought Masterworks. This section retunes the numbers; no behaviour changes.
+
+Measured with the final `src/02-balance.js`:
+- greedy: `node tools/bot.js --policy greedy --until lucid --max-hours 70 --line --quiet --seed N` for N = 1–6;
+- sloppy: `NO_STALL_STOP=1 node tools/bot.js --policy sloppy --until lucid --max-hours 60 --line` (seed 12345).
+
+Scratch output is in `~/idol-pacing-scratch/nde/` (`*.fin3.txt`).
+
+**The greedy bot leaves the game's auto-Temper on once Reach fits it, as it did before.** That pass takes every star rank
+the moment a gear caps, up to 20 times a step. It measured faster than the bot's own judgement:
+
+| Greedy policy after Reach | Legs | Head | First Awaken | Lucid |
+|---|---|---|---|---|
+| auto-Temper on (blind ranks) | 3:20–3:26 | 7:08–7:37 | 9:22–10:04 | 25:46–26:28 |
+| auto-Temper off, ranks only when the climb back fits the run | 4:11–4:26 | 8:52–9:10 | 12:29–13:19 | 30:52–31:49 |
+
+The second row is an earlier draft of these numbers. Most players leave auto-Temper on (it is on by default), so the
+numbers below are tuned for the first row.
+
+The control in this pass (auto-Temper off, no star ranks) lost 48 min to 2026-12-02 by the Legs. The likely cause is that
+it Tempered ordinary tiers once per bot decision instead of in every automation pass. This is not verified: the old
+auto-Temper cannot be reproduced now that it also takes star ranks.
+
+### Milestones
+
+| Milestone | greedy 1 | greedy 2 | greedy 3 | greedy 4–6 | sloppy | target (greedy) |
+|---|---|---|---|---|---|---|
+| Pawl / first Rewind | 0:21 / 8:26 | 0:21 / 7:58 | 0:21 / 8:27 | 0:21 / 8:05–8:22 | 0:40 / 14:00 | unchanged |
+| First Overhaul | 47:11 | 49:01 | 47:35 | 45:38–48:53 | 2:08:46 | unchanged (47:29 / 49:17 / 47:47) |
+| Lungs | 1:14:52 | 1:16:57 | 1:15:53 | 1:12:29–1:15:49 | 2:49:56 | 1:10–1:20 |
+| Left Arm | 1:31:33 | 1:34:35 | 1:33:22 | 1:29:01–1:32:52 | 4:49:36 | 1:30–1:45 |
+| Right Arm | 2:23:46 | 2:22:35 | 2:24:18 | 2:21:08–2:26:17 | 9:55:26 | 2.3–3 h |
+| Legs | 4:09:06 | 4:02:00 | 4:06:37 | 4:01:08–4:13:58 | 15:09:11 | 4–4.5 h |
+| Spine | 6:00:28 | 5:57:28 | 6:02:50 | 5:55:24–6:05:09 | 22:51:36 | 6–7 h |
+| Head | 9:09:14 | 9:23:32 | 9:14:22 | 8:54:38–9:20:27 | 30:17:21 | 8.5–10 h |
+| First Awaken | 12:33:44 | 12:47:16 | 12:21:36 | 12:05:01–12:20:06 | 35:49:16 | 12–16 h |
+| Lucid | 33:33:40 | 34:10:24 | 33:34:35 | 33:04:55–33:25:25 | not by 60 h | 30–45 h |
+| Journeys / Dreams / creatures | 6 / 8 / 5 | 6 / 8 / 5 | 6 / 8 / 5 | 6 / 8 / 5 | 6 / 0 / 1 | all |
+| Stalled | no | no | no | no | no permanent stall (see Misses) | |
+| Bot wall time | 96 s | 97 s | 96 s | 95–97 s | 53 s | |
+
+Seeds 4–6 have no 2026-12-02 measurement. Their first Overhaul, 45:38–48:53, comes before the Heart and is unaffected by
+this pass apart from the Bell octave.
+
+- **Journeys (greedy, seeds 1–3):**
+  - Silent Road 0:23–0:29, Long Climb 0:26–0:35, Four Wheels 10:17–15:15;
+  - Dry Bearings 3:35–5:43, Loose Teeth 10:29–12:40, Barehanded 3:34–4:17.
+- **Dreams (greedy, seeds 1–3; all cleared):**
+  - One Hand 1:10–1:12, Silence 2:03–2:17, Small 0:35–0:39, Stillness 0:58–1:09;
+  - Fog 0:08, Lead 0:04, Rust 2:08–2:27, Waking 0:37–0:38.
+- **Creatures (greedy, seed 1 log):** Moth at the first Awaken, Beetle at the 3rd, Fox at the 5th. By the Sparks arithmetic
+  the Owl comes at the 7th and the Hare at the 8th. The Whale (400) is never affordable: 255 Sparks in all, 218 spent on the
+  other five.
+- **Sloppy against 2026-12-02:**
+
+  | Milestone | then | now | change |
+  |---|---|---|---|
+  | First Rewind | 14:00 | 14:00 | 0% |
+  | First Overhaul | 2:07:46 | 2:08:46 | +0.8% |
+  | Lungs | 2:43 | 2:50 | +4% |
+  | Left Arm | 4:29 | 4:50 | +8% |
+  | Right Arm | 7:21 | 9:55 | +35% |
+  | Legs | 11:17 | 15:09 | +34% |
+  | Spine | 16:43 | 22:52 | +37% |
+  | Head | 28:19 | 30:17 | +7% |
+  | First Awaken | 35:34 | 35:49 | +0.7% |
+
+- **Sustained warp (greedy, seeds 1–3):**
+
+  | | x2 | x3 | x4 | x5 | x6 | x7 | x8 | x9 | x10 |
+  |---|---|---|---|---|---|---|---|---|---|
+  | 2026-12-02 | 1:19–1:21 | 2:23–2:49 | 3:46–3:52 | 5:58–6:07 | 7:26–7:56 | 8:15–8:41 | 9:02–9:31 | 10:04–10:32 | 19:15–19:40 (2nd Awakening) |
+  | now | 1:19–1:21 | 2:01–2:04 | 2:46–2:49 | 3:17–3:22 | 4:22–4:32 | 5:17–5:20 | 6:10–6:15 | 8:09–8:16 | 10:12–10:27 (1st Awakening) |
+
+### Design goal 1: no dead ends
+
+The bot probes four moments:
+- 10 minutes after the Legs, and 10 minutes after the Head (a part is built right after an Overhaul, when the Cogs and the
+  new resource are still 0);
+- just before the first Awaken;
+- at Lucid (inside the Dream of Waking, 38 min into that Awakening).
+
+At each it doubles one resource on a clone and reads the instant change.
+
+For Cogs it doubles the larger of the pile in hand and one Rewind's gain. It also reports what the doubling buys in
+Masterworks: log 2 / log 1e6 = 0.05 of a level, converted into each Masterwork's own effect.
+
+"Measurable" here means a change of at least 0.5% in the quantity named, the smallest step the buy controls print
+(`I.fmtPct` shows one decimal).
+
+Ranges over seeds 1–3:
+
+| Doubling | Legs + 10 min | Head + 10 min | First Awaken | Lucid (Dream of Waking) |
+|---|---|---|---|---|
+| **Grip** | cascade teeth +2.10–2.12% | +1.17% | +0.98–0.99% | +5.58% |
+| **Reach** | Blueprints per Overhaul +2.32–2.36% | +1.18–1.19% | +0.98–1.00% | +5.58% |
+| **Miles** | Ticks/s (= gear speed) +5.65–5.82% | +1.42–1.43% | +1.17–1.19% | +8.49–8.50% |
+| **Cogs**, Ticks/s through Cog Memory | +1.32–1.35% | +0.45–0.50% | +0.37% | 0 (0 Cogs: the snapshot fell right after a reset) |
+| **Cogs**, as Masterwork levels | +0.05 level each: Drafting +1.13% Blueprints, Lathe +0.70% train speed, Mainspring of Stars +2.06% Ticks | same | same | same |
+| **Workshop**: entries open and not maxed | 4 | 3 | 3 | 3 |
+| **Workshop**: cheapest price vs Cogs in hand | 1e44.7–1e46.1 vs 1e43.9–1e44.8 | 1e130–1e132 vs 1e119–1e132 | 1e160–1e162 vs 1e159.8–1e160.9 | 1e86 vs 0 |
+
+Grip's instant Ticks/s change is 0%: teeth are cascade growth and show over the next minutes. Its auto-buyer interval has
+sat at the 0.05 s floor since the Left Arm, as before.
+
+The Lucid column is inside the Dream of Waking (no Menagerie, no Journey rewards), where every resource is ~1e4.4.
+
+Cells under the 0.5% bar:
+- Cog Memory's Ticks/s: 0.45–0.50% at Head + 10 min, 0.37% at the first Awaken, and 0 at Lucid (0 Cogs in hand);
+- Grip's instant Ticks/s: 0% everywhere, by design.
+
+Every Grip, Reach and Miles cell is at least 0.98%. The Masterwork value of doubled Cogs is 0.70–2.06% everywhere.
+
+**Before the change.** A control run on the same bot, with the new effects off and no star ranks, read 0% in every Grip
+and Reach cell. Its main-gear records gap was 7:24 and its Workshop records gap 12:54.
+
+**Main gears.** After the first Overhaul, the longest stretch with no main-gear purchase or Temper at all is 1:09–1:14
+(seeds 1–6). Counting only *progress*, the longest gap is 0:42–0:56. Progress means a gear reaching a height
+(`1000·(metal + stars) + level`) it never had in this Awakening.
+
+**Workshop.** The longest gap between any Workshop purchases is 1:11–1:21. The longest gap between Workshop *record* levels
+is 1:13–1:21. Both fall around 15–16 h, in the second Awakening, while the Cog peak re-climbs.
+
+### Design goal 2: no long lulls
+
+The lull list holds:
+- a part built;
+- a Mind node;
+- a Journey or Dream done;
+- a creature;
+- a new sustained warp level in the current Awakening;
+- a Masterwork level;
+- a star rank.
+
+| Counting | Longest stretch after the first Overhaul (seeds 1–6) | Where |
+|---|---|---|
+| any of them | 23–26 min | 19–20 h |
+| records only (star ranks and Masterwork levels count only when they beat the best ever) | 1:55–2:04 | 14:55–15:43, the second Awakening, while the Head (6e10 Blueprints) is re-earned |
+
+The records-only runners-up are 1:24–1:47 around 30–31 h, in the Dream of Rust. The audit's lull (4 h 38 m after the Head,
+waiting for Self at 1e25 Thought) is gone. The Mind ladder now spans 1e11–1e48 Thought.
+
+On seed 1 the first ten nodes come between the Head (9:09) and 12:31. They are 0–41 min apart, except 80 min from Obsession
+to Clarity. The first Awaken follows 3 min after Clarity, without Genius or Self.
+
+### Design goal 3: star ranks
+
+| Star ranks (seeds 1–3) | Legs + 10 min | Head + 10 min | First Awaken | Lucid |
+|---|---|---|---|---|
+| on the 8 gears now | 32 (9/8/8/7 on the four inner gears) | 178–202 (19–28 per gear) | 254–256 (29–35 per gear) | 0 (Dream of Waking run) |
+| highest rank ever | 14 | 28 | 34–35 | 35 |
+
+Sloppy: Legs + 10 min 2 / 14; Head + 10 min 0 / 26; first Awaken 256 / 35.
+
+- **Record ranks:** rank 1 at 1:02–1:03 (Heart Gear, 15 min after the Heart). Rank 10 at 2:11–2:15, 20 at 5:25–5:36,
+  30 at 9:58–10:34, 35 at 12:18–12:29 (one seed at 19:42).
+- **Totals:** greedy takes 521k–529k ranks to Lucid, mostly through auto-Temper: 1k–58k an hour, or 0.3–16 a second
+  averaged over the hour. Sloppy takes 520k, up to 60k in an hour.
+- **Cadence:** every Overhaul resets the ranks, and so does every Rewind until Vertebra 30 keeps the metal. Each run then
+  re-climbs 25–35 per gear. Inside an hour, two ranks of the
+  same gear are a median 0–1 s apart. A *new* highest rank comes every 10–60 min.
+- **Recovery:** after a rank, Ticks/s is back in a median 0 s (p90 1 s, max 72–162 s). Climbing back to the gear's old level
+  costs `STAR_COST_MUL` = 1e8 of Ticks (9.6 orders of magnitude with the 10 extra levels).
+- **Why `STAR_COST_MUL` is no larger: the blind takers.** Sloppy takes every rank, and so does auto-Temper. The Heart Gear
+  is the cheapest gear to rank, and its speed *is* Ticks/s. A rank drops it to level 5 at a price `STAR_COST_MUL` times
+  higher, and above ~1e8 to 1e10 a young run cannot climb out:
+
+  | `STAR_COST_MUL` | sloppy, new effects off | with the final numbers |
+  |---|---|---|
+  | 1e9 | — | first `STALL` hour at 17 h, before the first Awaken |
+  | 1e10 | Spine / Head / first Awaken at 18:39 / 23:22 / 26:26, then 29 `STALL` hours | first `STALL` hour at 5:38 |
+  | 1e12 | stalled at 9 h | — |
+  | 1e15 | stalled at 6 h | — |
+  | 1e20 / 1e25 / 1e30 | stalled at 4.5–7 h | — |
+
+  At 1e8, sloppy's `STALL` hours all come after the first Awaken.
+- **`STAR_GAIN` 1.1.** Each rank also adds 10 to the cap, and that alone is a large boost. On the final numbers,
+  `STAR_GAIN` 2 gives a first Awaken at 5:44 and Lucid 13:01; `STAR_GAIN` 10 gives 2:49 and 7:05.
+
+### Design goal 4: Masterworks
+
+| Masterwork levels (seeds 1–3) | Legs + 10 min | Head + 10 min | First Awaken | Lucid | records by Lucid |
+|---|---|---|---|---|---|
+| Drafting / Lathe / Mainspring of Stars | 0 / 0 / 0 | 12 / 11–12 / 11 | 17 / 16–17 / 16 | 5 / 4 / 3 | 20 / 20 / 19 |
+
+- **First levels:** Drafting 3:22–3:27, Lathe 3:41–3:47, Mainspring of Stars 4:31–4:36.
+- **Record levels** come every 10–60 min each from ~3.5 h to the first Awaken (~12.5 h), then one at ~19:20 and two or three
+  at 29:47–33:31.
+- **Why they thin out:** records track the most Cogs a single run reaches (hourly peak, log10):
+
+  | Hour | 3 | 5 | 8 | 12 | every later Awakening |
+  |---|---|---|---|---|---|
+  | log10 Cogs peak | 66–68 | 100 | 126 | 160–161 | 163–179 |
+
+  Overhaul resets the levels with the Workshop. The Fox keeps them through an Awaken, but the new Awakening's first
+  Overhaul (3 s later) wiped them again (see Misses; fixed in the release round below: the Fox now keeps them on Overhaul too).
+
+### Final constants (everything changed in `src/02-balance.js`)
+
+| Constant | spec / before | now |
+|---|---|---|
+| `STAR_GAIN` / `STAR_COST_MUL` | 10 / 200 | 1.1 / 1e8 |
+| `BELL_OCTAVE` | 25 | 75 |
+| `GRIP_TEETH_POW` / `REACH_BP_POW` / `MILES_SPEED_POW` | 1.5 / 1 / 2 | 1 / 1 / 1.5 |
+| `MASTERWORKS`: Drafting Table | 1e30, ×1e3 a level, Blueprints ×1.25 | 1e60, ×1e6, ×1.25 |
+| `MASTERWORKS`: Master Lathe | 1e33, ×1e3 a level, body trains ×1.2 | 1e64, ×1e6, ×1.15 (desc updated) |
+| `MASTERWORKS`: Mainspring of Stars | 1e36, ×100 a level, Ticks ×1.5 | 1e68, ×1e6, ×1.5 |
+| `BP_DIV` | 30 | 30 (unchanged) |
+| `PARTS` cost: Right Arm / Legs / Spine / Head | 350 / 3e3 / 2e4 / 2e6 | 600 / 2e5 / 1e8 / 6e10 |
+| `MIND` costs m1–m12 | 10, 100, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e10, 1e12, 1e15, 1e25 | 1e11, 1e18, 1e22, 1e25, 1e27, 1e29, 1e31, 1e33, 1e36, 1e39, 1e41, 1e48 |
+| `VERTEBRAE` thresholds 240–500 | 240, 280, 320, 360, 400, 450, 500 | 480, 560, 640, 720, 800, 900, 1000 (doubled, order kept) |
+| Vertebra "Ticks ×1e8" | ×1e8 at 450 | ×1e3 at 900 (desc updated) |
+| Dream of One Hand reward | game speed ×2 | ×1.5 (reward text updated) |
+| Dream of Waking `goalE` | 200 | 150 |
+| `CREATURES` cost: Beetle / Owl / Fox | 2 / 40 / 64 | 4 / 60 / 25 (Moth 1, Hare 128 and Whale 400 unchanged) |
+
+Why each lever moved (seed 1 unless noted):
+
+**Single effects, one at a time.** With star ranks and the new effects off (auto-Temper off), Head came at 12:05 and Lucid
+at 38:05. Turning each effect on alone at spec strength gave:
+
+| Effect on alone (spec strength) | Lucid |
+|---|---|
+| none (the control) | 38:05 |
+| Masterworks (spec costs) | 8:34 |
+| Reach | 17:14 |
+| Grip | 20:23 |
+| Miles² | 27:38 |
+| Bell octave 50 | 30:41 |
+| star ranks (10 / 200) | 6:47 |
+
+**The cut exponents, re-tested on the final numbers:**
+
+| Spec value restored | First Awaken | Lucid |
+|---|---|---|
+| `GRIP_TEETH_POW` 1.5 | 9:37 | 25:23 |
+| `MILES_SPEED_POW` 2 | 9:28 | 25:12 |
+| both | 7:55 | 19:27 |
+
+**`BELL_OCTAVE`.** At 25 the first Overhaul came 3–4 min early. At 75 it moves 6–18 s, against 12 s at 100.
+
+**`BP_DIV`.** Values of 38–46 slowed sloppy's arms. Against the same run at 30, the Left Arm was +7% and the Right Arm +25%
+at 38; at 46 they were +40% and +129%. Part costs carry the slowdown instead.
+
+**Gating the first Awaken.**
+- The late Vertebrae (240–500 Overhauls) arrive in the hour after the Head and push a run to the cap whatever the Mind.
+- With their thresholds doubled and Ticks ×1e3 at 900, the Mind gates the first Awaken.
+- Stretching the old Mind ladder ×1.5, then ×1.2 again in log space, spaces the nodes. The first Awaken comes 2:45–3:26
+  after the Head (seeds 1–6).
+- A ×1.35 stretch on top stalled the second Awakening: it could not re-earn the Mind before the Owl.
+
+**Head cost.** 1e11–3e11 left a 6 h hole between the Spine and the Head, and stalled the second Awakening.
+
+**After the first Awaken.** The new keeps and powers took Lucid to 22 h. These numbers restore it:
+- the One Hand reward ×1.5;
+- dearer late Mind nodes;
+- a dearer Beetle.
+
+Raising Dream goals by 15% made Silence and Waking 5–26 h grinds, so the goals were left alone except Waking. The Fox moved
+to 25 Sparks, bought at the 5th Awaken; at 150 it came only at the 8th. Its keep still barely lasts (see Misses).
+
+**Dream of Waking.** It was impassable at 200: it plateaus at ~1e153–1e160, because the Head costs 6e10 and the Mind is
+inactive until the Head is rebuilt. At 150 it takes 0:37–0:38.
+
+### Targets missed or only partly met
+
+- **The first Overhaul is not to the second unchanged.** `BELL_OCTAVE` 75 moves it by 6–18 s: 47:11 against 47:29 on
+  seed 1. No octave below ~130 leaves it untouched, because Bell Cams pass level 100 before it.
+- **Edges of the windows.**
+  - Spine is at 5:55–6:05 (two seeds 5 min under 6 h).
+  - The Left Arm on seed 6 is at 1:29:01 (1 min under 1:30).
+  - The first Awaken is at 12:05–12:47, at the low end of 12–16 h.
+- **Records-only lulls.**
+  - 1:55–2:04 in the second Awakening (~15 h), while the Head's 6e10 Blueprints are re-earned.
+  - 1:24–1:47 in the Dream of Rust.
+  - Counting every star rank and Masterwork level, nothing is longer than 26 min.
+- **Star-rank cadence.**
+  - Ranks come in bursts after every reset (0–1 s apart per gear). Auto-Temper averages up to 16 a second over its busiest
+    hour.
+  - Recovery takes a median 0 s, not minutes; a new highest rank comes every 10–60 min.
+  - The limit is the blind takers (sloppy, auto-Temper): above 1e8 they stall young runs.
+- **Masterwork records cluster** between 3.5 h and the first Awaken, with one to four more by Lucid.
+- **Sloppy:**
+  - The Right Arm, Legs and Spine are 34–37% slower than before. The milestones the brief lists are within 15%: first
+    Rewind and first Overhaul unchanged, Head +7%, first Awaken +0.7%.
+  - It still clears no Dream in 60 h.
+  - It logs 11 `STALL` hours, against 6 before: 5 flat in the Dream of One Hand before the bot's 6 h timeout, as before,
+    and the rest scattered through its slow second Awakening. It never stops.
+- **Warp x10** is now sustained at 10:12–10:27 in the first Awakening, not in the second; x3–x8 come 0.5–2 h earlier. The
+  Lungs grow faster with star ranks and the Master Lathe.
+  - The warp constants belong to another lane and were not retuned.
+  - The `STEAM_*` comment in `02-balance.js` ("x10 in the second Awakening") is out of date.
+- **The Fox's keep (spec item 7) barely works.** With the Fox bought (5th Awaken), the Workshop and Masterworks do survive
+  the Awaken (19 / 18 / 17 at the 6th). The new Awakening's first Overhaul, 3 s later, wipes them. Overhaul keeps the Workshop
+  only through Vertebra 60, and Awaken resets the Overhaul count unless the Owl is owned.
+  - So the Fox matters only together with the Owl (7th Awaken here, 6th in the old prices).
+  - Numbers cannot fix this. It belongs to the logic lane: for example, `keepWorkshopAw` could also keep the Workshop
+    through Overhauls.
+  - (The Owl did not rescue it either: Vertebrae need `built >= 6`, and Awaken sets `built = 0`.) **Fixed in the release
+    round below**, which moves Lucid.
+
+### Bot changes (`tools/bot.js`)
+
+- **Greedy star ranks.**
+  - Before Reach, `starWorth` takes a rank only when the climb back to the gear's old level, at the post-rank Ticks/s, fits
+    in `STAR_HORIZON` (0.5) of this Overhaul so far, or `STAR_MIN_SECS` (30 s), whichever is longer. There is no idle
+    fallback for ranks.
+  - Taking every rank before Reach (`STAR_BLIND=1`) was slower: Lungs 1:19–1:21, first Awaken 9:26–10:21.
+  - After Reach, auto-Temper stays on. `GREEDY_NO_AUTO_TEMPER=1` switches it off and keeps Tempering by hand.
+- **Sloppy** takes every rank it can and leaves auto-Temper on.
+- **Masterworks** are bought cheapest-first with the rest of the Workshop (`WS_ALL`) by both policies.
+- **Body trains** are still bought cheapest-first across every train, so Left Arm, Right Arm and Legs gears are bought with
+  the rest.
+- **Instruments** (`--line`):
+  - `LULL` (all milestones, and records only);
+  - `GAPS` (any main-gear / Workshop purchase, and records only);
+  - `STARS`, `STARREC`, `MASTER`, `MWREC`, `COGPEAK`;
+  - `SNAP` / `PROBE` (the no-dead-ends probes; `SNAP_AFTER`, default 600 s);
+  - sample lines also show Cogs, Grip, Reach, Thought, stars, Masterworks and Mainspring.
+- **Env switches:** `NO_STAR=1` (control without ranks; it also switches auto-Temper off).
+
+### Test expectations updated (numbers only)
+
+- **core:**
+  - the reward check reads the One Hand and Hare game speeds from BAL;
+  - "rank 400" compares against `400·log10(STAR_GAIN)` (it assumed `STAR_GAIN` 10);
+  - the exponent check states 1 / 1 / 1.5.
+- **layers:**
+  - the Masterwork section reads costs, growth and the Lathe factor from BAL, with a 1e100 Cog pot;
+  - the "costs and growth" check states the tuned values.
+- **body:**
+  - the Head's "exactly the cost was paid" tolerance scales with the cost (6e10 + 7 loses precision);
+  - the Mind tests and the body integration run get more Thought and Blueprints for the dearer nodes and parts.
+
+## 2026-12-04 release round: the Fox's keep lasts
+
+**Change:** an Overhaul now also keeps the Workshop, Masterworks and fitted auto-buyers when the Fox is owned
+(`keepWorkshopAw`). Before, the new Awakening's first Overhaul wiped what the Fox had just kept, with or without the Owl,
+because Vertebrae switch off at `built = 0`. With the Fox, the Workshop now also follows the player into and out of Dreams.
+The other fixes in this round (preview arithmetic, a Temper lock outside a challenge's `gearLimit`, UI text and layout)
+do not touch the bot's choices; an ablation run with only the Fox change reverted gives back seed 1's old Lucid exactly.
+
+Same commands as above (`greedy --until lucid --max-hours 70 --line --quiet`):
+
+| Milestone | seed 1 before → after | seed 2 before → after |
+|---|---|---|
+| Pawl … First Awaken | identical (12:33:44) | identical (12:47:16) |
+| Lucid | 33:33:40 → 31:15:56 (−6.8%) | 34:10:24 → 31:39:36 (−7.4%) |
+| Journeys / Dreams / creatures | 6 / 8 / 5 | 6 / 8 / 5 |
+
+Lucid stays inside its 30–45 h window, but it moved more than 5%. Not retuned. The Fox's price (25 Sparks, bought at the
+5th Awaken) is the obvious lever if the old time is wanted back.
+

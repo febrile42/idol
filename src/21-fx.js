@@ -1115,7 +1115,9 @@
       flash('#ffd36a', 260, x, y);
       shake(0.14);
       popup(x, y - 34, name, 'gold');
-      if (def && def.desc) later(0.12, function () { popup(x, y + 50, def.desc, 'tick'); });
+      var dtext = def && def.desc ? def.desc : '';
+      try { if (def && def.id && I.golden && I.golden.buffText && I.S) dtext = I.golden.buffText(I.S, def.id) || dtext; } catch (e) { /* keep the base text */ }
+      if (dtext) later(0.12, function () { popup(x, y + 50, dtext, 'tick'); });
     } else if (d.type === 'miss') {
       goldMiss();
     }

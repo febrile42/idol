@@ -196,6 +196,13 @@
 
   var golden = I.golden = I.golden || {};
   golden.buffDef = function (id) { return byId(B.BUFFS, id); };
+  /* what a buff does, in words, for the player holding state s right now: a buff with a `text(M)` (the Windfall:
+     secs x M.goldDur seconds of Ticks) reports the real amount, the rest their `desc` */
+  golden.buffText = function (s, id) {
+    var def = byId(B.BUFFS, id);
+    if (!def) return '';
+    return typeof def.text === 'function' ? def.text(I.mods(s)) : (def.desc || '');
+  };
   /* seconds until the next spawn, drawn uniformly from [minGap, maxGap] */
   golden.gap = function () { return B.GOLDEN.minGap + Math.random() * (B.GOLDEN.maxGap - B.GOLDEN.minGap); };
 

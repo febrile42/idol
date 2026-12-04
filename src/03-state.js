@@ -109,7 +109,7 @@
 
   /* ---------- fresh state ---------- */
   function newGear(lvl) {
-    return { lvl: lvl, teeth: BN.ZERO, mult: BN.ONE, revs: BN.ZERO, phase: 0, temper: 0 };
+    return { lvl: lvl, teeth: BN.ZERO, mult: BN.ONE, revs: BN.ZERO, phase: 0, temper: 0, star: 0 };
   }
   function newTrain(n, firstLvl) {
     var t = [];

@@ -364,3 +364,15 @@
 .am-oh-pace { margin: 2px 0 10px; display: flex; flex-direction: column; gap: 3px; line-height: 1.35; }
 .am-oh-rate { color: var(--c-blueprints, #5aa9ff); font-weight: 600; }
 .am-oh-need { color: rgba(243, 233, 210, 0.78); }
+
+/* what a body resource keeps giving: one big figure, one line saying it keeps growing */
+.am-grow { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: linear-gradient(180deg, #0a0704, #1c140b); box-shadow: var(--sh-well); }
+.am-grow-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.am-grow-t { font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ivory-3); }
+.am-grow-v { font-family: var(--font-display); font-size: 24px; font-weight: 600; line-height: 1.1; color: var(--teal-300); text-shadow: 0 0 14px rgba(63, 184, 166, 0.35); }
+.am-grow-l { margin: 5px 0 0; line-height: 1.4; }
+.am-rv .am-grow { margin-top: 16px; }
+
+/* a non-Ticks/s preview ("+500% BP") sits on its own line above the price, so neither is clipped */
+.am-chip.is-next .am-chip-cost { flex-wrap: wrap; justify-content: flex-end; row-gap: 1px; }
+.am-chip-pct.is-tag { flex: 1 0 100%; margin: 0; text-align: right; }

@@ -170,7 +170,140 @@ I.on('pawl', () => { mark('Ratchet Pawl'); novel('pawl'); bot.lastProgressT = s.
 I.on('temper', d => {
   if (d.tier > bot.maxTemper) { bot.maxTemper = d.tier; mark('Temper tier ' + d.tier + ' first reached (gear ' + d.i + ')'); }
   novel('temper ' + d.i);
+  if (d.star > 0) starEvent(d.i, d.star);
 });
+/* ---- no-dead-ends instruments: star ranks, Masterworks, lulls, main-gear activity, Workshop activity ---- */
+bot.ev = [];                                          // [t, kind] every milestone in the lull list (part, Mind, Journey, creature, Dream, warp, Masterwork, star)
+bot.evRec = [];                                       // the same with star ranks / Masterwork levels only when they set a record
+bot.starT = [];                                       // [t, gear, rank] every star rank taken
+bot.starRec = 0;                                      // highest star rank of any gear ever
+bot.starRecT = [];                                    // [t, rank] each new record
+bot.mwRec = {};                                       // highest level of each Masterwork ever
+bot.mwT = [];                                         // [t, id, level] every Masterwork level bought
+bot.mwRecT = [];                                      // [t, id, level] each new record level
+bot.mainAct = [];                                     // times of main-gear purchases and Tempers (bot and auto-buyers)
+bot.wsAct = [];                                       // times of Workshop / Masterwork purchases
+bot.snaps = [];                                       // per milestone: stars, Masterworks, probes
+function lullEv(kind, rec) { bot.ev.push([s.time.played, kind]); if (rec) bot.evRec.push([s.time.played, kind]); }
+function starEvent(i, rank) {
+  bot.starT.push([s.time.played, i, rank]);
+  if (bot.prevRate && bot.recPend.length < 64) bot.recPend.push({ t: s.time.played, before: bot.prevRate, aw: s.counts.awakens, oh: s.counts.overhauls });
+  const rec = rank > bot.starRec;
+  if (rec) { bot.starRec = rank; bot.starRecT.push([s.time.played, rank]); if (rank === 1 || rank % 5 === 0) mark('Star rank ' + rank + ' first reached (gear ' + i + ')'); }
+  lullEv('star', rec);
+}
+/* recovery: seconds until Ticks/s is back to what it was the step before a star rank */
+bot.prevRate = null; bot.recPend = []; bot.recDone = [];
+function starRecoveryPoll(rate, t) {
+  if (!bot.recPend.length) return;
+  for (let k = bot.recPend.length - 1; k >= 0; k--) {
+    const p = bot.recPend[k];
+    if (rate.gte(p.before) || t - p.t > 7200 || p.aw !== s.counts.awakens || p.oh !== s.counts.overhauls) {
+      if (p.aw === s.counts.awakens && p.oh === s.counts.overhauls && rate.gte(p.before)) bot.recDone.push([p.t, t - p.t]);
+      bot.recPend.splice(k, 1);
+    }
+  }
+}
+function starTot() { return s.trains.main.reduce((m, g) => m + (g.star | 0), 0); }
+function starList() { return s.trains.main.map(g => g.star | 0).join('/'); }
+/* At the Legs, the Head, the first Awaken (just before it) and Lucid: does doubling Grip, Reach, Miles or the Cogs in hand still
+   change Ticks/s or the gain it feeds? Each probe doubles one resource on a clone; 'now' is the instant change, '10m' the
+   change in log10 Ticks earned this Awakening after 10 simulated minutes of the clone (automation only, no decisions). */
+function pctS(x) { return !isFinite(x) ? String(x) : (Math.abs(x) >= 10 ? Math.round(x) : r2(x)) + '%'; }
+function probe() {
+  const base = I.util.clone(s); I.dirty(base);
+  const M0 = I.mods(base), r0 = I.sim.rate(base, 'main');
+  const out = [];
+  for (const x of ['grip', 'reach', 'miles', 'cogs']) {
+    const c = I.util.clone(s);
+    /* the Cogs in hand swing from 0 (just after an Overhaul) to the whole haul: double the larger of the pile and a Rewind's gain */
+    const b0 = x === 'cogs' ? I.util.clone(s) : base;
+    if (x === 'cogs') { const X = s.res.cogs.max(L.cogGain(s)); b0.res.cogs = X; c.res.cogs = X.mul(2); I.dirty(b0); }
+    else c.res[x] = c.res[x].mul(2);
+    I.dirty(c);
+    const Mb = I.mods(b0), rb = I.sim.rate(b0, 'main'), M1 = I.mods(c), r1 = I.sim.rate(c, 'main');
+    const tps = rb.m === 0 ? 0 : 100 * (r1.div(rb).toNumber() - 1);
+    let rel = '';
+    if (x === 'grip') rel = 'cascade teeth ' + pctS(100 * (M1.teeth.div(Mb.teeth).toNumber() - 1)) + ', auto-buyer interval ' + r2(L.autoInterval(b0)) + 's -> ' + r2(L.autoInterval(c)) + 's';
+    if (x === 'reach') rel = 'Blueprints per Overhaul ' + pctS(100 * (M1.blueprints.div(Mb.blueprints).toNumber() - 1));
+    if (x === 'miles') rel = 'gear speed ' + pctS(100 * (M1.speed.div(Mb.speed).toNumber() - 1));
+    if (x === 'cogs') {
+      /* what the doubled pile buys: whole Masterwork levels, and the same as a fraction (log 2 / log growth) in its own effect */
+      const parts = [];
+      for (const w of B.MASTERWORKS || []) {
+        const a = { k: 'workshop', id: w.id, n: 'max' }, dn = (I.info(c, a).n || 0) - (I.info(b0, a).n || 0);
+        const per = w.eff[0][1](1, s), frac = Math.log10(2) / Math.log10(w.growth);
+        parts.push(w.id + ' +' + dn + ' (' + pctS(100 * (Math.pow(per, frac) - 1)) + ' ' + w.eff[0][0] + ')');
+      }
+      rel = 'pile 1e' + r2(b0.res.cogs.l1p()) + ': ' + parts.join(', ');
+    }
+    out.push(x + ' x2 (1e' + r2(s.res[x].l1p()) + '): Ticks/s ' + pctS(tps) + '; ' + rel);
+  }
+  return out;
+}
+/* the Workshop right now: entries open and not maxed, the cheapest price against the Cogs in hand and a Rewind's gain */
+function wsState() {
+  let open = 0, cheap = Infinity;
+  for (const w of WS_ALL) {
+    const inf = I.info(s, { k: 'workshop', id: w.id });
+    if (inf.max || inf.locked) continue;
+    open++;
+    const c = I.costOf(s, { k: 'workshop', id: w.id });
+    if (c) cheap = Math.min(cheap, c.amt.log10());
+  }
+  return open + ' open, cheapest 1e' + r2(cheap) + ' vs held 1e' + r2(s.res.cogs.l1p()) + ' / Rewind gain 1e' + r2(L.cogGain(s).l1p()) + ', last Workshop buy ' + (bot.wsAct.length ? Math.round(s.time.played - bot.wsAct[bot.wsAct.length - 1]) + 's ago' : 'never');
+}
+function snapshot(tag) {
+  const t = s.time.played;
+  const hr = bot.starT.filter(x => x[0] > t - 3600);
+  const gaps = [];
+  for (let i = 0; i < B.GEARS.length; i++) { const ts = hr.filter(x => x[1] === i).map(x => x[0]); for (let k = 1; k < ts.length; k++) gaps.push(ts[k] - ts[k - 1]); }
+  gaps.sort((a, b) => a - b);
+  const sn = { tag: tag, t: t, stars: starTot(), list: starList(), rec: bot.starRec, mw: mwList(), starsLastHour: hr.length,
+    medGap: gaps.length ? Math.round(gaps[Math.floor(gaps.length / 2)]) : null, probes: probe(), ws: wsState() };
+  bot.snaps.push(sn);
+  say('[' + fmtT(t) + '] SNAP ' + tag + ' stars ' + sn.stars + ' (' + sn.list + ') ' + sn.mw);
+}
+function mwList() { return B.MASTERWORKS.map(w => w.id + ' ' + (s.workshop[w.id] || 0)).join(', '); }
+I.on('buy', d => {
+  if (d.k === 'gear' && d.t === 'main') bot.mainAct.push(s.time.played);
+  if (d.k === 'workshop') {
+    bot.wsAct.push(s.time.played);
+    if (L.isMasterwork && L.isMasterwork(d.id)) {
+      const lv = s.workshop[d.id] || 0;
+      bot.mwT.push([s.time.played, d.id, lv]);
+      const rec = lv > (bot.mwRec[d.id] || 0);
+      if (rec) { bot.mwRec[d.id] = lv; bot.mwRecT.push([s.time.played, d.id, lv]); }
+      lullEv('masterwork', rec);
+    }
+  }
+  if (d.k === 'mind') lullEv('mind', true);
+  if (d.k === 'creature') lullEv('creature', true);
+});
+I.on('temper', () => bot.mainAct.push(s.time.played));
+/* progress, not re-buying: a main gear reaching a height (star and metal ranks, then level) it never had in this Awakening,
+   and a Workshop / Masterwork level never owned before in this Awakening */
+bot.hRec = {}; bot.wsRec = {}; bot.mainRecT = []; bot.wsRecT = [];
+function gearHeight(g) { return 1000 * (g.temper + (g.star | 0)) + g.lvl; }
+function mainRecord(i) {
+  const k = s.counts.awakens + ':' + i, h = gearHeight(s.trains.main[i]);
+  if (h > (bot.hRec[k] || 0)) { bot.hRec[k] = h; bot.mainRecT.push(s.time.played); }
+}
+I.on('buy', d => {
+  if (d.k === 'gear' && d.t === 'main') mainRecord(d.i);
+  if (d.k === 'workshop') {
+    const k = s.counts.awakens + ':' + d.id, lv = s.workshop[d.id] || 0;
+    if (lv > (bot.wsRec[k] || 0)) { bot.wsRec[k] = lv; bot.wsRecT.push(s.time.played); }
+  }
+});
+I.on('temper', d => mainRecord(d.i));
+/* the Legs and the Head are probed SNAP_AFTER s after they are built (a part is built right after an Overhaul, when the Cogs
+   and the new part's resource are still zero); the first Awaken just before it, Lucid the moment it is reached */
+const SNAP_AFTER = +(process.env.SNAP_AFTER || 600);
+bot.snapTags = {}; bot.snapAtT = [];
+I.on('build', d => { lullEv('part', true); if ((d.part === 'legs' || d.part === 'head') && s.counts.awakens === 0) bot.snapAtT.push([s.time.played + SNAP_AFTER, d.part + '+' + Math.round(SNAP_AFTER / 60) + 'm']); });
+I.on('lucid', () => { bot.snapDue = 'lucid'; });
+I.on('challenge', d => { if (d.type === 'done') lullEv(d.kind, true); });
 I.on('buy', d => {
   if (d.k === 'gear' && d.t === 'main' && !bot.seen['Gear ' + d.i + ' first bought']) mark('Gear ' + d.i + ' first bought');
   if (d.k === 'global' && !bot.seen['global:' + d.id]) { bot.seen['global:' + d.id] = true; novel('global ' + d.id); }
@@ -211,7 +344,7 @@ I.on('buy', d => {
 });
 I.on('buy', d => {
   if (d.k === 'workshop') {
-    const def = B.WORKSHOP.find(w => w.id === d.id);
+    const def = L.workshopDef ? L.workshopDef(d.id) : B.WORKSHOP.find(w => w.id === d.id);
     mark('Workshop: ' + (def ? def.name : d.id) + ' first bought');
   } else if (d.k === 'chamber') {
     mark('Chamber: ' + (B.CHAMBERS[d.i] ? B.CHAMBERS[d.i].name : d.i) + ' first bought');
@@ -382,9 +515,48 @@ function temperWorth(i) {
   I.mute(() => { I.act(cl, { k: 'temper', i: i }); I.act(cl, { k: 'gear', t: 'main', i: i, n: 'max' }); });
   return I.sim.rate(cl, 'main').div(now).toNumber() >= TEMPER_KEEP;
 }
+const NO_STAR = !!process.env.NO_STAR;                // ablation: never take a star rank
+function starBlocked(i) { return NO_STAR && s.trains.main[i].temper >= B.MAX_TEMPER; }
+/* Star ranks (a Temper of a Star-Iron gear at its cap) are a hole: the gear drops to TEMPER_DROP and every level now costs
+   STAR_COST_MUL more. The attentive player takes one only when the run will plausibly last long enough to climb out: re-buying
+   the gear back to the level it had, at the Ticks/s it would have right after the rank, takes at most STAR_HORIZON of the time
+   this Overhaul has run so far (at least STAR_MIN_SECS). It never takes a rank just because it was idle. */
+const STAR_HORIZON = +(process.env.STAR_HORIZON || 0.5), STAR_MIN_SECS = +(process.env.STAR_MIN_SECS || 30);
+function starWorth(i) {
+  const L0 = s.trains.main[i].lvl;
+  if (I.sim.rate(s, 'main').m === 0) return false;
+  const cl = I.util.clone(s);
+  let need = null, r1 = null;
+  I.mute(() => {
+    if (!I.act(cl, { k: 'temper', i: i })) return;
+    I.act(cl, { k: 'gear', t: 'main', i: i, n: 'max' });
+    r1 = I.sim.rate(cl, 'main');
+    const back = L0 - cl.trains.main[i].lvl;
+    if (back <= 0) { need = BN.ZERO; return; }
+    const c = I.costOf(cl, { k: 'gear', t: 'main', i: i, n: back });
+    if (c) need = c.amt.sub(cl.res.ticks);
+  });
+  if (need === null || !r1) return false;
+  if (need.m === 0) return true;
+  if (r1.m === 0) return false;
+  bot.starHole = need.div(r1).toNumber();
+  return bot.starHole <= Math.max(STAR_MIN_SECS, STAR_HORIZON * s.time.overhaul);
+}
+/* Once Reach fits auto-Temper, the greedy player leaves it on, as it always has: the game's pass Tempers (star ranks
+   included) up to 20 times a step, which measured faster than any hand policy (PACING.md 2026-12-04). Before Reach it
+   Tempers by hand: ordinary tiers by temperWorth, star ranks by starWorth (STAR_BLIND=1: every rank it can).
+   GREEDY_NO_AUTO_TEMPER=1 switches auto-Temper off and keeps Tempering by hand after Reach (ordinary tiers at once). */
+const GREEDY_NO_AUTO_TEMPER = !!process.env.GREEDY_NO_AUTO_TEMPER, STAR_BLIND = !!process.env.STAR_BLIND;
 function temperAll() {
   let n = 0;
-  for (let i = 0; i < s.trains.main.length; i++) if (can({ k: 'temper', i: i }) && temperWorth(i) && act({ k: 'temper', i: i })) n++;
+  const M = I.mods(s);
+  if (GREEDY && (GREEDY_NO_AUTO_TEMPER || NO_STAR) && M.autoTemper && s.auto.temper && s.auto.temper.on) act({ k: 'setAuto', key: 'temper', patch: { on: false } });
+  for (let i = 0; i < s.trains.main.length; i++) {
+    if (starBlocked(i) || !can({ k: 'temper', i: i })) continue;
+    const star = s.trains.main[i].temper >= B.MAX_TEMPER;
+    const ok = star ? (STAR_BLIND || starWorth(i)) : (M.autoTemper ? true : temperWorth(i));
+    if (ok && act({ k: 'temper', i: i })) n++;
+  }
   if (n) bot.lastProgressT = s.time.played;
   return n;
 }
@@ -423,6 +595,7 @@ function nextAuto() {
 /* Greedy fits auto-buyers as soon as they are affordable, in order. The one thing it weighs them against is the
    Tempered Mainspring (Ticks x1.5 a level): when the next Mainspring level is cheaper than the next auto-buyer, the
    Mainspring goes first. Hand / Apprentice (auto-buyers faster) and the rest of the Workshop are cheapest-first after. */
+const WS_ALL = B.WORKSHOP.concat(B.MASTERWORKS || []);   // the Masterworks are Workshop levels: bought cheapest-first with the rest
 const AUTO_VS_SPRING = +(process.env.AUTO_VS_SPRING || 1);   // the Mainspring jumps the queue when it costs under this x the auto-buyer
 function buyWorkshop() {
   if (!(s.res.cogs.m !== 0)) return 0;
@@ -444,7 +617,7 @@ function buyWorkshop() {
     if (!pick) {
       /* cheapest-first over the Workshop with what is not held back for an auto-buyer */
       let bc = Infinity;
-      for (const w of B.WORKSHOP) {
+      for (const w of WS_ALL) {
         const a = { k: 'workshop', id: w.id };
         if (!can(a)) continue;
         const c = I.costOf(s, a);
@@ -580,7 +753,9 @@ function warpControl() {
 }
 /* first time the Lungs sustain each factor (overall, and per Awakening), sampled on a fixed cadence in the run loop */
 bot.susAt = {}; bot.susAw = [];
+bot.cogPeak = [];                                     // highest log10 Cogs in hand in each hour (what Masterwork prices are set against)
 function pollSustain() {
+  { const h = Math.floor(s.time.played / 3600), c = s.res.cogs.l1p(); if (!(bot.cogPeak[h] >= c)) bot.cogPeak[h] = c; }
   if (s.built < 2) return;
   const lr = BODY.steamRate(s); bot.lastLungsE = lr.m === 0 ? -99 : lr.log10();
   /* would a tank at WARP_BURST_HI hold a one-notch-up burst for WARP_BURST_SECS? (share of post-Lungs time) */
@@ -594,7 +769,7 @@ function pollSustain() {
   if (!bot.susAw[aw]) bot.susAw[aw] = { t0: bot.awStartT || 0, at: {} };
   for (let k = B.WARP_MIN; k <= f; k++) {
     if (!bot.susAt[k]) { bot.susAt[k] = r2(s.time.played); mark('Lungs sustain x' + k); }
-    if (!bot.susAw[aw].at[k]) bot.susAw[aw].at[k] = r2(s.time.played);
+    if (!bot.susAw[aw].at[k]) { bot.susAw[aw].at[k] = r2(s.time.played); lullEv('warp', true); }
   }
 }
 I.on('reset', d => { if (d.tier === 'awaken') { bot.awStartT = s.time.played; lungsLog('aw' + s.counts.awakens); } });
@@ -747,6 +922,7 @@ function decideGreedy() {
 
   /* resets first: a purchase made just before a reset is wasted */
   const autoRw = GREEDY_AUTO && M0.autoRewind && s.auto.rewind.on, autoOh = GREEDY_AUTO && process.env.GREEDY_AUTO !== 'rw' && M0.autoOverhaul && s.auto.overhaul.on;
+  if (L.canAwaken(s) && s.counts.awakens === 0 && !bot.snapAw) { bot.snapAw = true; snapshot('aw1'); }
   if (L.canAwaken(s) && act({ k: 'awaken' })) { bot.lastProgressT = s.time.played; }
   else if (!autoOh && overhaulWanted() && act({ k: 'overhaul' })) { bot.lastProgressT = s.time.played; }
   else if (!autoRw && greedyRewindWanted()) act({ k: 'rewind' });
@@ -774,6 +950,7 @@ function decideSloppy() {
   }
   const M = I.mods(s);
 
+  if (L.canAwaken(s) && s.counts.awakens === 0 && !bot.snapAw) { bot.snapAw = true; snapshot('aw1'); }
   if (L.canAwaken(s) && act({ k: 'awaken' })) { /* done */ }
   else if (overhaulWanted() && act({ k: 'overhaul' })) { /* done */ }
   else if (sloppyRewindWanted() && act({ k: 'rewind' })) { /* done */ }
@@ -783,13 +960,14 @@ function decideSloppy() {
   for (let n = 0; n < 5; n++) {
     const cands = [];
     if (!s.pawl) cands.push({ k: 'pawl' });
-    for (let i = 0; i < B.GEARS.length; i++) cands.push({ k: 'temper', i: i });
+    for (let i = 0; i < B.GEARS.length; i++) if (!starBlocked(i)) cands.push({ k: 'temper', i: i });
+    if (NO_STAR && I.mods(s).autoTemper && s.auto.temper && s.auto.temper.on) act({ k: 'setAuto', key: 'temper', patch: { on: false } });
     /* a casual player leaves a row alone once its auto-buyer is working */
     for (let i = 0; i < B.GEARS.length; i++) if (!L.autoGearActive(s, i)) cands.push({ k: 'gear', t: 'main', i: i, n: 1 });
     for (const id of B.GLOBAL_ORDER) if (!L.autoGlobalActive(s, id)) cands.push({ k: 'global', id: id, n: 1 });
     /* each resource is a separate pot: pick the cheapest in each, then do the one with the cheapest absolute cost */
     for (const a of autoOrder()) cands.push(a);           // auto-buyers compete on price with the Workshop (both cost Cogs); listed first, a tie goes to them
-    for (const w of B.WORKSHOP) cands.push({ k: 'workshop', id: w.id });
+    for (const w of WS_ALL) cands.push({ k: 'workshop', id: w.id });
     if (can({ k: 'build' })) cands.push({ k: 'build' });
     /* a casual player saves for the next body part and lets a quarter of each Overhaul's Blueprints go to the trains */
     const nxp = BODY.nextPart(s);
@@ -869,7 +1047,8 @@ function sampleLine(t) {
   if (!isFinite(lt) || lt !== lt) throw new Error('log10(Ticks) is not finite at t=' + fmtT(t) + ': ' + JSON.stringify(s.res.ticks));
   say('  ' + fmtT(t).padStart(8) + '   log10(Ticks) ' + r2(lt).toFixed(2).padStart(8) + '   log10(Ticks/s) ' + (isFinite(lrate) ? r2(lrate).toFixed(2) : '-inf').padStart(8) +
     '   rw ' + s.counts.rewinds + ' oh ' + s.counts.overhauls + ' aw ' + s.counts.awakens + ' parts ' + s.built +
-    (s.counts.awakens > 0 ? '  awkE ' + r2(s.tot.ticksAwaken.log10()) : '') + (s.counts.overhauls > 0 || s.counts.awakens > 0 ? '  BP ' + fmtN(s.res.blueprints) + ' runE ' + r2(s.tot.ticksOverhaul.log10()) + (s.built >= 5 ? ' miles ' + r2(s.res.miles.l1p()) : '') + ' bpGain ' + fmtN(L.bpGain(s)) : ''));
+    (s.counts.awakens > 0 ? '  awkE ' + r2(s.tot.ticksAwaken.log10()) : '') + (s.counts.overhauls > 0 || s.counts.awakens > 0 ? '  BP ' + fmtN(s.res.blueprints) + ' runE ' + r2(s.tot.ticksOverhaul.log10()) + (s.built >= 5 ? ' miles ' + r2(s.res.miles.l1p()) : '') + ' bpGain ' + fmtN(L.bpGain(s)) : '') +
+    (s.counts.overhauls > 0 || s.counts.awakens > 0 ? '  cogs 1e' + r2(s.res.cogs.l1p()) + ' grip 1e' + r2(s.res.grip.l1p()) + ' reach 1e' + r2(s.res.reach.l1p()) + (s.built >= 7 ? ' thought 1e' + r2(s.res.thought.l1p()) : '') + ' stars ' + starTot() + ' mw ' + B.MASTERWORKS.map(w => s.workshop[w.id] || 0).join('/') + ' ms ' + (s.workshop.mainspring || 0) : ''));
 }
 
 function dumpTrain(t) {
@@ -937,10 +1116,14 @@ function run() {
         else if (why) { bot.stalled = true; bot.reason = why; stopReason = 'stalled'; break; }
       }
       if (s.counts.overhauls === 0 && s.counts.awakens === 0 && bot.toRewind.length === s.counts.rewinds && L.canRewind(s)) bot.toRewind.push(Math.round(s.time.rewind));
-      if (!s.lucid) {
-        const lr = I.sim.rate(s, 'main').log10();
-        if (lr > bot.peakRate) { bot.peakRate = lr; bot.peakRateT = t; }
+      {
+        const rn = I.sim.rate(s, 'main');
+        if (!s.lucid) { const lr = rn.log10(); if (lr > bot.peakRate) { bot.peakRate = lr; bot.peakRateT = t; } }
+        starRecoveryPoll(rn, t);
+        bot.prevRate = rn;
       }
+      if (bot.snapAtT.length && t >= bot.snapAtT[0][0]) bot.snapDue = bot.snapAtT.shift()[1];
+      if (bot.snapDue) { const tag = bot.snapDue; bot.snapDue = null; if (!bot.snapTags[tag]) { bot.snapTags[tag] = true; snapshot(tag); } }
       if (OPT.saveAt && !bot.saved && reached(OPT.saveAt)) {
         bot.saved = true;
         fs.writeFileSync(OPT.saveFile || ('/tmp/idol-' + OPT.saveAt + '.json'), I.save.serialize(s));   // pass --save-file to keep it
@@ -1040,6 +1223,30 @@ function report(wall, stopReason) {
     put('LUNGSE ' + bot.lungsE.join(' | '));
     put('SUSAW ' + bot.susAw.map((v, aw) => v ? 'aw' + aw + ':' + Object.keys(v.at).map(k => 'x' + k + '+' + fmtT(v.at[k] - v.t0)).join(',') : '').filter(Boolean).join(' | '));
     put('NOVEL ' + bot.novel.map(n => Math.round(n[0]) + ':' + n[1]).join(', '));
+    /* no-dead-ends instruments */
+    const lulls = (ev, n) => {
+      const ts = [0].concat(ev.map(x => x[0])).concat([t]).sort((a, b) => a - b), g = [];
+      for (let k = 1; k < ts.length; k++) g.push([ts[k] - ts[k - 1], ts[k - 1]]);
+      g.sort((a, b) => b[0] - a[0]);
+      return g.slice(0, n).map(x => fmtT(x[0]) + ' from ' + fmtT(x[1])).join(', ');
+    };
+    put('LULL any: ' + lulls(bot.ev, 3) + ' | records only: ' + lulls(bot.evRec, 3));
+    const maxGap = (ts, from) => { let g = 0, at = 0; const a = ts.filter(x => x >= from); for (let k = 1; k < a.length; k++) if (a[k] - a[k - 1] > g) { g = a[k] - a[k - 1]; at = a[k - 1]; } if (a.length && t - a[a.length - 1] > g) { g = t - a[a.length - 1]; at = a[a.length - 1]; } return fmtT(g) + ' from ' + fmtT(at); };
+    const oh1 = bot.milestones.find(x => /^Overhaul #1 /.test(x.name)), oh1t = oh1 ? oh1.t : 0;
+    put('GAPS any main-gear buy/Temper after Overhaul #1 ' + maxGap(bot.mainAct, oh1t) + ', any Workshop buy ' + maxGap(bot.wsAct, oh1t) +
+      ' | RECORDS ONLY (a height or level never reached before in this Awakening): main gear ' + maxGap(bot.mainRecT, oh1t) + ', Workshop ' + maxGap(bot.wsRecT, oh1t));
+    const rec = bot.recDone.map(x => x[1]).sort((a, b) => a - b), q = (arr, f) => arr.length ? Math.round(arr[Math.min(arr.length - 1, Math.floor(arr.length * f))]) : '-';
+    const perH = []; for (let h = 0; h < Math.ceil(t / 3600); h++) perH.push(bot.starT.filter(x => x[0] >= h * 3600 && x[0] < (h + 1) * 3600).length);
+    put('STARS ' + bot.starT.length + ' ranks taken, record ' + bot.starRec + ', first ' + (bot.starT.length ? fmtT(bot.starT[0][0]) : '-') + ' | recovery to the pre-rank Ticks/s: median ' + q(rec, 0.5) + 's p90 ' + q(rec, 0.9) + 's max ' + q(rec, 1) + 's (n ' + rec.length + ') | per hour ' + perH.join(' '));
+    put('STARREC ' + bot.starRecT.map(x => x[1] + '@' + fmtT(x[0])).join(' '));
+    const mwH = []; for (let h = 0; h < Math.ceil(t / 3600); h++) mwH.push(bot.mwT.filter(x => x[0] >= h * 3600 && x[0] < (h + 1) * 3600).length);
+    put('MASTER ' + bot.mwT.length + ' levels bought, records ' + JSON.stringify(bot.mwRec) + ', first ' + (bot.mwT.length ? fmtT(bot.mwT[0][0]) : '-') + ' | per hour ' + mwH.join(' '));
+    put('COGPEAK ' + bot.cogPeak.map((c, h) => h + ':' + (c === undefined ? '-' : Math.round(c))).join(' '));
+    put('MWREC ' + B.MASTERWORKS.map(w => w.id + ': ' + bot.mwRecT.filter(x => x[1] === w.id).map(x => x[2] + '@' + fmtT(x[0]).slice(0, -3)).join(' ')).join(' | '));
+    for (const sn of bot.snaps) {
+      put('SNAP ' + sn.tag + ' ' + fmtT(sn.t) + ' | stars now ' + sn.stars + ' (' + sn.list + ') record ' + sn.rec + ', ' + sn.starsLastHour + ' ranks in the last hour, same-gear median gap ' + (sn.medGap === null ? '-' : sn.medGap + 's') + ' | Masterworks ' + sn.mw + ' | Workshop ' + sn.ws);
+      for (const p of sn.probes) put('  PROBE ' + sn.tag + ' ' + p);
+    }
   }
   put('');
   put('---------------- summary ----------------');

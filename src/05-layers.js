@@ -75,23 +75,24 @@
   /* resets                                                                 */
   /* ====================================================================== */
 
-  function zeroGear(g, lvl, temper) {
-    g.lvl = lvl; g.teeth = ZERO; g.mult = ONE; g.revs = ZERO; g.temper = temper;   // phase is kept: the picture does not snap
+  function zeroGear(g, lvl, temper, star) {
+    g.lvl = lvl; g.teeth = ZERO; g.mult = ONE; g.revs = ZERO; g.temper = temper; g.star = star | 0;   // phase is kept: the picture does not snap
   }
 
   /* Rewind-style reset of the main train, globals, crank/overwind. `keeps` applies the Rewind keeps (M.keepLvl etc.);
      startGears always applies. M is the modifier set in force when the reset was triggered. */
   function resetMainTrain(s, M, keeps) {
-    var gears = s.trains.main, i, g, temper, lvl, cap;
+    var gears = s.trains.main, i, g, temper, star, lvl, cap;
     for (i = 0; i < gears.length; i++) {
       g = gears[i];
       temper = (keeps && M.keepTemper) ? g.temper : 0;
+      star = (keeps && M.keepTemper) ? (g.star | 0) : 0;                   // star ranks are Temper: they reset and keep with it
       lvl = (keeps && M.keepLvl > 0) ? Math.min(g.lvl, M.keepLvl) : 0;
-      cap = B.BASE_CAP + B.TEMPER_CAP_ADD * temper + M.capAdd;
+      cap = B.BASE_CAP + B.TEMPER_CAP_ADD * (temper + star) + M.capAdd;
       if (lvl > cap) lvl = cap;
       if (i < M.startGears && lvl < B.UNLOCK_LVL) lvl = B.UNLOCK_LVL;
       if (i === 0 && lvl < 1) lvl = 1;
-      zeroGear(g, lvl, temper);
+      zeroGear(g, lvl, temper, star);
     }
     if (!(keeps && M.keepGlobals)) {
       for (var id in s.globals) s.globals[id] = 0;
@@ -105,7 +106,7 @@
   function resetBodyTrains(s) {
     for (var id in B.TRAINS) {
       var gears = s.trains[id];
-      for (var i = 0; i < gears.length; i++) zeroGear(gears[i], 0, 0);
+      for (var i = 0; i < gears.length; i++) zeroGear(gears[i], 0, 0, 0);
     }
   }
 
@@ -135,12 +136,12 @@
     var K = keepMods(s, M0);
     var M = {
       keepTemper: K.keepTemper, keepLvl: K.keepLvl, keepGlobals: K.keepGlobals,
-      keepWorkshop: K.keepWorkshop, keepChambers: K.keepChambers, keepMind: K.keepMind, keepSpine: K.keepSpine,
+      keepWorkshop: K.keepWorkshop, keepWorkshopAw: K.keepWorkshopAw, keepChambers: K.keepChambers, keepMind: K.keepMind, keepSpine: K.keepSpine,
       capAdd: M0.capAdd, startGears: M0.startGears, startTicks: M0.startTicks, startCogs: M0.startCogs
     };
     if (tier === 'awaken') {
-      /* Awaken wipes the Workshop and (without the Owl) the Vertebrae: what they gave cannot seed the new run */
-      M.startTicks = 0;
+      /* Awaken wipes the Workshop (unless the Fox keeps it) and (without the Owl) the Vertebrae: what they gave cannot seed the new run */
+      if (!K.keepWorkshopAw) M.startTicks = 0;
       if (!K.keepSpine) { M.startGears = 0; M.startCogs = 0; }
     }
     var T = s.time, C = s.counts, St = s.stats;
@@ -154,7 +155,11 @@
 
     if (tier !== 'rewind') {
       s.res.cogs = BN.from(M.startCogs);
-      if (!M.keepWorkshop || tier === 'awaken') { s.workshop = {}; s.autoOwn = I.newAutoOwn(); }   // installed auto-buyers go with the Workshop; the switches stay
+      /* the Workshop (Masterworks included) and the installed auto-buyers stay or go together; the switches always stay.
+         Overhaul: kept by the Vertebra (keepWorkshop) or the Fox. Awaken: kept only by the Fox (keepWorkshopAw). The Fox
+         must cover Overhaul too: Awaken sets built = 0, which switches every Vertebra off, so without it the new
+         Awakening's first Overhaul wiped what the Fox had just kept (Dreams included: entering one is an Awaken reset). */
+      if (!(tier === 'awaken' ? M.keepWorkshopAw : (M.keepWorkshop || M.keepWorkshopAw))) { s.workshop = {}; s.autoOwn = I.newAutoOwn(); }
       s.tot.ticksOverhaul = ZERO; T.overhaul = 0;
     }
     if (tier === 'awaken') {
@@ -229,12 +234,25 @@
   /* ====================================================================== */
 
   function wsDef(id) {
-    for (var k = 0; k < B.WORKSHOP.length; k++) if (B.WORKSHOP[k].id === id) return B.WORKSHOP[k];
+    var k;
+    for (k = 0; k < B.WORKSHOP.length; k++) if (B.WORKSHOP[k].id === id) return B.WORKSHOP[k];
+    for (k = 0; k < B.MASTERWORKS.length; k++) if (B.MASTERWORKS[k].id === id) return B.MASTERWORKS[k];
     return null;
   }
+  function isMasterwork(id) {
+    for (var k = 0; k < B.MASTERWORKS.length; k++) if (B.MASTERWORKS[k].id === id) return true;
+    return false;
+  }
+  /* the Workshop entry (BAL.WORKSHOP or BAL.MASTERWORKS) with that id, or null */
+  L.workshopDef = wsDef;
+  L.isMasterwork = isMasterwork;
+  /* both lists, in display order: { workshop: BAL.WORKSHOP, masterworks: BAL.MASTERWORKS } */
+  L.workshopLists = function () { return { workshop: B.WORKSHOP, masterworks: B.MASTERWORKS }; };
+  /* the Masterworks are visible and buyable once Tempered Mainspring is at BAL.MASTERWORKS_AT or more */
+  L.masterworksOpen = function (s) { return (s.workshop.mainspring || 0) >= B.MASTERWORKS_AT; };
   /* prices are whole Cogs: round away float noise (1727.9999999999998 -> 1728), never below 1 */
   function wsRound(x) {
-    var v = x.mul(1 + EPS).floor();
+    var v = x.e >= 15 ? x : x.mul(1 + EPS).floor();     // past 1e15 every BN is a whole number already: the nudge would only add noise (1e30 -> 1.000000000001e30)
     return v.lt(1) ? ONE : v;
   }
   function wsRaw(def, lvl) { return BN.from(def.cost).mul(def.growth === 1 ? ONE : BN.from(def.growth).pow(lvl)); }
@@ -274,9 +292,11 @@
     var def = wsDef(a.id);
     if (!def) return { n: 0, max: false, locked: 'No such upgrade', cost: null };
     var lvl = s.workshop[def.id] || 0;
-    var room = def.max - lvl;
+    var room = def.max - lvl;                          // Infinity for a Masterwork
     var max = room <= 0;
-    var locked = I.mods(s).noWorkshop ? 'Sealed in this challenge' : null;
+    var locked = null;
+    if (isMasterwork(def.id) && !L.masterworksOpen(s)) locked = 'Tempered Mainspring level ' + B.MASTERWORKS_AT + ' opens the Masterworks';
+    else if (I.mods(s).noWorkshop) locked = 'Sealed in this challenge';
     var want = a.n === undefined ? 1 : a.n;
     var wanted = want === 'max' ? room : (want >= 1 ? Math.min(Math.floor(want), room) : 1);
     var n = (max || locked) ? 0 : wsAfford(def, lvl, s.res.cogs, wanted);

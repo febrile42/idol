@@ -105,6 +105,14 @@
       V.rate = el('span', 'pp-rate num', null, sub);
       V.open = el('span', 'pp-open', null, sub);
 
+      /* --- what the Miles give the gears: not a footnote, the reason to keep walking --- */
+      var mom = el('div', 'pp-mom', null, hero);
+      var momH = el('div', 'pp-mom-h', null, mom);
+      el('span', 'pp-mom-t', 'Gear speed', momH);
+      V.mom = el('b', 'pp-mom-v num', null, momH);
+      el('span', 'pp-mom-f', 'from Miles', momH);
+      V.momL = el('div', 'pp-mom-l', null, mom);
+
       /* --- the road --- */
       var road = V.road = el('div', 'pp-road', null, root);
       var n = B.JOURNEYS.length;
@@ -224,6 +232,9 @@
       var rate = null;
       try { rate = I.sim && I.sim.rate && s.built > 4 ? I.sim.rate(s, 'legs') : null; } catch (e) { rate = null; }
       setText(V.rate, rate && !rate.isZero() ? '+' + fmt(rate) + ' Miles/s' : (s.built > 4 ? 'Standing still' : 'Legs not built'));
+      var gm = ui.derivedValue ? ui.derivedValue('milesMomentum', s) : 1;
+      setText(V.mom, '×' + fmt(gm));
+      setText(V.momL, 'Every Mile adds momentum to the gears, and it keeps growing the further you walk.');
       var slots = I.body && I.body.journeySlots ? I.body.journeySlots(s) : 0;
       var doneN = 0;
       B.JOURNEYS.forEach(function (d) { if (s.journeys.done[d.id]) doneN++; });
@@ -668,9 +679,14 @@
         var listed = !!lockedMsg && reqEls.length > 0 && !!(I.body && I.body.has && I.body.has(s, 'head'));   // the list above already says it
         setText(note, owned ? 'This thought is part of you now.' : (lockedMsg ? lockedMsg + '.' : (can ? '' : 'Not enough Thought yet.')));
         setHidden(note, listed || !(owned || lockedMsg || !can));
-        var pv = 0;
-        if (!owned && I.econ && I.econ.pct) { try { pv = I.econ.pct(s, { k: 'mind', id: d.id }); } catch (e) { pv = 0; } }
-        if (!owned) { setText(pct, (I.fmtPct ? I.fmtPct(pv || 0) : '+' + Math.round((pv || 0) * 100) + '%') + ' Ticks/s'); setHidden(pct, false); } else setHidden(pct, true);
+        var pv = 0, pu = 'Ticks/s';
+        if (!owned && I.econ && (I.econ.effect || I.econ.pct)) {
+          try {
+            if (I.econ.effect) { var ef = I.econ.effect(s, { k: 'mind', id: d.id }); pv = ef.pct; pu = ef.unit; }
+            else pv = I.econ.pct(s, { k: 'mind', id: d.id });
+          } catch (e) { pv = 0; }
+        }
+        if (!owned && pv !== 0) { setText(pct, (I.fmtPct ? I.fmtPct(pv || 0) : '+' + Math.round((pv || 0) * 100) + '%') + ' ' + pu); setHidden(pct, false); } else setHidden(pct, true);
         setCls(orb, 'is-owned', owned);
         setCls(orb, 'is-locked', stt === 'locked');
       }

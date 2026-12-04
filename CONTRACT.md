@@ -82,11 +82,13 @@ All resource values are BN. Plain JSON-able apart from BN (serialised via `toJSO
           cogs, blueprints, sparks, steam },          // all-time earned
   pawl: false,
   trains: { main: [gear x8], heart: [x4], lungs: [x5], larm: [x4], rarm: [x4], legs: [x6], head: [x6] },
-     // gear = { lvl: 0, teeth: BN, mult: BN(1), revs: BN, phase: 0..1, temper: 0 }   (main[0].lvl starts at 1)
+     // gear = { lvl: 0, teeth: BN, mult: BN(1), revs: BN, phase: 0..1, temper: 0, star: 0 }   (main[0].lvl starts at 1)
+     // star: integer >= 0, only main gears use it (Star-Iron gears at their cap, once the Heart is built); see section 5 "Star ranks".
+     //   Save: sanitised to a non-negative integer (0 unless the gear is Star-Iron; <= 1e6); old saves get 0.
   globals: { bell: 0, ratchet: 0, oil: 0, esc: 0 },
   crank: { held: false, momentum: 0 },             // momentum 0..1
   overwind: { charge: 0, hold: 0, active: 0 },     // charge 0..1 (1 = ready), hold secs held, active secs left
-  workshop: { /* id: level */ },
+  workshop: { /* id: level; ids of BAL.WORKSHOP and BAL.MASTERWORKS (Masterworks are uncapped, saved up to 1e6) */ },
   autoOwn: { gears: [false x8], globals: { bell: false, ratchet: false, oil: false, esc: false } },
      // installed per-item auto-buyers (bought with Cogs); part of the Workshop layer: cleared whenever the Workshop is
   built: 0,                                         // number of body parts built, in BAL.PARTS order (0..7)
@@ -124,14 +126,16 @@ every 0.25 s of sim time (resource-derived effects drift). **Every action that c
 
 Fold order (each `eff` is `[key, fn(n, s)]`, each `rules` entry is `[key, value]`):
 1. Rules of the active Journey (`s.journeys.active`) and active Dream (`s.dreams.active`).
-2. `BAL.WORKSHOP` at its level n — skipped when `noWorkshop`.
+2. `BAL.WORKSHOP`, then `BAL.MASTERWORKS`, each at its level n — both skipped when `noWorkshop`.
 3. `BAL.CHAMBERS[i]` at `s.chambers[i]` (n > 0, needs `s.built >= 1`) — skipped when `noChambers`.
 4. `BAL.MIND` nodes owned (needs `s.built >= 7`).
 5. `BAL.VERTEBRAE` with `at <= s.counts.overhauls` (needs `s.built >= 6`).
 6. `BAL.JOURNEYS` in `s.journeys.done` — skipped when `noJourneyRewards`.
 7. `BAL.DREAMS` in `s.dreams.done`: its eff, plus `sparks x BAL.DREAM_SPARK_MULT` each.
 8. `BAL.CREATURES` owned — skipped when `noMenagerie`.
-9. `BAL.DERIVED` whose `when(s)` is true.
+9. `BAL.DERIVED` whose `when(s)` is true. Besides the Steam/offline/auto-buyer/Reach-threshold entries: `gripTeeth` (Left Arm built):
+   `teeth x (1 + log10(1 + Grip))^GRIP_TEETH_POW`; `reachBlueprints` (Right Arm built): `blueprints x (1 + log10(1 + Reach))^REACH_BP_POW`;
+   `milesMomentum` (Legs built): `speed x (1 + log10(1 + Miles))^MILES_SPEED_POW`. `gripSpeed` / `gripBulk` and the three Reach thresholds are unchanged.
 10. `BAL.BUFFS` listed in `s.buffs` with `t > 0` and an `eff`.
 Finally, when `M.noAuto`, every `auto*` flag is forced to 0.
 
@@ -149,18 +153,18 @@ speed(t,i)  [rev/s, BN] = def.baseSpeed * lvl * (1 + teeth)^TEETH_EXP * S_t
           overwindFactor = OVERWIND.mult * M.owPow while overwind.active > 0, else 1
           Heart Gear before the Pawl: speed is multiplied by crank.momentum (0 when not cranking)
    body:  S = M.trainSpeed
-gain(t,i)   [multiplier growth per rev, BN] = def.baseGain * TEMPER_GAIN^temper * G_t
+gain(t,i)   [multiplier growth per rev, BN] = def.baseGain * TEMPER_GAIN^temper * STAR_GAIN^star * G_t
    main:  G = M.gain * GLOBALS.ratchet.per^ratchet   (ratchet ignored when noGlobals)
    body:  G = 1
 gearMult(t,i) = mult * LVL_MULT^lvl            (1 for unowned / unusable gears)
 payout(t)   [resource per rev of gear 0, BN]
-   main:  ((1 + bell*GLOBALS.bell.per*M.bell) * PROD_i gearMult * GLOBALS.esc.per^esc * M.tick) ^ M.tickPow
+   main:  ((1 + bell*GLOBALS.bell.per*M.bell*2^floor(bell/BELL_OCTAVE)) * PROD_i gearMult * GLOBALS.esc.per^esc * M.tick) ^ M.tickPow
           (bell term dropped when noBell or noGlobals; esc dropped when noGlobals)
    body:  PROD_i gearMult * M[res]
 rate(t)     [resource per real second] = speed(t,0) * payout(t) * timeMul(s, t)
 timeMul(s,t) = M.gameSpeed * (warp active ? s.warp.factor : 1); the lungs train ignores warp.
-cap(i)      main only = BASE_CAP + TEMPER_CAP_ADD*temper + M.capAdd
-cost(t,i, level L -> L+1) = (def.baseCost * def.growth^L * TEMPER_COST_MUL^temper) ^ M.costPow
+cap(i)      main only = BASE_CAP + TEMPER_CAP_ADD*(temper + star) + M.capAdd
+cost(t,i, level L -> L+1) = (def.baseCost * def.growth^L * TEMPER_COST_MUL^temper * STAR_COST_MUL^star) ^ M.costPow
           paid in Ticks (main) or Blueprints (body). Buy n / max use the closed-form geometric sum.
 ```
 
@@ -186,8 +190,25 @@ credited during the step may fill the tank up to `steamCap + _wb`, and the warp 
 `steamCap` after. So one step of `T` seconds leaves `min(cap, steam + (rate - burn) * T)`, whatever `T` is, and a
 sustained warp never switches off at offline-sized steps. Without the body module loaded, warp is the plain factor.
 
-Temper (main, `lvl >= cap`, `temper < MAX_TEMPER`): `lvl = TEMPER_DROP`, `temper++` (cap and gain follow
-from the formulas). `mult`, `teeth`, `revs` are kept.
+Bell Cams: every `BELL_OCTAVE`-th level "rings an octave higher": the whole Bell term is doubled once per full
+octave (`2^floor(level / BELL_OCTAVE)`; with `BELL_OCTAVE` 75: level 74 -> x1, 75 -> x2, 150 -> x4), so the term is `1 + level*per*M.bell*2^floor(...)`.
+(Values of the new constants after the 2026-12-04 pacing pass, for orientation only; `src/02-balance.js` is the source: `STAR_GAIN` 1.1,
+`STAR_COST_MUL` 1e8, `BELL_OCTAVE` 75, `GRIP_TEETH_POW` 1, `REACH_BP_POW` 1, `MILES_SPEED_POW` 1.5, Masterworks 1e60 / 1e64 / 1e68 Cogs ×1e6 per
+level; see PACING.md "No dead ends".)
+
+Temper (main, `lvl >= cap`, `temper < MAX_TEMPER`): `lvl = TEMPER_DROP` (or `M.tempDrop` when that mod exists), `temper++` (cap and
+gain follow from the formulas). `mult`, `teeth`, `revs` are kept.
+
+Star ranks (endless Temper): a main gear with `temper == MAX_TEMPER` (Star-Iron) at its cap can be Tempered again, without limit,
+once the Heart is built (`s.built >= 1`). Each such Temper does the same as a Temper but adds `star++` instead of `temper++`: level ->
+`TEMPER_DROP`, cap `+TEMPER_CAP_ADD`, multiplier gain `x STAR_GAIN`, level cost `x STAR_COST_MUL` (all through the formulas above; `star`
+is a BN exponent, so any rank stays finite). The metal stays Star-Iron, so the renderer is unchanged. Before the Heart, `I.info(temper)` is
+`{ n: 0, max: false, locked: 'Build the Heart to temper beyond Star-Iron' }` (this reason wins over "Reach level N" for a Star-Iron gear);
+the Temper action is therefore never `max`. `I.info(temper).star` is true when the next Temper would be a star rank. Resets: Rewind
+resets `star` with `temper` and keeps it exactly when `M.keepTemper` keeps the temper (the kept level is clamped to the cap including
+stars); Overhaul and Awaken reset it. Auto-Temper (`M.autoTemper`) takes star ranks like any Temper. Event `temper {i, tier, star}`.
+A gear outside a challenge's `gearLimit` cannot be Tempered at all (`locked: 'Sealed in this challenge'`, checked first): it would drop to
+`TEMPER_DROP` with no way to buy it back.
 
 Crank and Overwind (`I.sim.setHold(s, bool)` is the only input): before the Pawl, holding ramps
 `crank.momentum` to 1 over `CRANK.spinUp` s and releasing decays it over `CRANK.spinDown` s; the Heart
@@ -213,10 +234,10 @@ Each module registers handlers: `I.actions[k] = fn(s, a)`, `I.costs[k]`, `I.cans
 |---|---|---|---|
 | `pawl` | | core | buy the Ratchet Pawl |
 | `gear` | `t, i, n` (1, 10, 'max'; default `s.buyMode`) | core | a number buys exactly that many levels (or all that fit under the cap) or nothing; 'max' buys as many as affordable |
-| `temper` | `i` | core | Temper main gear i |
+| `temper` | `i` | core | Temper main gear i; at Star-Iron (with the Heart built) it adds a star rank |
 | `global` | `id, n` | core | buy global upgrade levels |
 | `rewind` / `overhaul` / `awaken` | | layers | perform the reset if available |
-| `workshop` | `id` | layers | buy one Workshop level |
+| `workshop` | `id, n?` | layers | buy Workshop levels (1 by default, a count, or `'max'`); `id` from `BAL.WORKSHOP` or `BAL.MASTERWORKS` |
 | `autobuy` | `kind:'gear', i` or `kind:'global', id` | layers | buy one per-item auto-buyer with Cogs (sets `s.autoOwn`) |
 | `setAuto` | `key, patch` · or `key:'gearOn', i, on` · or `key:'globalOn', id, on` | layers | shallow-merge patch into `s.auto[key]` (`on`, `mode`, `value` only); the `gearOn`/`globalOn` forms flip one auto-buyer's switch (`on` omitted toggles) |
 | `build` | | body | build the next body part (`BAL.PARTS[s.built]`) |
@@ -231,12 +252,30 @@ Each module registers handlers: `I.actions[k] = fn(s, a)`, `I.costs[k]`, `I.cans
 `I.econ.pct(s, a)` (core) -> Number: the fraction by which **Ticks per second** (`rate('main')`) rises the
 instant after action `a`, e.g. 0.124. Generic implementation: `I.util.clone(s)`, `I.act(clone, a)` with
 events muted, compare `rate`. For a body-train gear pass `{res:true}` in the action to compare that train's
-own `rate(t)` instead. Results may be 0 (Ratchets, outer gears' cascade value) — that is deliberate: the
-game shows the instant number and never says which purchase is best. When Ticks/s is 0 the answer is 0, except
-for the Pawl, which turns a stopped Heart: `Infinity` (shown `×∞`). Every buyable control shows its number,
-`+0%` included and in a neutral colour (gears, globals, Temper, Pawl, Workshop, Chambers, Mind, creatures and
-the body-part Build chip); body-train gears show their own train's rate (`+x% Pulse/s`). Must be cheap enough for ~40 calls
+own `rate(t)` instead. Results may be 0 (Ratchets, outer gears' cascade value) — that is deliberate: it is the
+number-only helper and stays the Ticks/s change alone. When Ticks/s is 0 the answer is 0, except
+for the Pawl, which turns a stopped Heart: `Infinity` (shown `×∞`). **Buy controls print `I.econ.effect` (below), not pct**: the
+Ticks/s change when there is one, else the first thing the purchase really changes, with its unit; never a best-buy hint
+(gears, globals, Temper, Pawl, Workshop, Chambers, Mind, creatures and the body-part Build chip); body-train gears show their own
+train's rate (`+x% Pulse/s`). Must be cheap enough for ~40 calls
 per UI refresh at 4 Hz (cache per state revision `s._rev`, bumped by `I.dirty`, plus a 250 ms time bucket).
+
+`I.econ.effect(s, a)` (core) -> `{ pct: Number, unit: String }`: what a buy control should print (the UI uses this, not pct).
+`pct` is a relative change like `I.econ.pct`, measured without the spend (see below) (0.3 = +30%; `Infinity` for the Pawl; negative for Temper). Computed on one clone,
+comparing before and after the action, and cached like `pct` (state revision + 250 ms bucket + action key). The first line that changes wins:
+1. the Ticks/s change when non-zero (`unit 'Ticks/s'`; a body-train gear passed with `res:true` reports that train's own resource,
+   `'Pulse/s'` etc.; Temper always reports its Ticks/s, even `0`);
+2. otherwise the first quantity that does change: effective multiplier gain of the main train (so the Ratchet counts, not just `M.gain`)
+   -> `'multiplier gain'`; `M.cogs` (or `I.layers.cogGain`) -> `'Cogs per Rewind'`; `M.blueprints` (or `bpGain`) -> `'Blueprints per Overhaul'`;
+   `M.sparks` -> `'Sparks per Awaken'`; `M.teeth` -> `'cascade teeth'`; `M.speed` -> `'gear speed'`; `M.trainSpeed` -> `'body train speed'`;
+   `M.autoInt` -> `'auto-buyer speed'` (pct of 1/autoInt, so halving the delay is +100%); then `M.pulse steam grip reach miles thought` ->
+   `'Pulse/s' 'Steam/s' 'Grip/s' 'Reach/s' 'Miles/s' 'Thought/s'`;
+3. otherwise `{ pct: 0, unit: 'Ticks/s' }` (for a `res:true` train gear, `{ 0, '<Resource>/s' }`).
+Unlike pct, effect measures the purchase with the purse as it is now: the price is lent to the clone before the action and the held
+balance is put back exactly afterwards, affordable or not. So a spend never shows up as a dip in Cog Memory / Obsession, never outvotes the
+purchase's own unit, and a price far above the balance cannot erase it to BigNum precision (1e40 + 1e68 - 1e68 = 0 read -99.9%).
+pct still charges an affordable price (that dip is part of its Ticks/s answer) and also restores the exact balance on an unaffordable
+preview. A change smaller than 1e-6 (below display precision) counts as no change. `wound:true` is honoured as in pct.
 
 Other core API:
 ```
@@ -257,41 +296,51 @@ global upgrade (`BAL.AUTO_GLOBAL_COST[id]` Cogs), installed in `s.autoOwn` and s
 `s.auto.globalOn[id]` (default on). `I.info`: `max` when installed (owned **or** granted by the mods below); `locked`
 is `'No automation in this challenge'` under `M.noAuto`, and for a gear `'Own this gear first'` when it has level 0 or is not
 usable under `M.gearLimit`; a global is never locked otherwise. `n` is 1 when it can be afforded, else 0. Emits
-`buy {k:'autobuy', kind, i|id, n:1}`. `I.econ.pct` of it is always 0. The Workshop's Hand and Apprentice no longer
+`buy {k:'autobuy', kind, i|id, n:1}`. `I.econ.pct` and `I.econ.effect` of it are always 0 / `{0,'Ticks/s'}`. The Workshop's Hand and Apprentice no longer
 install anything: each is `autoInt ×0.5` ("auto-buyers work twice as fast"). `M.autoGears` / `M.autoGlobals` (the Vertebrae) mean
 *every gear / every global auto-buyer is installed for free*.
 
 Layers API (05): `I.layers.cogGain(s)`, `bpGain(s)`, `sparkGain(s)` -> BN gain if reset now;
 `I.layers.canRewind(s)`, `canOverhaul(s)`, `canAwaken(s)`; `I.layers.reset(s, tier, opts)` with tier
-`'rewind'|'overhaul'|'awaken'` and `opts.noGain` for challenge starts/exits; `I.layers.workshopCost(s, id)`.
+`'rewind'|'overhaul'|'awaken'` and `opts.noGain` for challenge starts/exits; `I.layers.workshopCost(s, id)` (either list).
+Workshop lists: `I.layers.workshopDef(id)` -> the entry of `BAL.WORKSHOP` or `BAL.MASTERWORKS` (or null); `I.layers.isMasterwork(id)`;
+`I.layers.workshopLists()` -> `{ workshop, masterworks }`; `I.layers.masterworksOpen(s)` -> Tempered Mainspring level >= `BAL.MASTERWORKS_AT`.
+**Masterworks**: three repeatable, uncapped Workshop entries (`BAL.MASTERWORKS`: Drafting Table = Blueprints, Master Lathe = body train
+speed, Mainspring of Stars = Ticks), same `workshop` action, same Cog price rule (`cost * growth^level`, whole Cogs, closed-form bulk), `max: Infinity` so
+`I.info.max` is always false. Until `masterworksOpen`, `I.info` reports `locked: 'Tempered Mainspring level 20 opens the Masterworks'`
+(the number is `BAL.MASTERWORKS_AT`), `n: 0`; `I.costOf` still reports the price. Under `noWorkshop` the reason is the Workshop's usual one.
+They are Workshop levels in every other respect: saved in `s.workshop`, folded into the mods with the Workshop, reset and kept with it.
 Auto-buyer queries (UI and bot read these, never the raw fields):
 `I.layers.autoInstalled(s, kind, key)` (`kind` `'gear'` + index, or `'global'` + id) -> owned in `s.autoOwn` **or** granted by
 `M.autoGears` / `M.autoGlobals`; `I.layers.autoGearActive(s, i)` / `autoGlobalActive(s, id)` -> installed **and** the player's
 switch is on **and** not `M.noAuto` (the one rule the automation pass uses); `I.layers.autoFitted(s)` -> `{ n, of }` (installed
 count over all 12, for "5 of 12 fitted"); `I.layers.autoInterval(s)` -> seconds between passes (`max(STEP, AUTO_INTERVAL * M.autoInt)`).
 Reset rules:
-- Keeps and start values: the keep flags (`keepGlobals keepTemper keepLvl keepWorkshop keepChambers keepMind
+- Keeps and start values: the keep flags (`keepGlobals keepTemper keepLvl keepWorkshop keepWorkshopAw keepChambers keepMind
   keepSpine`) are read from the mods **without** any Journey/Dream rules (starting the Dream of Waking, whose
   `noMenagerie` hides the Owl and Fox, must not let its own reset wipe the Mind, Chambers and Vertebrae); the start
   values (`startGears startTicks startCogs`) come from the mods in force when the lever is pulled, rules included.
 - **Rewind** (needs `tot.ticksRewind >= REWIND_AT`): gain Cogs; reset `res.ticks`, `tot.ticksRewind`, main
-  train (lvl/teeth/mult/revs/temper), globals, crank/overwind, buffs untouched. Then apply keeps:
+  train (lvl/teeth/mult/revs/temper/star), globals, crank/overwind, buffs untouched. Then apply keeps:
   `M.keepGlobals`, `M.keepTemper`, `M.keepLvl` (each gear keeps `min(lvl, keepLvl)`), `M.startGears`
   (first k gears at least level 10), `M.startTicks`. The Pawl is kept forever once `counts.rewinds >= 1`.
   Heart Gear is always at least level 1.
 - **Overhaul** (needs `tot.ticksOverhaul >= 10^OVERHAUL_AT_E`): gain Blueprints; do a Rewind-style reset
   with no keeps except startGears/startTicks, and also reset `res.cogs` (to `M.startCogs`), Workshop
-  (unless `M.keepWorkshop`), `tot.ticksOverhaul`, `counts.rewinds` stays. Body parts, trains, Chambers,
+  (unless `M.keepWorkshop` or `M.keepWorkshopAw`), `tot.ticksOverhaul`, `counts.rewinds` stays. Body parts, trains, Chambers,
   Mind, Journeys survive. Emits `vertebra {n}` for each newly crossed Vertebra when the Spine is built.
 - **Awaken** (needs `s.built >= 7` and `res.ticks >= 10^CAP_E`, or the active Dream's goal): gain Sparks;
   Overhaul-style reset plus `res.blueprints`, `built = 0`, all body trains, `res.pulse/steam/grip/reach/
   miles/thought`, Chambers (unless `M.keepChambers`), Mind (unless `M.keepMind`), `counts.overhauls = 0`
-  (unless `M.keepSpine`), Workshop always. Journeys done, Dreams done, creatures, `lucid`, stats, settings survive.
-  The new run is seeded only from what survives: `startTicks` (Workshop) is 0, and `startGears`/`startCogs`
-  (Vertebrae) apply only when `M.keepSpine` (the Owl) keeps the Vertebrae.
+  (unless `M.keepSpine`), the Workshop with its Masterworks and installed auto-buyers (unless `M.keepWorkshopAw`, the Fox; the
+  Overhaul Vertebra `keepWorkshop` does not apply to Awaken). The Fox's `keepWorkshopAw` also keeps the Workshop on every Overhaul:
+  Awaken sets `built = 0`, which switches the Vertebrae off, so otherwise the new Awakening's first Overhaul would wipe what the Fox kept.
+  With the Fox the Workshop and Masterworks therefore follow the player into and out of Dreams too (only the Dream of Fog seals them). Journeys done, Dreams done, creatures, `lucid`, stats, settings survive.
+  The new run is seeded only from what survives: `startTicks` (Workshop) is 0 unless the Fox kept the Workshop, and `startGears`/`startCogs`
+  (Vertebrae) apply only when `M.keepSpine` (the Owl) keeps the Vertebrae. A Dream's entry is an Awaken reset and keeps the same things.
 - Installed auto-buyers (`s.autoOwn`) belong to the Workshop layer: **Rewind keeps them**; Overhaul (and a Journey start,
   which is an Overhaul reset) and Awaken clear them exactly when they clear the Workshop (kept on Overhaul when
-  `M.keepWorkshop`; Awaken always clears). The player's switches (`auto.gearOn/globalOn`) are never reset.
+  `M.keepWorkshop` or `M.keepWorkshopAw`; kept on Awaken only when `M.keepWorkshopAw`). The player's switches (`auto.gearOn/globalOn`) are never reset.
 - Each reset emits `reset {tier, gain}`, zeroes that tier's `time.*` clock, updates `stats.fast*`,
   bumps `counts`, and calls `I.dirty`.
 Automation hook (05): every `AUTO_INTERVAL * M.autoInt` s (never faster than one step) one pass runs, in this fixed order:
@@ -337,7 +386,10 @@ simply continues. When all 8 Dreams are done: `s.lucid = true`, emit `lucid`. Go
 counts down real seconds (÷ `M.goldFreq`); at 0 set `golden.life = GOLDEN.life`, emit `golden
 {type:'spawn'}`; if it expires emit `{type:'miss'}`; action `golden` picks a random `BAL.BUFFS` entry
 (`Math.random` is fine here), applies it (`dur * M.goldDur`), `counts.golden++`, emits `golden
-{type:'tap', buff}`; then `next` = random in `[minGap, maxGap]`. It never spawns during offline catch-up
+{type:'tap', buff}`; then `next` = random in `[minGap, maxGap]`. The Windfall pays `secs * M.goldDur` seconds of Ticks/s, so its text
+must say that: `I.golden.buffText(s, id)` -> the buff's description as it is for state `s` right now (a buff with `text(M)`, the Windfall,
+reports the real amount, e.g. "4 minutes of Ticks at once" with Gilded Luck; the others their `desc`). `BAL.BUFFS` windfall `desc` is only the
+base text (goldDur 1): every place that shows a buff's description should call `buffText`. It never spawns during offline catch-up
 (`s._offline` true). Buff timers tick in real seconds.
 
 Save API (10): `I.save.serialize(s)` -> string, `I.save.parse(str)` -> state (deep-merged over
@@ -351,6 +403,8 @@ again is not credited twice; nothing is credited until real time passes it), exc
 ahead is treated as a broken clock and repaired. `store` follows the same rule. `parse` revives `{m, e}` objects
 with a fractional exponent by folding the fraction into the mantissa (`BN.from` never yields a non-integer `e`).
 localStorage key `idol.save.v1`, plus a rolling `idol.save.bak`.
+Star ranks and Masterworks: `star` is sanitised per gear (a non-negative integer, at most 1e6, 0 for body gears and for any gear that is not
+Star-Iron; an old save has none and gets 0). `workshop` accepts the ids of both lists; Masterwork levels are floored, non-negatives, clamped to 1e6.
 Save migration: a save without `autoOwn` (made before per-item auto-buyers) that has `workshop.hand >= 1` gets every gear
 auto-buyer installed, `workshop.apprentice >= 1` every global one; an old master switch (`auto.gears.on` / `auto.globals.on`)
 that was off becomes all-off per-item switches whether or not the Hand / Apprentice is owned (it also governed
@@ -359,7 +413,7 @@ the template merge: arrays keep length 8, unknown ids are dropped, non-booleans 
 
 ## 7. Events (`I.emit`) — audio, fx and UI subscribe; logic never calls them directly
 
-`buy {k, t?, i?, id?, n}` · `pawl` · `gearUnlock {t, i}` · `temper {i, tier}` ·
+`buy {k, t?, i?, id?, n}` · `pawl` · `gearUnlock {t, i}` · `temper {i, tier, star}` (`tier` is the metal 1..MAX_TEMPER, `star` the rank, 0 until Star-Iron is full) ·
 `heartRev {n, payout}` (once per step in which the Heart completed >= 1 whole revolution; n = count as
 Number, payout = BN per rev) · `overwind {on}` · `reset {tier, gain}` · `build {part}` ·
 `vertebra {n}` · `challenge {type:'start'|'done'|'exit', kind, id}` · `golden {type, buff?}` ·
@@ -429,7 +483,8 @@ only); `panels[id] = { mount(el), update(s), onShow?(), onHide?() }` registered 
 `confirm(title, text, okLabel)` -> Promise<boolean>;
 `buyButton({ action: () => a, title, desc: (s) => string, showPct: true|false, res?: true })` -> an
 element with `.update(s)`: shows title, description, cost (with the resource's icon), the exact
-`+x% Ticks/s` from `I.econ.pct`, affordability state (never a "best buy" hint), press feedback, and
+`+x% <unit>` from `I.econ.effect` (Ticks/s, or what the purchase really changes; a gear, global, Temper or Pawl shows a real `+0%`,
+any other control whose effect is exactly 0 — a flag, a cap, golden frequency, the Head's Build — shows no figure rather than `+0% Ticks/s`), affordability state (never a "best buy" hint), press feedback, and
 hold-to-repeat after 350 ms; calls `I.act` and plays deny feedback when it fails;
 `icon(name)` -> inline SVG string for `ticks cogs blueprints sparks pulse steam grip reach miles thought lock check`;
 `buyModeToggle()` element (1 / 10 / Max, bound to `s.buyMode`). Tabs show a locked state until their

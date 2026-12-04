@@ -544,6 +544,7 @@
       '<span class="mt-l2"></span><span class="mt-l3"></span>';
     tp._next = tp.querySelector('.mt-next');
     tp._pctB = tp.querySelector('.mt-pct b');
+    tp._pctU = tp.querySelector('.mt-pct em');
     tp._pct = tp.querySelector('.mt-pct');
     tp._l2 = tp.querySelector('.mt-l2');
     tp._l3 = tp.querySelector('.mt-l3');
@@ -552,6 +553,7 @@
       if (!s) return;
       try { ok = !!I.act(s, { k: 'temper', i: i }); } catch (e) { errOnce('temper', e); }
       if (ok) haptic('big');
+      else if (tp.classList.contains('is-locked')) { emitUi('deny'); haptic('tap'); once(tp, 'is-deny', 400); }
       else {
         emitUi('deny'); haptic('tap');
         once(tp, 'is-deny', 400);
@@ -561,13 +563,6 @@
     tp.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     r._temper = tp;
     r._buyslot.parentNode.appendChild(tp);
-
-    var pf = el('div', 'mech-perfect');
-    pf.hidden = true;
-    pf.innerHTML = icon('check') + '<span>Perfected</span><em></em>';
-    r._perfect = pf;
-    r._perfectEm = pf.querySelector('em');
-    r._buyslot.parentNode.appendChild(pf);
 
     r._st = 'hidden'; r._slot = ''; r._metal = -1; r._mode = '';
     r._tpAt = 0; r._tpRev = -1; r._tpPct = null;
@@ -641,7 +636,8 @@
     setAttr(r, 'data-m', String(temper));
     var tagCls = 'mech-tag mech-a tag-metal-' + Math.min(4, temper);
     if (r._tag._k !== tagCls) { r._tag._k = tagCls; r._tag.className = tagCls; }
-    setText(r._tag, metalName(temper));
+    var star = g.star | 0;
+    setText(r._tag, metalName(temper) + (star > 0 ? ' ' + starText(star) : ''));
     drawIcon(r, owned ? 'metal' : 'dim', temper);
     setText(r._lv, 'Lv ' + lvl + '/' + cap);
     var lf = Math.round(clamp01(lvl / cap) * 200) / 200;
@@ -656,41 +652,54 @@
     setText(r._sTeeth._v, outer ? '—' : '+' + fmt(g.teeth, { int: true }));
     spinFor(r, num(sp), owned && !!(s.pawl || i > 0), i);
 
-    var slot = atCap ? ((g.temper || 0) < B_.MAX_TEMPER ? 'temper' : 'perfect') : 'buy';
+    var slot = atCap ? 'temper' : 'buy';          // a Star-Iron gear at its cap Tempers again (star ranks); before the Heart that button explains why it cannot
     if (r._slot !== slot) {
       r._slot = slot;
       setHidden(r._buyslot, slot !== 'buy');
       setHidden(r._temper, slot !== 'temper');
-      setHidden(r._perfect, slot !== 'perfect');
     }
     if (slot === 'buy') r._buy.update(s);
-    else if (slot === 'temper') updateTemper(r, s, i, g);
-    else setText(r._perfectEm, metalName(temper) + ' at its fullest');
+    else updateTemper(r, s, i, g);
   }
 
   function updateTemper(r, s, i, g) {
-    var tp = r._temper, next = Math.min(4, (g.temper || 0) + 1);
-    setText(tp._next, '→ ' + metalName(next));
-    setText(tp._l2, 'Level → ' + B.TEMPER_DROP + ' · Cap +' + B.TEMPER_CAP_ADD + ' · Gain ×' + fmt(B.TEMPER_GAIN, { int: true }) + ' → ' + metalName(next));
-    setText(tp._l3, 'Every level then costs ×' + fmt(B.TEMPER_COST_MUL, { int: true }));
+    var tp = r._temper, isStar = (g.temper || 0) >= maxTemper(), next = Math.min(maxTemper(), (g.temper || 0) + 1), star = g.star | 0;
+    var nextName = isStar ? metalName(maxTemper()) + ' ' + starText(star + 1) : metalName(next);
+    var lock = null;
+    if (isStar) { try { lock = I.info(s, { k: 'temper', i: i }).locked || null; } catch (e0) { errOnce('info', e0); } if (lock && !(g.lvl >= I.sim.cap(s, i))) lock = null; }
+    var gain = isStar ? (B.STAR_GAIN != null ? B.STAR_GAIN : B.TEMPER_GAIN) : B.TEMPER_GAIN;
+    var mul = isStar ? (B.STAR_COST_MUL != null ? B.STAR_COST_MUL : B.TEMPER_COST_MUL) : B.TEMPER_COST_MUL;
+    setText(tp._next, '→ ' + nextName);
+    setCls(tp, 'is-locked', !!lock);
+    setAttr(tp, 'aria-disabled', lock ? 'true' : 'false');
+    if (lock) setText(tp._l2, lock);
+    else setText(tp._l2, 'Level → ' + B.TEMPER_DROP + ' · Cap +' + B.TEMPER_CAP_ADD + ' · Gain ×' + fmt(gain) + (isStar ? '' : ' → ' + metalName(next)));
+    setText(tp._l3, lock ? 'The Heart is the first part the Automaton builds.' : 'Every level then costs ×' + fmt(mul, { int: true }));
     setAttr(tp, 'data-n', String(next));
     var t = nowMs();
-    if (r._tpRev !== s._rev || t - r._tpAt > 250) {
+    if (!lock && (r._tpRev !== s._rev || t - r._tpAt > 250)) {
       r._tpRev = s._rev; r._tpAt = t;
-      var p = null;
-      try { p = I.econ && I.econ.pct ? I.econ.pct(s, { k: 'temper', i: i }) : null; } catch (e) { errOnce('pct', e); }
-      r._tpPct = p;
+      var p = null, u = 'Ticks/s';
+      try {
+        if (I.econ && I.econ.effect) { var ef = I.econ.effect(s, { k: 'temper', i: i }); p = ef.pct; u = ef.unit; }
+        else if (I.econ && I.econ.pct) p = I.econ.pct(s, { k: 'temper', i: i });
+      } catch (e) { errOnce('pct', e); }
+      r._tpPct = p; r._tpUnit = u;
     }
-    var p2 = r._tpPct;
+    var p2 = lock ? null : r._tpPct;
     if (p2 == null) setHidden(tp._pct, true);
     else {
       setHidden(tp._pct, false);
       setText(tp._pctB, pctText(p2));
+      setText(tp._pctU, r._tpUnit || 'Ticks/s');
       var sign = p2 > 0.0005 ? 'up' : p2 < -0.0005 ? 'down' : 'flat';
       setAttr(tp._pct, 'data-sign', sign);
     }
-    tp.setAttribute('aria-label', 'Temper to ' + metalName(next));
+    tp.setAttribute('aria-label', lock ? 'Temper locked: ' + lock : 'Temper to ' + nextName);
   }
+  function maxTemper() { return B.MAX_TEMPER != null ? B.MAX_TEMPER : 4; }
+  /* star rank tag: "★3", compact for big ranks ("★1.2K") */
+  function starText(n) { return '★' + (n < 1000 ? String(n) : fmt(n, { int: true })); }
 
   /* one line, once: the order the auto-buyers work in, with the live interval */
   function updateAutoNote(s, M) {

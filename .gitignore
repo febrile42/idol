@@ -3,3 +3,5 @@ node_modules/
 tools/shots/
 deploy/public/index.html
 dist/index.html
+.claude/
+*.out
