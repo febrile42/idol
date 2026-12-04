@@ -4,9 +4,11 @@
 // auto-Temper on) and calls IDOL.render.draw(s, view, t, 16.667) itself, so every build sees the same game, frame
 // for frame. Each draw is followed by a 1-pixel readback of #gears, which flushes the deferred canvas work it
 // queued, so the time is the whole cost of the frame's gear drawing. Reports draw ms (sum, p50, p95, max, frames
-// over 16.7 and 33 ms), sprite builds, canvases created and peak pixels held by offscreen canvases. The replay runs
-// reps times in fresh pages and each frame's time is the minimum over the reps: the work per frame is identical in
-// every rep, so the minimum strips out time lost to other processes on a shared machine.
+// over 16.7 and 33 ms), sprite builds, canvases created (by site, where the build reports it), peak pixels held by
+// offscreen canvases, and the renderer's own build counters when it keeps them (S.st: background slices, builds
+// finished outright, sprites evicted before first use, and how long a gear showed its previous look). The replay
+// runs reps times in fresh pages; the rep with the lowest total is reported (the machine is shared; the 1-minute
+// load average is printed with it).
 'use strict';
 const path = require('path'); const { loadPW, initScript } = require('./render-instr');
 const { chromium } = loadPW();
@@ -34,23 +36,24 @@ async function once(b) {
       t += dt; const t0 = performance.now(); I.render.draw(s, v, t, dt); gc.getImageData(0, 0, 1, 1); return performance.now() - t0;
     };
     for (let k = 0; k < 120; k++) frame();   // warm: every star-iron sprite built and drawn
-    const c0 = __cc, b0 = S.builds; __peakPx = 0;
+    const c0 = __cc, b0 = S.builds; __peakPx = 0; if (S.st) S.st = {}; if (S.mk) S.mk = {};
     I.act(s, { k: 'rewind' });
     const ms = [];
     for (let k = 0; k < FR; k++) { ms.push(frame()); __heldPx(); }
-    return { ms, q: S.q, builds: S.builds - b0, canvases: __cc - c0, peakHeldMP: +(__peakPx / 1e6).toFixed(2), tiers: s.trains.main.map(g => g.lvl + 't' + g.temper).join(' ') };
+    const st = {}; for (const k in (S.st || {})) st[k] = S.st[k].n + 'x/' + Math.round(S.st[k].ms) + 'ms/max' + S.st[k].max.toFixed(0);
+    return { ms, st, mk: S.mk ? JSON.stringify(S.mk) : '', q: S.q, builds: S.builds - b0, canvases: __cc - c0, peakHeldMP: +(__peakPx / 1e6).toFixed(2), tiers: s.trains.main.map(g => g.lvl + 't' + g.temper).join(' ') };
   }, { PIN, FR });
   await c.close();
   return { r, errs };
 }
 (async () => {
-  const b = await chromium.launch(); let ms = null, last, errs = [];
-  for (let k = 0; k < REPS; k++) { const o = await once(b); last = o.r; errs = errs.concat(o.errs); ms = ms ? ms.map((x, i) => Math.min(x, o.r.ms[i])) : o.r.ms; }
-  const z = ms.slice().sort((a, b) => a - b), f = x => +x.toFixed(1);
+  const b = await chromium.launch(); let best = null, errs = []; const sums = [];
+  for (let k = 0; k < REPS; k++) { const o = await once(b); errs = errs.concat(o.errs); const sm = o.r.ms.reduce((a, b) => a + b, 0); sums.push(Math.round(sm)); if (!best || sm < best.sum) best = { sum: sm, r: o.r }; }
+  const last = best.r, ms = last.ms, z = ms.slice().sort((a, b) => a - b), f = x => +x.toFixed(1);
   const out = {
-    q: last.q, frames: FR, reps: REPS, sum: Math.round(ms.reduce((a, b) => a + b, 0)), p50: f(z[FR >> 1]), p95: f(z[Math.floor(FR * 0.95)]), max: f(z[FR - 1]),
+    load: +require('os').loadavg()[0].toFixed(1), q: last.q, frames: FR, reps: sums.join('/'), sum: Math.round(ms.reduce((a, b) => a + b, 0)), p50: f(z[FR >> 1]), p95: f(z[Math.floor(FR * 0.95)]), max: f(z[FR - 1]),
     over16: ms.filter(x => x > 16.7).length, over33: ms.filter(x => x > 33).length, builds: last.builds, canvases: last.canvases, peakHeldMP: last.peakHeldMP,
-    worst: ms.map((x, i) => [i, x]).sort((a, b) => b[1] - a[1]).slice(0, 5).map(a => a[0] + ':' + f(a[1])).join(' '), tiers: last.tiers
+    worst: ms.map((x, i) => [i, x]).sort((a, b) => b[1] - a[1]).slice(0, 5).map(a => a[0] + ':' + f(a[1])).join(' '), st: last.st, mk: last.mk, tiers: last.tiers
   };
   console.log(path.basename(FILE), 'x' + THR, JSON.stringify(out), errs.length ? 'errors ' + errs.slice(0, 2) : '');
   await b.close();
