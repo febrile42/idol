@@ -573,3 +573,21 @@ body.reduced-motion .mech-auto { transition: none; }
 
 /* the gear's name keeps its full width; a long metal tag (STAR-IRON ★12) wraps under it instead of cutting it */
 .mech-nm > .mech-name { flex: 0 0 auto; max-width: 100%; }
+
+/* ---------- rows that hold still ----------
+   Automation Tempers, Rewinds and rebuys every few seconds. Nothing it does may change a row's height or remove a row. */
+.mech-slots { display: grid; }
+.mech-slots > * { grid-area: 1 / 1; min-width: 0; }
+.mech-slots > .is-off { visibility: hidden; pointer-events: none; }
+/* the metal tag always sits on its own line under the name, whatever its length (BRASS … STAR-IRON ★1.23K) */
+.mech-nm { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 3px; }
+/* the Temper plate's title line is always exactly one row: a wrapped name changed the row's height for some metals only */
+.mt-l1 { flex-wrap: nowrap; }
+.mt-title { flex: 1 1 auto; overflow: hidden; }
+.mt-next { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-name { flex: 0 0 auto; }
+.mech-rw-txt { min-height: 36px; }   /* two lines reserved: its wording changes as the run grows */
+/* Movement rows: the description wraps on its own, never against the changing "+x%" beside it, so the row keeps its height */
+.mech-glob .buy-l2 { flex-wrap: wrap; row-gap: 2px; }
+.mech-glob .buy-desc { flex: 1 1 100%; }
+.mech-glob .buy-pct { margin-left: auto; }

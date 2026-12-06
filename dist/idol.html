@@ -1677,6 +1677,16 @@ body.reduced-motion .hint[data-k] { animation: none; }
 .goal.is-notch .goal-bar > u { display: block; }
 .goal:active { opacity: 0.8; }
 
+/* ---------- the header holds still ----------
+   Automation resets the run every few seconds; the goal strip keeps one fixed height whatever it says, so the stage
+   and the list below never move. */
+.goal { height: 50px; min-height: 50px; align-content: flex-start; overflow: hidden; }
+.goal-sub { min-height: 14px; }
+/* the Ticks total keeps one line box at every font size: its size steps down for long numbers, and a line height in em
+   moved everything below it by a few pixels each time the number crossed a length */
+.hero, .hero[data-len] { line-height: 48px; height: 48px; }
+@media (max-height: 640px) { .hero, .hero[data-len] { line-height: 40px; height: 40px; } }
+
 /* 32-mech.css */
 /* idol — Mechanism tab styles. Lane: panel-mech. Everything is scoped under .mech-* so no shared class is restyled. */
 
@@ -2254,6 +2264,24 @@ body.reduced-motion .mech-auto { transition: none; }
 /* the gear's name keeps its full width; a long metal tag (STAR-IRON ★12) wraps under it instead of cutting it */
 .mech-nm > .mech-name { flex: 0 0 auto; max-width: 100%; }
 
+/* ---------- rows that hold still ----------
+   Automation Tempers, Rewinds and rebuys every few seconds. Nothing it does may change a row's height or remove a row. */
+.mech-slots { display: grid; }
+.mech-slots > * { grid-area: 1 / 1; min-width: 0; }
+.mech-slots > .is-off { visibility: hidden; pointer-events: none; }
+/* the metal tag always sits on its own line under the name, whatever its length (BRASS … STAR-IRON ★1.23K) */
+.mech-nm { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 3px; }
+/* the Temper plate's title line is always exactly one row: a wrapped name changed the row's height for some metals only */
+.mt-l1 { flex-wrap: nowrap; }
+.mt-title { flex: 1 1 auto; overflow: hidden; }
+.mt-next { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-name { flex: 0 0 auto; }
+.mech-rw-txt { min-height: 36px; }   /* two lines reserved: its wording changes as the run grows */
+/* Movement rows: the description wraps on its own, never against the changing "+x%" beside it, so the row keeps its height */
+.mech-glob .buy-l2 { flex-wrap: wrap; row-gap: 2px; }
+.mech-glob .buy-desc { flex: 1 1 100%; }
+.mech-glob .buy-pct { margin-left: auto; }
+
 /* 33-workshop.css */
 /* idol — Workshop tab styles. Lane: panel-workshop. Every class is prefixed ws-. Tokens come from 30-base.css. */
 
@@ -2668,6 +2696,13 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 .ws-item-foot.is-long .ws-pct em { text-align: right; white-space: normal; overflow-wrap: normal; }
 .ws-cost-amt { overflow: visible; }
 
+/* the Rewind card holds still: its two alternating blocks occupy one cell */
+.ws-swap { display: grid; align-items: center; }
+.ws-swap > * { grid-area: 1 / 1; min-width: 0; }
+.ws-swap > .is-off { visibility: hidden; pointer-events: none; }
+.ws-rw-main, .ws-rw-sub { min-height: 21px; }
+.ws-al-2 { min-height: 17px; }
+
 /* 34-automaton.css */
 /* idol — Automaton tab styles. Lane: panel-automaton. Tokens from 30-base.css; everything is prefixed .am-. */
 
@@ -3065,6 +3100,13 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 /* a non-Ticks/s preview ("+500% BP") sits on its own line above the price, so neither is clipped */
 .am-chip.is-next .am-chip-cost { flex-wrap: wrap; justify-content: flex-end; row-gap: 1px; }
 .am-chip-pct.is-tag { flex: 1 0 100%; margin: 0; text-align: right; }
+
+/* the Overhaul card holds still between runs */
+.am-oh-pace.is-off { visibility: hidden; }
+.am-oh-pace { min-height: 38px; }
+.am-oh-a1, .am-oh-a2 { display: block; min-height: 17px; }
+.am-oh-a1[hidden], .am-oh-a2[hidden] { display: none; }
+.am-oh-next { min-height: 32px; }
 
 /* 34b-parts.css */
 /* idol — Automaton part screens (Legs / Spine / Head). Lane: panel-parts. Every selector is prefixed pp-.
@@ -4702,7 +4744,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 /* idol — the release version, shown in Settings and the dev benchmark. Bump with each tagged release. */
 (function (I) {
   'use strict';
-  I.VERSION = '0.3';
+  I.VERSION = '0.3.1';
 })(globalThis.IDOL = globalThis.IDOL || {});
 
 ;
@@ -14217,7 +14259,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     setText(D.goalName, g.name);
     setText(D.goalV, g.v || '');
     setText(D.goalSub, g.sub || '');
-    setHidden(D.goalSub, !g.sub);
+    if (D.goalSub.hidden) D.goalSub.hidden = false;   // the line keeps its place when it has nothing to say: the header must not change height
     setCls(box, 'is-ready', g.ready);
     setCls(box, 'is-bp', g.kind === 'part');
     setCls(box, 'is-notch', g.notches);
@@ -14699,9 +14741,15 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
      the first gear past the last shown one is the teaser. Gears past M.gearLimit show as sealed. */
   function layoutOf(s, M) {
     var gs = s.trains.main, n = gs.length, lim = M.gearLimit == null ? n : M.gearLimit, last = 0, i, out = [];
-    for (i = 0; i < n; i++) if (gs[i].lvl > 0 || I.sim.unlocked(s, 'main', i)) last = i;
+    /* A row that has once been shown keeps its place for good (s.seen['mech:gN']). Resets used to take the rows
+       away and automation brought them back seconds later, which moved the whole list under the player's finger. */
+    var seen = s.seen || (s.seen = {});
     for (i = 0; i < n; i++) {
-      var st = 'hidden', own = gs[i].lvl > 0 || I.sim.unlocked(s, 'main', i);
+      if (gs[i].lvl > 0 || I.sim.unlocked(s, 'main', i)) { last = i; if (!seen['mech:g' + i]) seen['mech:g' + i] = true; }
+      else if (seen['mech:g' + i]) last = i;
+    }
+    for (i = 0; i < n; i++) {
+      var st = 'hidden', own = gs[i].lvl > 0 || I.sim.unlocked(s, 'main', i) || !!seen['mech:g' + i];
       if (i >= lim) {
         if (i <= last || (i === last + 1 && i === lim)) st = 'sealed';
       } else if (own) st = 'active';
@@ -15032,7 +15080,11 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     });
     tp.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     r._temper = tp;
-    r._buyslot.parentNode.appendChild(tp);
+    /* the Level-up button and the Temper plate share one cell, so swapping them never changes the row's height */
+    var slots = el('div', 'mech-slots');
+    r._buyslot.parentNode.insertBefore(slots, r._buyslot);
+    slots.appendChild(r._buyslot);
+    slots.appendChild(tp);
 
     r._st = 'hidden'; r._slot = ''; r._metal = -1; r._mode = '';
     r._tpAt = 0; r._tpRev = -1; r._tpPct = null;
@@ -15125,29 +15177,37 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     var slot = atCap ? 'temper' : 'buy';          // a Star-Iron gear at its cap Tempers again (star ranks); before the Heart that button explains why it cannot
     if (r._slot !== slot) {
       r._slot = slot;
-      setHidden(r._buyslot, slot !== 'buy');
-      setHidden(r._temper, slot !== 'temper');
+      if (r._buyslot.hidden) r._buyslot.hidden = false;
+      if (r._temper.hidden) r._temper.hidden = false;
+      setCls(r._buyslot, 'is-off', slot !== 'buy');
+      setCls(r._temper, 'is-off', slot !== 'temper');
+      setAttr(r._buyslot, 'aria-hidden', slot !== 'buy' ? 'true' : 'false');
+      setAttr(r._temper, 'aria-hidden', slot !== 'temper' ? 'true' : 'false');
     }
-    if (slot === 'buy') r._buy.update(s);
-    else updateTemper(r, s, i, g);
+    if (slot === 'buy') {
+      r._buy.update(s);
+      /* fill the hidden Temper plate's text once per metal, so the shared cell has its full height from the start */
+      var pk = temper + '|' + (star > 0 ? 1 : 0);
+      if (r._tpPrime !== pk) { r._tpPrime = pk; updateTemper(r, s, i, g, true); }
+    } else updateTemper(r, s, i, g);
   }
 
-  function updateTemper(r, s, i, g) {
+  function updateTemper(r, s, i, g, prime) {
     var tp = r._temper, isStar = (g.temper || 0) >= maxTemper(), next = Math.min(maxTemper(), (g.temper || 0) + 1), star = g.star | 0;
     var nextName = isStar ? metalName(maxTemper()) + ' ' + starText(star + 1) : metalName(next);
     var lock = null;
     if (isStar) { try { lock = I.info(s, { k: 'temper', i: i }).locked || null; } catch (e0) { errOnce('info', e0); } if (lock && !(g.lvl >= I.sim.cap(s, i))) lock = null; }
     var gain = isStar ? (B.STAR_GAIN != null ? B.STAR_GAIN : B.TEMPER_GAIN) : B.TEMPER_GAIN;
     var mul = isStar ? (B.STAR_COST_MUL != null ? B.STAR_COST_MUL : B.TEMPER_COST_MUL) : B.TEMPER_COST_MUL;
-    setText(tp._next, '→ ' + nextName);
+    setText(tp._next, '→ ' + (isStar ? starText(star + 1) : nextName));   // a star rank changes no metal: the short form keeps this line on one row at every width
     setCls(tp, 'is-locked', !!lock);
     setAttr(tp, 'aria-disabled', lock ? 'true' : 'false');
     if (lock) setText(tp._l2, lock);
-    else setText(tp._l2, 'Level → ' + B.TEMPER_DROP + ' · Cap +' + B.TEMPER_CAP_ADD + ' · Gain ×' + fmt(gain) + (isStar ? '' : ' → ' + metalName(next)));
+    else setText(tp._l2, 'Level → ' + B.TEMPER_DROP + ' · Cap +' + B.TEMPER_CAP_ADD + ' · Gain ×' + fmt(gain));   // the same length for every metal: the title already names it, and a longer line wrapped at 360 px for some metals only
     setText(tp._l3, lock ? 'The Heart is the first part the Automaton builds.' : 'Every level then costs ×' + fmt(mul, { int: true }));
     setAttr(tp, 'data-n', String(next));
     var t = nowMs();
-    if (!lock && (r._tpRev !== s._rev || t - r._tpAt > 250)) {
+    if (!lock && !prime && (r._tpRev !== s._rev || t - r._tpAt > 250)) {
       r._tpRev = s._rev; r._tpAt = t;
       var p = null, u = 'Ticks/s';
       try {
@@ -15238,7 +15298,8 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     return c;
   }
   function updateRewind(s) {
-    var c = P.rw, T = s.tot.ticksRewind, show = !!T && T.gte(1e7);
+    /* once Rewinding has begun the card stays: hiding it after every Rewind changed the list's length each time */
+    var c = P.rw, T = s.tot.ticksRewind, show = (!!T && T.gte(1e7)) || (s.counts && s.counts.rewinds > 0);
     setHidden(c, !show);
     if (!show) return;
     var at = B.REWIND_AT || 1e10, hi = Math.log10(at), lo = hi - 4;
@@ -15724,6 +15785,10 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     R.trend = hero.querySelector('.ws-trend');
     R.peak = hero.querySelector('.ws-peak');
     R.timing = hero.querySelector('.ws-timing');
+    var swap = document.createElement('div');
+    swap.className = 'ws-swap';
+    R.req.parentNode.insertBefore(swap, R.req);
+    swap.appendChild(R.req); swap.appendChild(R.timing);
     R.gainTile = hero.querySelector('.ws-tile-gain');
     bindPlain(R.rw, onRewind);
     return hero;
@@ -15790,8 +15855,11 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     setText(R.gain, canR ? '+' + fmt(gain, { int: true }) : '+0');
     setCls(R.gainTile, 'is-ready', canR);
     setCls(R.hero, 'is-ready', canR);
-    setHidden(R.req, canR);
-    setHidden(R.timing, !canR);
+    /* the requirement bar and the timing tiles share one cell (see .ws-swap): the card keeps its height across Rewinds */
+    if (R.req.hidden) R.req.hidden = false;
+    if (R.timing.hidden) R.timing.hidden = false;
+    setCls(R.req, 'is-off', canR);
+    setCls(R.timing, 'is-off', !canR);
     if (!canR) {
       var T = s.tot.ticksRewind, need = B.REWIND_AT, f = 0;
       if (!T.isZero() && T.log10() > 0) f = clamp01(T.log10() / Math.log10(need));
@@ -16261,7 +16329,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     if (r.live) {
       var rd = on ? ohReadout(s) : { l1: '', l2: '', warn: '' };
       setText(r.al1, rd.l1); setHidden(r.al1, !rd.l1);
-      setText(r.al2, rd.l2); setHidden(r.al2, !rd.l2);
+      setText(r.al2, rd.l2); setHidden(r.al2, !(rd.l1 || rd.l2));   // the second line keeps its place while the readout shows, so it does not come and go each run
       setText(r.alw, rd.warn); setHidden(r.alw, !rd.warn);
       setHidden(r.live, !(rd.l1 || rd.l2 || rd.warn));
     }
@@ -16921,7 +16989,11 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     setText(O.next, next);
     /* pace of this run, so "Overhaul now or push on" can be judged, and how far the next part is at this pace */
     var showPace = can && L && L.bpRate && gain.m !== 0;
-    setHidden(O.pace, !showPace);
+    /* once Overhauls have begun the pace lines keep their place between runs (blank, not removed): the card must
+       not change height every time a run starts over */
+    var held = !showPace && s.counts && s.counts.overhauls > 0;
+    setHidden(O.pace, !showPace && !held);
+    setCls(O.pace, 'is-off', held);
     if (showPace) {
       var rate = L.bpRate(s), peak = L.bpPeak(s);
       setText(O.rate, fmt(rate) + ' Blueprints/min this run · best ' + fmt(peak.gt(rate) ? peak : rate) + '/min');
@@ -16945,7 +17017,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     setHidden(O.ledger, !(l1 || l2));
     var rd = ui.ohReadout ? ui.ohReadout(s) : null;
     setText(O.a1, rd ? rd.l1 : ''); setText(O.a2, rd ? rd.l2 : ''); setText(O.aw, rd ? rd.warn : '');
-    setHidden(O.a1, !(rd && rd.l1)); setHidden(O.a2, !(rd && rd.l2)); setHidden(O.aw, !(rd && rd.warn));
+    setHidden(O.a1, !rd); setHidden(O.a2, !rd); setHidden(O.aw, !(rd && rd.warn));   // both lines keep their place while the readout is on
     setHidden(O.auto, !(rd && (rd.l1 || rd.l2 || rd.warn)));
     setCls(O.btn, 'is-disabled', !can);
     setCls(O.btn, 'primary', false);

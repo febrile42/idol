@@ -410,3 +410,10 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 .ws-item-foot.is-long .ws-pct { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 6px; }
 .ws-item-foot.is-long .ws-pct em { text-align: right; white-space: normal; overflow-wrap: normal; }
 .ws-cost-amt { overflow: visible; }
+
+/* the Rewind card holds still: its two alternating blocks occupy one cell */
+.ws-swap { display: grid; align-items: center; }
+.ws-swap > * { grid-area: 1 / 1; min-width: 0; }
+.ws-swap > .is-off { visibility: hidden; pointer-events: none; }
+.ws-rw-main, .ws-rw-sub { min-height: 21px; }
+.ws-al-2 { min-height: 17px; }

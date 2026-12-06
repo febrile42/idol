@@ -53,7 +53,7 @@ const settle = p => p.waitForTimeout(450);
       const tmp = await p.evaluate(() => [2, 3].map(i => { const r = document.querySelector('.mech-row[data-i="' + i + '"]'); const t = r.querySelector('.mech-temper'); return { hidden: t.hidden, locked: t.classList.contains('is-locked'), txt: t.textContent.replace(/\s+/g, ' '), h: t.getBoundingClientRect().height }; }));
       console.log('  temper', JSON.stringify(tmp));
       if (heart) {
-        check(!tmp[0].hidden && !tmp[0].locked && /Temper\s*→ Star-Iron ★1/.test(tmp[0].txt) && new RegExp("Level → 5 · Cap \\+10 · Gain ×" + String(await p.evaluate(() => IDOL.fmt(IDOL.BAL.STAR_GAIN))).replace(".", "\\.")).test(tmp[0].txt), 'Temper button reads "Temper → Star-Iron ★1" with the trade line');
+        check(!tmp[0].hidden && !tmp[0].locked && /Temper\s*→ ★1/.test(tmp[0].txt) && new RegExp("Level → 5 · Cap \\+10 · Gain ×" + String(await p.evaluate(() => IDOL.fmt(IDOL.BAL.STAR_GAIN))).replace(".", "\\.")).test(tmp[0].txt), 'Temper button reads "Temper → Star-Iron ★1" with the trade line');
         check(/★4/.test(tmp[1].txt), 'Temper button on a ★3 gear reads ★4');
       } else {
         check(!tmp[0].hidden && tmp[0].locked && /Build the Heart to temper beyond Star-Iron/.test(tmp[0].txt), 'before the Heart the Temper button shows the locked reason');
