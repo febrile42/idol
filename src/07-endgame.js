@@ -48,7 +48,15 @@
       return null;
     }
     if (!(s.counts.awakens >= 1)) return 'Awaken once first';
+    /* tiers: a Dream may need other Dreams cleared first (BAL.DREAMS[].needDone). The lock applies only at the start: a Dream already underway runs on */
+    var need = def.needDone | 0;
+    if (need > 0 && doneCount(s, 'dream') < need) return 'Requires ' + need + (need === 1 ? ' Dream' : ' Dreams') + ' cleared';
     return null;
+  }
+  function doneCount(s, kind) {
+    var n = 0, done = boxOf(s, kind).done;
+    for (var k in done) if (done[k]) n++;
+    return n;
   }
 
   challenge.unlocked = function (s, kind, id) {
@@ -72,6 +80,15 @@
     return { def: def, done: false, locked: null };
   }
   challenge.reason = function (s, kind, id) { return startState(s, kind, id).locked; };
+  /* how many challenges of that kind could be started right now (not done, requirements met, nothing underway) */
+  challenge.open = function (s, kind) {
+    var list = listOf(kind), n = 0;
+    for (var k = 0; k < list.length; k++) {
+      var st = startState(s, kind, list[k].id);
+      if (st.def && !st.done && !st.locked) n++;
+    }
+    return n;
+  };
 
   /* the goal, as log10 Ticks, of a challenge def */
   challenge.goal = function (def) { return def.goalE; };
@@ -149,6 +166,10 @@
     var box = boxOf(s, act.kind);
     box.done[act.def.id] = true;
     box.active = null;
+    if (act.kind === 'dream') {
+      box.aw = (box.aw | 0) + 1;                      // Dreams cleared since the last real Awaken
+      box.at = s.built;                               // the goal strip points at another Dream until a part is built after this clear
+    }
     I.dirty(s);                                       // rules out, reward in
     I.emit('challenge', { type: 'done', kind: act.kind, id: act.def.id });
     if (act.kind === 'dream') checkLucid(s);

@@ -306,6 +306,18 @@
 .am-wv-slider::-webkit-slider-runnable-track { background: linear-gradient(90deg, #6e4612, #d9a441 0) no-repeat, linear-gradient(180deg, #0a0704, #2b1e10); background-size: var(--sp, 0%) 100%, 100% 100%; }
 .am-wv-scale { display: flex; justify-content: space-between; margin: -4px 4px 0; font-size: 10.5px; font-weight: 700; color: var(--ivory-3); }
 .am-wv-scale span { width: 0; display: flex; justify-content: center; }
+/* the next notch the Lungs have not reached: a plain line and a log bar */
+.am-wv-next { margin-top: 12px; }
+.am-wv-next[hidden] { display: none; }
+.am-wv-next-t { margin: 0 2px 5px; line-height: 1.35; color: var(--ivory-2); }
+.am-wv-next .progress { height: 6px; }
+.am-wv-next .progress > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #1f6a60, #7fe3d2); transition: width 400ms ease-out; }
+/* the Governor's own switch row, under the warp stats */
+.am-gov { margin-top: 12px; }
+.am-gov[hidden] { display: none; }
+.am-gov .am-bt-lab b { font-size: 17px; }
+.am-gov.is-locked .am-bt-sw { opacity: 0.5; }
+.am-bt.is-held { border-color: rgba(63, 184, 166, 0.7); }
 .am-wv-note { margin: 10px 2px 0; line-height: 1.4; }
 
 /* ---------- Left arm ---------- */
@@ -363,7 +375,13 @@
 /* pace of the current Overhaul run */
 .am-oh-pace { margin: 2px 0 10px; display: flex; flex-direction: column; gap: 3px; line-height: 1.35; }
 .am-oh-rate { color: var(--c-blueprints, #5aa9ff); font-weight: 600; }
-.am-oh-need { color: rgba(243, 233, 210, 0.78); }
+/* the Blueprint ledger and the auto-Overhaul readout on the Overhaul card */
+.am-oh-ledger { margin: 2px 0 10px; display: flex; flex-direction: column; gap: 3px; line-height: 1.4; color: rgba(243, 233, 210, 0.78); }
+.am-oh-auto { margin: 2px 0 10px; padding: 7px 9px; display: flex; flex-direction: column; gap: 2px; line-height: 1.4; border-radius: 9px; background: rgba(90, 169, 255, 0.07); border: 1px solid rgba(90, 169, 255, 0.2); color: var(--ivory-2); }
+.am-oh-auto-h { font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--c-blueprints, #5aa9ff); }
+.am-oh-a2 { color: var(--ivory-3); }
+.am-oh-aw { color: #f0b25a; font-weight: 600; }
+.am-oh-ledger[hidden], .am-oh-auto[hidden], .am-oh-ledger > [hidden], .am-oh-auto > [hidden] { display: none; }
 
 /* what a body resource keeps giving: one big figure, one line saying it keeps growing */
 .am-grow { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: linear-gradient(180deg, #0a0704, #1c140b); box-shadow: var(--sh-well); }

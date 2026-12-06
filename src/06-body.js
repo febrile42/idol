@@ -61,6 +61,7 @@
     if (s.res.blueprints.lt(cost)) return false;
     s.res.blueprints = s.res.blueprints.sub(cost);
     s.built++;
+    s.stats.bpBestPart = 0; s.stats.bpSpentPart = BN.ZERO;     // the goal strip's "best since the last part" and "spent since" start over
     var gears = s.trains[p.id];
     if (gears && gears.length && gears[0].lvl < 1) gears[0].lvl = 1;     // the new train's first gear starts turning
     I.dirty(s);
@@ -166,6 +167,23 @@
     return null;
   };
 
+  /* ---- the Governor (Right Arm, 4th Reach stage): holds time warp at what the Lungs sustain ---- */
+  var GOV_HOLDS = 'The Governor holds warp. Switch it off first.';
+  function govSwitch(s) { return !s.auto || !s.auto.warp || s.auto.warp.on !== false; }
+  function govActive(s, M) { return !!M.autoWarp && govSwitch(s) && has(s, LUNGS) && !M.noWarp; }
+  /* the Governor's state: { granted: the Reach is there (M.autoWarp), on: the player's switch, active: granted and on and a Lungs
+     and no Still Dream, sus: warpSustain now, holding: active and there is a notch to hold (sus >= 2) } */
+  body.governor = function (s) {
+    var M = I.mods(s), sus = body.warpSustain(s), active = govActive(s, M);
+    return { granted: !!M.autoWarp, on: govSwitch(s), active: active, sus: sus, holding: active && sus >= B.WARP_MIN };
+  };
+  /* warpSustain once per mods refresh (the hook reads it every step); the cache rides on the mods object like the tank's size */
+  function susCached(s, M) {
+    var v = M._ws;
+    if (v === undefined) v = M._ws = body.warpSustain(s);
+    return v;
+  }
+
   /* what the action would do: { on, factor } or null when refused */
   function warpTarget(s, a) {
     var cur = s.warp;
@@ -178,17 +196,26 @@
     if (on && cur.on && (!has(s, LUNGS) || I.mods(s).noWarp)) return null;
     return { on: on, factor: factor };
   }
+  /* the Governor holds warp: never off, never below what the Lungs sustain (a burst above it is the player's) */
+  function govRefuses(s, t) {
+    if (!t) return false;
+    var M = I.mods(s);
+    if (!govActive(s, M)) return false;
+    var sus = body.warpSustain(s);
+    return sus >= B.WARP_MIN && (!t.on || t.factor < sus);
+  }
   I.infos.warp = function (s, a) {
     var t = warpTarget(s, a || {});
     var locked = null;
-    if (!t) locked = body.warpLocked(s) || 'Time warp is unavailable';
+    if (t && govRefuses(s, t)) { t = null; locked = GOV_HOLDS; }
+    else if (!t) locked = body.warpLocked(s) || 'Time warp is unavailable';
     return { n: t ? 1 : 0, max: false, locked: locked };
   };
   I.costs.warp = function () { return null; };
-  I.cans.warp = function (s, a) { return !!warpTarget(s, a || {}); };
+  I.cans.warp = function (s, a) { var t = warpTarget(s, a || {}); return !!t && !govRefuses(s, t); };
   I.actions.warp = function (s, a) {
     var t = warpTarget(s, a);
-    if (!t) return false;
+    if (!t || govRefuses(s, t)) return false;
     s.warp.factor = t.factor;
     s.warp.on = t.on;
     I.dirty(s);
@@ -214,12 +241,31 @@
     return have.toNumber() / need;
   };
 
-  /* every step: burn Steam while warping, switch warp off when dry or illegal, then keep Steam inside the tank */
+  /* a new notch: the Lungs sustain a faster warp than they have this Awakening */
+  function announceNotch(s, factor, held) {
+    var w = s.warp;
+    var msg = (factor === B.WARP_MIN && !held) ? 'The Lungs sustain ×' + factor + ' time warp. Set it in the Lungs.'
+      : 'Your Lungs now sustain ×' + factor + '. ' + (held ? 'The Governor holds ×' + factor + '.' : w.on ? 'Time warp is at ×' + w.factor + '.' : 'Time warp is off.');
+    I.emit('warpNotch', { factor: factor, held: held, on: !!w.on, cur: w.factor, msg: msg });
+    I.emit('toast', { msg: msg });
+  }
+
+  /* every step: the Governor, the notch record, then burn Steam while warping, switch warp off when dry or illegal, and keep Steam inside the tank */
   function warpHook(s, dt) {
     var w = s.warp;
     var st = s.res.steam;
+    var M = I.mods(s);
+    var gov = govActive(s, M), sus = 1;
+    if (gov || (!s._offline && has(s, LUNGS) && !M.noWarp)) sus = susCached(s, M);
+    if (gov && sus >= B.WARP_MIN && (!w.on || w.factor < sus)) {          // off, or below what the Lungs sustain: set to it and switch on (a burst above it is left alone)
+      w.factor = sus; w.on = true;
+      I.dirty(s);
+    }
+    if (!s._offline && has(s, LUNGS) && !M.noWarp) {                      // notches are told on live steps only; offline growth is told as one on the first live step
+      if (w.best < 0) w.best = sus;                                       // a migrated save: read the record silently
+      else if (sus >= B.WARP_MIN && sus > w.best) { w.best = sus; announceNotch(s, sus, gov); }
+    }
     if (w.on) {
-      var M = I.mods(s);
       if (!has(s, LUNGS) || M.noWarp) {                    // Awaken took the Lungs, or a Dream forbids warp
         w.on = false;
         I.dirty(s);
@@ -228,9 +274,17 @@
         var need = body.warpDrain(w.factor) * dt;
         if (st.lt(need)) {
           st = s.res.steam = BN.ZERO;
-          w.on = false;
-          I.dirty(s);
-          if (!s._offline) I.emit('toast', { msg: 'The ' + PARTS[LUNGS].resName + ' has run dry. Time warp off.', kind: 'warn' });
+          if (gov && sus >= B.WARP_MIN) {                 // the Governor never lets a dry tank stop warp: back down to what the Lungs sustain
+            if (w.factor > sus) {
+              w.factor = sus;
+              I.dirty(s);
+              if (!s._offline) I.emit('toast', { msg: 'Steam ran low. Warp is back to ×' + sus + '.', kind: 'warn' });
+            }
+          } else {
+            w.on = false;
+            I.dirty(s);
+            if (!s._offline) I.emit('toast', { msg: 'The ' + PARTS[LUNGS].resName + ' has run dry. Time warp off.', kind: 'warn' });
+          }
         } else {
           st = s.res.steam = st.sub(need);
         }
@@ -239,6 +293,36 @@
     if (st.m !== 0) { var cap = body.steamCap(s); if (st.gt(cap)) s.res.steam = cap; }
   }
   I.hooks.step.push(warpHook);
+
+  function fmtP(x) {
+    try { if (I.fmt) return I.fmt(x); } catch (e) { /* fall through */ }
+    return String(BN.from(x).toNumber());
+  }
+  /* The standing warp chip: { f: the big text, sub: the small one, cls } from the Lungs on, null without them or while a Dream forbids
+     warp. cls 'off' ("Warp off" + "x4 sustained"), 'below' (on, under what the Lungs sustain), 'at' ("x4" + "held" by the Governor or
+     "sustained"), 'burst' (above it, paid from the tank: "x6" + "2.1e5 Steam"). Tapping it opens the Lungs. */
+  body.warpChip = function (s) {
+    if (!has(s, LUNGS) || I.mods(s).noWarp) return null;
+    var sus = body.warpSustain(s), w = s.warp, g = body.governor(s);
+    var sustained = sus >= B.WARP_MIN ? '×' + sus + ' sustained' : 'none sustained';
+    if (!w.on && sus < B.WARP_MIN) return null;          // nothing sustained and nothing running: no chip until the first notch
+    if (!w.on) return { f: 'Warp off', sub: sustained, cls: 'off' };
+    var f = '×' + w.factor;
+    if (w.factor < sus) return { f: f, sub: sustained, cls: 'below' };
+    if (w.factor === sus) return { f: f, sub: g.holding ? 'held' : 'sustained', cls: 'at' };
+    return { f: f, sub: fmtP(s.res.steam) + ' ' + PARTS[LUNGS].resName, cls: 'burst' };
+  };
+  /* the next notch the Lungs have not reached: { factor, drain: Steam/s it costs, rate: BN Steam/s now, frac: 0..1 how far the
+     breathing is from it (the bar is log: each notch is WARP_DRAIN_GROWTH x) }, or null when the Lungs sustain the fastest warp (or are absent) */
+  body.warpNext = function (s) {
+    if (!has(s, LUNGS)) return null;
+    var sus = body.warpSustain(s);
+    if (sus >= B.WARP_MAX) return null;
+    var next = sus >= B.WARP_MIN ? sus + 1 : B.WARP_MIN;
+    var drain = body.warpDrain(next), rate = body.steamRate(s);
+    var f = rate.m === 0 ? 0 : 1 + (rate.log10() - Math.log10(drain)) / Math.log10(B.WARP_DRAIN_GROWTH);
+    return { factor: next, drain: drain, rate: rate, frac: f < 0 ? 0 : (f > 1 ? 1 : f) };
+  };
 
   /* ====================================================================== */
   /* Mind (Head)                                                            */
@@ -288,7 +372,7 @@
   /* read-outs for the UI                                                   */
   /* ====================================================================== */
 
-  /* how many of BAL.REACH_AT (Auto-Temper, Auto-Rewind, Auto-Overhaul) Reach has crossed: 0..3 */
+  /* how many of BAL.REACH_AT (Auto-Temper, Auto-Rewind, the Governor, Auto-Overhaul) Reach has crossed: 0..4 */
   body.reachStage = function (s) {
     if (!has(s, RARM)) return 0;
     var l = s.res.reach.l1p(), n = 0;

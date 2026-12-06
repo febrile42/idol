@@ -1049,6 +1049,9 @@ body::before {
   gap: 6px;
   min-width: 0;
   overflow: hidden;
+  /* 8 px above and below, taken back by the margin: the clip box is 44 px tall, so a chip's 44 px hit area (::after) is not cut to 28 */
+  padding: 8px 0;
+  margin: -8px 0;
 }
 
 .hud-chip {
@@ -1069,7 +1072,10 @@ body::before {
   white-space: nowrap;
 }
 
-.hud-buff .ring { position: relative; display: block; width: 22px; height: 22px; }
+/* a buff chip gives way first when the row is short (two chips at 360-390 px beside the wordmark): its name ellipsizes, the ring stays */
+.hud-buff { flex: 0 1 auto; min-width: 0; }
+.hud-buff-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-buff .ring { position: relative; display: block; flex: none; width: 22px; height: 22px; }
 .hud-buff .ring svg { display: block; width: 22px; height: 22px; transform: rotate(-90deg); }
 .hud-buff .ring circle { fill: none; stroke-width: 2.6; }
 .hud-buff .ring-bg { stroke: rgba(217, 164, 65, 0.2); }
@@ -1088,7 +1094,15 @@ body::before {
 }
 .hud-warp .ico { width: 15px; height: 15px; }
 .hud-warp .warp-f { font-weight: 800; color: #d9fff7; }
-.hud-warp .warp-s { opacity: 0.8; }
+.hud-warp .warp-s { font-size: 10.5px; opacity: 0.8; }
+/* state: off (Lungs built, warp not running), below (under what the Lungs sustain), at (held or sustained), burst (running on the tank) */
+.hud-warp[data-k="off"] { border-color: rgba(138, 127, 102, 0.42); color: rgba(243, 233, 210, 0.62); background: linear-gradient(180deg, rgba(40, 32, 20, 0.88), rgba(18, 13, 8, 0.95)); }
+.hud-warp[data-k="off"] .warp-f { color: rgba(243, 233, 210, 0.78); font-weight: 700; }
+.hud-warp[data-k="below"] { border-color: rgba(217, 164, 65, 0.55); }
+.hud-warp[data-k="burst"] { border-color: rgba(244, 170, 90, 0.7); }
+.hud-warp[data-k="burst"] .warp-s { color: #f6c98a; opacity: 0.95; }
+.hud-warp.is-notch { animation: sh-warpnotch 2.6s ease-out 1; }
+@keyframes sh-warpnotch { 0%, 30% { box-shadow: 0 0 0 2px rgba(159, 230, 218, 0.85), 0 0 14px rgba(159, 230, 218, 0.7); } 100% { box-shadow: inset 0 1px 0 rgba(255, 236, 190, 0.1), 0 2px 6px rgba(0, 0, 0, 0.4); } }
 
 .hud-hero { display: flex; flex-direction: column; align-items: center; margin-top: 0; }
 
@@ -1636,22 +1650,31 @@ body.reduced-motion .hint[data-k] { animation: none; }
 .hud-warp::after, .chal-leave::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }
 
 /* ---------- the standing goal line ---------- */
+/* row 1: Next, the goal's name, its figure; row 2: one line of facts (11 px, never wraps); the bar sits under both */
 .goal {
-  position: relative; display: flex; align-items: baseline; gap: 8px; width: 100%;
-  margin: 6px 0 0; padding: 5px 2px 7px; min-height: 28px;
+  position: relative; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; row-gap: 1px; width: 100%;
+  margin: 6px 0 0; padding: 5px 2px 10px; min-height: 28px;
   background: none; border: 0; color: var(--sh-ivory-2, #cfc3a8); font: inherit; text-align: left; cursor: pointer;
 }
 .goal::after { content: ""; position: absolute; left: 0; right: 0; top: -8px; bottom: -8px; }   /* 44 px touch target */
 .goal-k { flex: 0 0 auto; font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(243, 233, 210, 0.5); }
-.goal-name { flex: 0 0 auto; font-family: var(--font-display, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif); font-size: 14px; font-weight: 700; color: var(--sh-gold-hi, #f4d27a); }
-.goal-g { flex: 1 1 auto; min-width: 0; font-size: 11px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: clip; color: rgba(243, 233, 210, 0.55); }
-.goal-v { flex: 0 0 auto; margin-left: auto; font-size: 12px; text-align: right; white-space: nowrap; color: rgba(243, 233, 210, 0.82); }
-@media (max-width: 399px) { .goal-g { display: none; } }
+.goal-name { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-display, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif); font-size: 14px; font-weight: 700; color: var(--sh-gold-hi, #f4d27a); }
+.goal-v { flex: 0 1 auto; min-width: 0; margin-left: auto; font-size: 12px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(243, 233, 210, 0.82); }
+.goal-sub { flex: 0 0 100%; min-width: 0; font-size: 11px; line-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(243, 233, 210, 0.58); }
+.goal-sub[hidden] { display: none; }
 .goal.is-bp .goal-v { color: var(--c-blueprints, #5aa9ff); }
 .goal.is-ready .goal-v { color: var(--sh-gold-hi, #f4d27a); font-weight: 700; }
-.goal-bar { position: absolute; left: 0; right: 0; bottom: 1px; height: 2px; border-radius: 2px; background: rgba(243, 233, 210, 0.12); overflow: hidden; }
-.goal-bar > i { display: block; height: 100%; transform-origin: 0 50%; transform: scaleX(0); background: linear-gradient(90deg, #8a5a1c, #f4d27a); transition: transform 300ms linear; }
-.goal.is-bp .goal-bar > i { background: linear-gradient(90deg, #2c5c99, #5aa9ff); }
+.goal-bar { position: absolute; left: 0; right: 0; bottom: 1px; height: 3px; border-radius: 2px; background: rgba(243, 233, 210, 0.12); overflow: hidden; }
+.goal-bar > i { position: absolute; inset: 0; display: block; transform-origin: 0 50%; transform: scaleX(0); transition: transform 300ms linear; }
+.goal-bar > .gh { background: rgba(244, 210, 122, 0.3); }
+.goal-bar > .fl { background: linear-gradient(90deg, #8a5a1c, #f4d27a); }
+.goal.is-bp .goal-bar > .gh { background: rgba(90, 169, 255, 0.32); }
+.goal.is-bp .goal-bar > .fl { background: linear-gradient(90deg, #2c5c99, #5aa9ff); }
+/* the 1/3 and 2/3 marks of a log-scale bar (each third is x10) */
+.goal-bar > u { display: none; position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(8, 5, 2, 0.75); box-shadow: 1px 0 0 rgba(243, 233, 210, 0.3); }
+.goal-bar > u:nth-of-type(1) { left: 33.333%; }
+.goal-bar > u:nth-of-type(2) { left: 66.666%; }
+.goal.is-notch .goal-bar > u { display: block; }
 .goal:active { opacity: 0.8; }
 
 /* 32-mech.css */
@@ -2530,6 +2553,12 @@ body.reduced-motion .mech-auto { transition: none; }
 .ws-arow.is-off .ws-arow-title { color: var(--ivory-2); }
 .ws-actl { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(217, 164, 65, 0.16); transition: opacity 160ms; }
 .ws-arow.is-off .ws-actl { opacity: 0.55; }
+.ws-step[hidden], .ws-chips[hidden], .ws-alive[hidden], .ws-al[hidden] { display: none; }
+/* what the auto-Overhaul is waiting for: plain lines, one amber warning */
+.ws-alive { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(90, 169, 255, 0.07); border: 1px solid rgba(90, 169, 255, 0.2); }
+.ws-al { margin: 0; font-size: 12px; line-height: 1.4; color: var(--ivory-2); overflow-wrap: anywhere; }
+.ws-al + .ws-al { margin-top: 2px; color: var(--ivory-3); }
+.ws-al-warn { color: #f0b25a !important; font-weight: 600; }
 .ws-seg { display: flex; width: 100%; }
 .ws-step { display: grid; grid-template-columns: 52px 1fr 52px; gap: 8px; align-items: center; }
 .ws-step-b {
@@ -2948,6 +2977,18 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 .am-wv-slider::-webkit-slider-runnable-track { background: linear-gradient(90deg, #6e4612, #d9a441 0) no-repeat, linear-gradient(180deg, #0a0704, #2b1e10); background-size: var(--sp, 0%) 100%, 100% 100%; }
 .am-wv-scale { display: flex; justify-content: space-between; margin: -4px 4px 0; font-size: 10.5px; font-weight: 700; color: var(--ivory-3); }
 .am-wv-scale span { width: 0; display: flex; justify-content: center; }
+/* the next notch the Lungs have not reached: a plain line and a log bar */
+.am-wv-next { margin-top: 12px; }
+.am-wv-next[hidden] { display: none; }
+.am-wv-next-t { margin: 0 2px 5px; line-height: 1.35; color: var(--ivory-2); }
+.am-wv-next .progress { height: 6px; }
+.am-wv-next .progress > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #1f6a60, #7fe3d2); transition: width 400ms ease-out; }
+/* the Governor's own switch row, under the warp stats */
+.am-gov { margin-top: 12px; }
+.am-gov[hidden] { display: none; }
+.am-gov .am-bt-lab b { font-size: 17px; }
+.am-gov.is-locked .am-bt-sw { opacity: 0.5; }
+.am-bt.is-held { border-color: rgba(63, 184, 166, 0.7); }
 .am-wv-note { margin: 10px 2px 0; line-height: 1.4; }
 
 /* ---------- Left arm ---------- */
@@ -3005,7 +3046,13 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 /* pace of the current Overhaul run */
 .am-oh-pace { margin: 2px 0 10px; display: flex; flex-direction: column; gap: 3px; line-height: 1.35; }
 .am-oh-rate { color: var(--c-blueprints, #5aa9ff); font-weight: 600; }
-.am-oh-need { color: rgba(243, 233, 210, 0.78); }
+/* the Blueprint ledger and the auto-Overhaul readout on the Overhaul card */
+.am-oh-ledger { margin: 2px 0 10px; display: flex; flex-direction: column; gap: 3px; line-height: 1.4; color: rgba(243, 233, 210, 0.78); }
+.am-oh-auto { margin: 2px 0 10px; padding: 7px 9px; display: flex; flex-direction: column; gap: 2px; line-height: 1.4; border-radius: 9px; background: rgba(90, 169, 255, 0.07); border: 1px solid rgba(90, 169, 255, 0.2); color: var(--ivory-2); }
+.am-oh-auto-h { font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--c-blueprints, #5aa9ff); }
+.am-oh-a2 { color: var(--ivory-3); }
+.am-oh-aw { color: #f0b25a; font-weight: 600; }
+.am-oh-ledger[hidden], .am-oh-auto[hidden], .am-oh-ledger > [hidden], .am-oh-auto > [hidden] { display: none; }
 
 /* what a body resource keeps giving: one big figure, one line saying it keeps growing */
 .am-grow { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: linear-gradient(180deg, #0a0704, #1c140b); box-shadow: var(--sh-well); }
@@ -3880,6 +3927,14 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   box-shadow: 0 8px 18px -8px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(205, 191, 255, 0.1);
 }
 .mg-dream.is-blocked { filter: saturate(0.7); }
+/* a tier header opens each group of the Dream menu */
+.mg-tier { margin: 8px 2px 0; font-size: 10.5px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #cdbfff; }
+.mg-tier:first-child { margin-top: 0; }
+.mg-tier.is-locked { color: var(--ivory-3); }
+.mg-limit { grid-column: 1 / -1; }
+.mg-limit[hidden] { display: none; }
+.mg-limit em { color: var(--c-sparks); }
+.mg-stat-s { display: block; margin-top: 4px; font-size: 11.5px; line-height: 1.35; color: var(--ivory-3); }
 .mg-dream.is-open { border-color: rgba(244, 210, 122, 0.45); }
 .mg-dream.is-active { border-color: rgba(127, 227, 210, 0.7); box-shadow: 0 8px 18px -8px rgba(0, 0, 0, 0.8), 0 0 26px -8px rgba(127, 227, 210, 0.6); }
 .mg-dream.is-done { border-color: rgba(205, 191, 255, 0.55); box-shadow: 0 8px 18px -8px rgba(0, 0, 0, 0.8), 0 0 24px -10px rgba(205, 191, 255, 0.55); }
@@ -4373,7 +4428,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       <div id="rate" class="hud-rate num"><b>0</b><span>Ticks/s</span></div>
     </div>
     <div id="currencies" class="hud-cur"></div>
-    <button id="goal" class="goal" type="button" hidden><span class="goal-k">Next</span><span class="goal-name"></span><span class="goal-g num"></span><span class="goal-v num"></span><i class="goal-bar"><i></i></i></button>
+    <button id="goal" class="goal" type="button" hidden><span class="goal-k">Next</span><span class="goal-name"></span><span class="goal-v num"></span><span class="goal-sub num"></span><i class="goal-bar"><i class="gh"></i><i class="fl"></i><u></u><u></u></i></button>
     <div id="challenge" class="chal" hidden></div>
   </header>
   <main id="stage">
@@ -4647,7 +4702,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 /* idol — the release version, shown in Settings and the dev benchmark. Bump with each tagged release. */
 (function (I) {
   'use strict';
-  I.VERSION = '0.2';
+  I.VERSION = '0.3';
 })(globalThis.IDOL = globalThis.IDOL || {});
 
 ;
@@ -4934,6 +4989,24 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   B.AUTO_GEAR_COST = [1, 4, 15, 50, 150, 1e3, 1e4, 1e5];             // Cogs, index = main gear
   B.AUTO_GLOBAL_COST = { bell: 25, ratchet: 50, oil: 100, esc: 200 }; // Cogs, by global id
   B.AUTO_INTERVAL = 0.25;     // seconds between auto-buyer passes before Grip (x M.autoInt), floor = one sim step
+  /* auto-Overhaul rule (CONTRACT section 6, "Auto-Overhaul"): the default 'goal' mode fires when the gain finishes the next part,
+     doubles the Blueprints held (AUTO_OH_DOUBLE x), or, once the run is AUTO_OH_PACE_MIN s old, Blueprints/min has fallen below
+     AUTO_OH_PACE_FRAC of this run's best. Time mode never goes under AUTO_OH_TIME_MIN s. The readout calls a wait "long" past
+     AUTO_OH_LONG x the median of the last AUTO_OH_RUNS auto-Overhaul run lengths (needs AUTO_OH_USUAL_MIN of them). */
+  B.AUTO_OH_DOUBLE = 2;
+  B.AUTO_OH_PACE_MIN = 120;
+  B.AUTO_OH_PACE_FRAC = 0.8;
+  B.AUTO_OH_TIME_MIN = 300;
+  B.AUTO_OH_LONG = 4;
+  B.AUTO_OH_RUNS = 10;
+  B.AUTO_OH_USUAL_MIN = 3;
+  /* the standing goal strip and the Overhaul pace line (L.nextGoal, L.bpPace) */
+  B.GOAL_BAR_ORDERS = 3;      // a Blueprint part bar spans the last 3 orders of magnitude below the price (each third is x10)
+  B.GOAL_SUB_MAX = 56;        // the strip's sub line drops any clause that would pass this many characters
+  B.PACE_WINDOW_SECS = 600;   // Blueprint pace is read over the last 10 minutes of play (if at least 2 Overhauls) ...
+  B.PACE_LAST_N = 5;          // ... or else over the last 5 Overhauls
+  B.OH_LOG_MAX = 20;          // Overhaul payouts remembered (stats.ohLog)
+  B.PACE_ETA_MAX = 86400;    // the pace line gives no ETA past a day (a straight line over a growing income: it would read as a promise)
 
   /* ---------- layer 2: Overhaul -> Blueprints -> body parts ---------- */
   B.OVERHAUL_AT_E = 40;       // log10 ticks earned this Overhaul. blueprints = floor( 10^((log10(T)-40)/BP_DIV) * M.blueprints )
@@ -4945,7 +5018,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     { id: 'larm',  name: 'Left Arm',  cost: 40,  res: 'grip',    resName: 'Grip',    blurb: 'A steadier Grip works the auto-buyers faster and bites more cascade teeth.' },
     { id: 'rarm',  name: 'Right Arm', cost: 600, res: 'reach',   resName: 'Reach',   blurb: 'Reach far enough and it Tempers, Rewinds and Overhauls for you, and draws more Blueprints.' },
     { id: 'legs',  name: 'Legs',      cost: 2e5, res: 'miles',   resName: 'Miles',   blurb: 'Walk the Miles to six Journeys; every Mile adds momentum to the gears.' },
-    { id: 'spine', name: 'Spine',     cost: 1e8, res: null,      resName: null,      blurb: 'Twenty-four Vertebrae that remember through every reset.' },
+    { id: 'spine', name: 'Spine',     cost: 1.5e8, res: null,      resName: null,      blurb: 'Twenty-four Vertebrae that remember through every reset.' },
     { id: 'head',  name: 'Head',      cost: 6e10, res: 'thought', resName: 'Thought', blurb: 'Tiny, frantic gears that think. Feed the Mind.' }
   ];
   function train(names, speed0, speedStep, cost0, costStep, growth) {
@@ -4992,7 +5065,8 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     { id: 'gripBulk',  when: function (s) { return s.built >= 3 && s.res.grip.l1p() >= 3; }, eff: [['autoBulk', function () { return 1; }]] },
     { id: 'reachTemper',   when: function (s) { return s.built >= 4 && s.res.reach.l1p() >= B.REACH_AT[0]; }, eff: [['autoTemper', function () { return 1; }]] },
     { id: 'reachRewind',   when: function (s) { return s.built >= 4 && s.res.reach.l1p() >= B.REACH_AT[1]; }, eff: [['autoRewind', function () { return 1; }]] },
-    { id: 'reachOverhaul', when: function (s) { return s.built >= 4 && s.res.reach.l1p() >= B.REACH_AT[2]; }, eff: [['autoOverhaul', function () { return 1; }]] },
+    { id: 'reachWarp',     when: function (s) { return s.built >= 4 && s.res.reach.l1p() >= B.REACH_AT[2]; }, eff: [['autoWarp', function () { return 1; }]] },
+    { id: 'reachOverhaul', when: function (s) { return s.built >= 4 && s.res.reach.l1p() >= B.REACH_AT[3]; }, eff: [['autoOverhaul', function () { return 1; }]] },
     { id: 'gripTeeth', when: function (s) { return s.built >= 3; }, eff: [['teeth', function (n, s) { return p(1 + s.res.grip.l1p(), B.GRIP_TEETH_POW); }]] },
     { id: 'reachBlueprints', when: function (s) { return s.built >= 4; }, eff: [['blueprints', function (n, s) { return p(1 + s.res.reach.l1p(), B.REACH_BP_POW); }]] },
     { id: 'milesMomentum', when: function (s) { return s.built >= 5; }, eff: [['speed', function (n, s) { return p(1 + s.res.miles.l1p(), B.MILES_SPEED_POW); }]] }
@@ -5000,8 +5074,8 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   B.GRIP_TEETH_POW = 1;       // Left Arm: cascade teeth x (1 + log10(1 + Grip))^GRIP_TEETH_POW
   B.REACH_BP_POW = 1;         // Right Arm: Blueprints x (1 + log10(1 + Reach))^REACH_BP_POW
   B.MILES_SPEED_POW = 1.5;    // Legs: gear speed x (1 + log10(1 + Miles))^MILES_SPEED_POW
-  B.REACH_AT = [1, 2, 4];     // log10 Reach needed for auto-Temper, auto-Rewind, auto-Overhaul (early: the Right Arm is the casual player's relief)
-  B.REACH_NAMES = ['Auto-Temper', 'Auto-Rewind', 'Auto-Overhaul'];
+  B.REACH_AT = [1, 2, 3, 4];  // log10(1 + Reach) needed for auto-Temper, auto-Rewind, the Governor (holds time warp), auto-Overhaul (early: the Right Arm is the casual player's relief)
+  B.REACH_NAMES = ['Auto-Temper', 'Auto-Rewind', 'Governor', 'Auto-Overhaul'];
 
   /* Legs: Journeys. atE = log10 Miles to unlock. goalE = log10 Ticks to reach inside the run. rules = mod overrides while active. */
   B.JOURNEYS = [
@@ -5052,7 +5126,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     { id: 'm7',  name: 'Breath',      desc: 'Steam ×10 and 8 more hours of offline time', cost: 1e31,  req: ['m4'],         x: 0, y: 3, eff: [['steam', function () { return 10; }], ['offlineHrs', function () { return 8; }]] },
     { id: 'm8',  name: 'Heartbeat',   desc: 'Pulse ×10',                                  cost: 1e33,  req: ['m4'],         x: 1, y: 3, eff: [['pulse', function () { return 10; }]] },
     { id: 'm9',  name: 'Obsession',   desc: 'Unspent Thought multiplies Ticks',           cost: 1e36, req: ['m5', 'm6'],   x: 2, y: 3, eff: [['tick', function (n, s) { return p(1 + s.res.thought.l1p(), 3); }]] },
-    { id: 'm10', name: 'Clarity',     desc: 'Body trains ×3 faster',                      cost: 1e39, req: ['m7', 'm8'],   x: 0, y: 4, eff: [['trainSpeed', function () { return 3; }]] },
+    { id: 'm10', name: 'Clarity',     desc: 'Body trains ×3 faster',                      cost: 2e40, req: ['m7', 'm8'],   x: 0, y: 4, eff: [['trainSpeed', function () { return 3; }]] },
     { id: 'm11', name: 'Genius',      desc: 'Multiplier gain ×1000; gear caps +10',       cost: 1e41, req: ['m9', 'm10'],  x: 1, y: 4, eff: [['gain', function () { return 1e3; }], ['capAdd', function () { return 10; }]] },
     { id: 'm12', name: 'Self',        desc: 'Ticks ×1e30. The last thought before waking.', cost: 1e48, req: ['m11'],      x: 1, y: 5, eff: [['tick', function () { return 1e30; }]] }
   ];
@@ -5069,18 +5143,22 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     { id: 'hare',   name: 'Hare',   cost: 128, desc: 'Never still. The whole mechanism runs ×3 faster, forever.',                       eff: [['gameSpeed', function () { return 3; }]] },
     { id: 'whale',  name: 'Whale',  cost: 400, desc: 'Vast and slow. Sparks ×5, and every Spark you have ever struck multiplies Ticks.', eff: [['sparks', function () { return 5; }], ['tick', function (n, s) { return s.tot.sparks.add(1).pow(B.WHALE_POW); }]] }
   ];
-  /* Dreams: started from the Menagerie after the first Awaken. Clearing = reaching goalE Ticks inside the Dream. Each clear: Sparks ×2 plus eff. */
+  /* Dreams, in menu (tier) order: started from the Menagerie after the first Awaken. Clearing = reaching goalE Ticks inside the Dream. Each clear: every later Awaken pays Sparks ×2, plus eff.
+     goalE retuned in v0.3 for players who chain Dreams (PACING.md "v0.3"): One Hand 170 -> 205, Silence 75 -> 77, Stillness 100 -> 104,
+     Lead 215 -> 230, Rust 210 -> 215. Silence and Stillness are steep: a few more orders turn them into multi-hour plateaus. */
   B.DREAMS = [
-    { id: 'd1', name: 'Dream of Rust',      rule: 'Every payout is raised to the power 0.75.',          goalE: 210, rules: [['tickPow', 0.75]],                                     reward: 'Ticks ×1e10',             eff: [['tick', function () { return 1e10; }]] },
-    { id: 'd2', name: 'Dream of Silence',   rule: 'No Bell Cams, Ratchets, Oil or Escapements.',        goalE: 75, rules: [['noGlobals', 1]],                                      reward: 'Ticks ×1e6',              eff: [['tick', function () { return 1e6; }]] },
-    { id: 'd3', name: 'Dream of One Hand',  rule: 'No automation of any kind.',                         goalE: 170, rules: [['noAuto', 1]],                                         reward: 'The whole mechanism ×1.5 faster', eff: [['gameSpeed', function () { return 1.5; }]] },
-    { id: 'd4', name: 'Dream of Fog',       rule: 'No Workshop. No Chambers.',                          goalE: 67, rules: [['noWorkshop', 1], ['noChambers', 1]],                  reward: 'Cogs ×1e6',               eff: [['cogs', function () { return 1e6; }]] },
-    { id: 'd5', name: 'Dream of the Small', rule: 'Only 4 gears turn, and body trains have 3.',         goalE: 90, rules: [['gearLimit', 4], ['trainGearLimit', 3]],               reward: 'Gear caps +10',           eff: [['capAdd', function () { return 10; }]] },
-    { id: 'd6', name: 'Dream of Lead',      rule: 'Every gear cost is squared.',                        goalE: 215, rules: [['costPow', 2]],                                        reward: 'Blueprints ×100',         eff: [['blueprints', function () { return 100; }]] },
-    { id: 'd7', name: 'Dream of Stillness', rule: 'No cascade teeth. No Overwind. No time warp.',       goalE: 100, rules: [['noTeeth', 1], ['noOverwind', 1], ['noWarp', 1]],      reward: 'Cascade teeth ×1000',     eff: [['teeth', function () { return 1e3; }]] },
-    { id: 'd8', name: 'Dream of Waking',    rule: 'Rust and Lead together, with no Menagerie and no Journey rewards.', goalE: 150, rules: [['tickPow', 0.75], ['costPow', 2], ['noMenagerie', 1], ['noJourneyRewards', 1]], reward: 'Sparks ×10', eff: [['sparks', function () { return 10; }]] }
+    { id: 'd3', needDone: 0, name: 'Dream of One Hand',  rule: 'No automation of any kind.',                         goalE: 205, rules: [['noAuto', 1]],                                         reward: 'The whole mechanism ×1.5 faster', eff: [['gameSpeed', function () { return 1.5; }]] },
+    { id: 'd2', needDone: 0, name: 'Dream of Silence',   rule: 'No Bell Cams, Ratchets, Oil or Escapements.',        goalE: 77, rules: [['noGlobals', 1]],                                      reward: 'Ticks ×1e6',              eff: [['tick', function () { return 1e6; }]] },
+    { id: 'd7', needDone: 2, name: 'Dream of Stillness', rule: 'No cascade teeth. No Overwind. No time warp.',       goalE: 104, rules: [['noTeeth', 1], ['noOverwind', 1], ['noWarp', 1]],      reward: 'Cascade teeth ×1000',     eff: [['teeth', function () { return 1e3; }]] },
+    { id: 'd5', needDone: 2, name: 'Dream of the Small', rule: 'Only 4 gears turn, and body trains have 3.',         goalE: 90, rules: [['gearLimit', 4], ['trainGearLimit', 3]],               reward: 'Gear caps +10',           eff: [['capAdd', function () { return 10; }]] },
+    { id: 'd4', needDone: 2, name: 'Dream of Fog',       rule: 'No Workshop. No Chambers.',                          goalE: 67, rules: [['noWorkshop', 1], ['noChambers', 1]],                  reward: 'Cogs ×1e6',               eff: [['cogs', function () { return 1e6; }]] },
+    { id: 'd6', needDone: 2, name: 'Dream of Lead',      rule: 'Every gear cost is squared.',                        goalE: 230, rules: [['costPow', 2]],                                        reward: 'Blueprints ×100',         eff: [['blueprints', function () { return 100; }]] },
+    { id: 'd1', needDone: 6, name: 'Dream of Rust',      rule: 'Every payout is raised to the power 0.75.',          goalE: 215, rules: [['tickPow', 0.75]],                                     reward: 'Ticks ×1e10',             eff: [['tick', function () { return 1e10; }]] },
+    { id: 'd8', needDone: 6, name: 'Dream of Waking',    rule: 'Rust and Lead together, with no Menagerie and no Journey rewards.', goalE: 150, rules: [['tickPow', 0.75], ['costPow', 2], ['noMenagerie', 1], ['noJourneyRewards', 1]], reward: 'Sparks ×10', eff: [['sparks', function () { return 10; }]] }
   ];
-  B.DREAM_SPARK_MULT = 2;     // per Dream cleared
+  B.DREAM_SPARK_MULT = 2;     // per Dream cleared: every LATER Awaken strikes this many times the Sparks (a clear strikes none itself)
+  /* Dream tiers: the menu is in tier order and a Dream's `needDone` is how many Dreams must be cleared before it can be started
+     (locks apply only at start). 0: open after the first Awaken, 2: open at 2 Dreams cleared, 6: open at 6 Dreams cleared. */
   B.TEASERS = [
     { id: 'clocktower', name: 'Clocktower', hint: 'Beyond Lucid, something far larger is keeping time.', req: 'Requires 1e1000 Ticks' },
     { id: 'orrery',     name: 'Orrery',     hint: 'The stars are gears too.',                             req: '???' }
@@ -5114,7 +5192,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     startTicks: ['max', 0], startCogs: ['max', 0], startGears: ['max', 0], keepLvl: ['max', 0],
     capAdd: ['add', 0], offlineHrs: ['add', 0], owDur: ['add', 0], oilBase: ['add', 0],
     owPow: ['nmul', 1], goldFreq: ['nmul', 1], goldDur: ['nmul', 1], steamCap: ['nmul', 1], autoInt: ['nmul', 1], gameSpeed: ['nmul', 1],
-    autoGears: ['flag', 0], autoGlobals: ['flag', 0], autoTemper: ['flag', 0], autoRewind: ['flag', 0], autoOverhaul: ['flag', 0],
+    autoGears: ['flag', 0], autoGlobals: ['flag', 0], autoTemper: ['flag', 0], autoRewind: ['flag', 0], autoWarp: ['flag', 0], autoOverhaul: ['flag', 0],
     autoTrains: ['flag', 0], autoParts: ['flag', 0], autoBulk: ['flag', 0],
     keepGlobals: ['flag', 0], keepTemper: ['flag', 0], keepWorkshop: ['flag', 0], keepMind: ['flag', 0], keepSpine: ['flag', 0], keepChambers: ['flag', 0], keepWorkshopAw: ['flag', 0],
     /* challenge rules */
@@ -5239,7 +5317,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 
   /* ---------- fresh state ---------- */
   function newGear(lvl) {
-    return { lvl: lvl, teeth: BN.ZERO, mult: BN.ONE, revs: BN.ZERO, phase: 0, temper: 0, star: 0 };
+    return { lvl: lvl, teeth: BN.ZERO, mult: BN.ONE, revs: BN.ZERO, phase: 0, temper: 0, star: 0, tr: 0 };   // tr: Tempered / star-ranked this run (keeps the next gear open)
   }
   function newTrain(n, firstLvl) {
     var t = [];
@@ -5260,7 +5338,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     var trains = { main: newTrain(B.GEARS.length, 1) };
     for (var id in B.TRAINS) trains[id] = newTrain(B.TRAINS[id].length, 0);
     return {
-      v: 1,
+      v: 2,
       time: { created: nowMs, lastSave: nowMs, lastSeen: nowMs, played: 0, rewind: 0, overhaul: 0, awaken: 0 },
       res: { ticks: BN.ZERO, cogs: BN.ZERO, blueprints: BN.ZERO, sparks: BN.ZERO, pulse: BN.ZERO, steam: BN.ZERO,
              grip: BN.ZERO, reach: BN.ZERO, miles: BN.ZERO, thought: BN.ZERO },
@@ -5275,10 +5353,10 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       autoOwn: I.newAutoOwn(),
       built: 0,
       chambers: [0, 0, 0, 0],
-      warp: { on: false, factor: 2 },
+      warp: { on: false, factor: 2, best: 0 },          // best: highest warp factor the Lungs have sustained this Awakening (-1: not yet read, see 10-save migration)
       mind: {},
       journeys: { done: {}, active: null },
-      dreams: { done: {}, active: null },
+      dreams: { done: {}, active: null, aw: 0, at: 0 },   // aw: Dreams cleared since the last real Awaken; at: parts built at the last clear
       creatures: {},
       lucid: false,
       counts: { rewinds: 0, overhauls: 0, awakens: 0, golden: 0, overwinds: 0, tempers: 0 },
@@ -5286,12 +5364,14 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
         gearOn: B.GEARS.map(function () { return true; }),            // the player's per-item switches: never reset
         globalOn: { bell: true, ratchet: true, oil: true, esc: true },
         gears: { on: true, t: 0 }, globals: { on: true, t: 0 }, temper: { on: true }, trains: { on: true, t: 0 }, parts: { on: true },
-        rewind: { on: false, mode: 'gain', value: 2 }, overhaul: { on: false, mode: 'gain', value: 2 }
+        rewind: { on: false, mode: 'gain', value: 2 }, overhaul: { on: false, mode: 'goal', value: 2 },
+        warp: { on: true }                                            // the Governor's switch (needs M.autoWarp)
       },
       buyMode: 1,
       golden: { next: 150, life: 0 },
       buffs: [],
-      stats: { graph: [], bestRateE: 0, fastRewind: 0, fastOverhaul: 0, fastAwaken: 0, maxTicksE: 0, bpPeak: 0, heartRevs: BN.ZERO },
+      stats: { graph: [], bestRateE: 0, fastRewind: 0, fastOverhaul: 0, fastAwaken: 0, maxTicksE: 0, bpPeak: 0, heartRevs: BN.ZERO,
+               bpBestPart: 0, awBestE: 0, bpSpentPart: BN.ZERO, ohLog: [], ohRuns: [] },
       settings: { sound: true, volume: 0.7, haptics: true, notation: 'suffix', reducedMotion: false },
       seen: {},
       dev: { speed: 1 }
@@ -5460,10 +5540,21 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     var gears = s.trains[t];
     return !!gears && i >= 0 && i < limitOf(s, t, I.mods(s));
   }
+  /* Is gear i of train t open to buy? Once earned, a gear's unlock sticks for the run: a Temper (or star rank) drops the previous
+     gear back to TEMPER_DROP, and that must not shut the door on a gear not yet owned. Open when any of:
+       - it is the first gear, or it is already owned (lvl > 0), on every train;
+       - main: the previous gear is at UNLOCK_LVL, or it was Tempered / star-ranked in THIS run (g.tr; a Temper needs the cap, so
+         it reached UNLOCK_LVL this run). The flag, not g.temper: a Temper kept through a keepTemper Rewind was earned last run,
+         and must not open the successor at level 1 while the teaser still says level 10;
+       - body trains: the previous gear is at TRAIN_UNLOCK_LVL (they have no Temper). */
   function unlocked(s, t, i) {
     if (i === 0) return true;
     var gears = s.trains[t];
-    return !!gears && i < gears.length && gears[i - 1].lvl >= (t === 'main' ? B.UNLOCK_LVL : B.TRAIN_UNLOCK_LVL);
+    if (!gears || !(i < gears.length)) return false;
+    if (gears[i].lvl > 0) return true;
+    var prev = gears[i - 1];
+    if (t !== 'main') return prev.lvl >= B.TRAIN_UNLOCK_LVL;
+    return prev.lvl >= B.UNLOCK_LVL || (prev.lvl > 0 && !!prev.tr);
   }
   function capOf(g, M) { return B.BASE_CAP + B.TEMPER_CAP_ADD * (g ? g.temper + (g.star | 0) : 0) + M.capAdd; }
   function cap(s, i) { return capOf(s.trains.main[i], I.mods(s)); }
@@ -5911,17 +6002,14 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     var p = gearPlan(s, t, a.i, wantOf(s, a));
     if (p.locked || p.max || p.n <= 0) return false;
     var gears = s.trains[t], g = gears[a.i];
-    var before = g.lvl;
+    var next = a.i + 1 < gears.length ? a.i + 1 : -1;
+    var wasOpen = next < 0 || unlocked(s, t, next);            // gearUnlock is a false -> true change, not "the previous gear crossed the threshold"
     s.res[p.res] = s.res[p.res].sub(p.cost);
     g.lvl += p.n;
+    if (t !== 'main') s.stats.bpSpentPart = s.stats.bpSpentPart.add(p.cost);       // Blueprints put into body trains since the last part (the goal strip says so)
     I.dirty(s);
     I.emit('buy', { k: 'gear', t: t, i: a.i, n: p.n });
-    var thr = t === 'main' ? B.UNLOCK_LVL : B.TRAIN_UNLOCK_LVL;
-    if (before < thr && g.lvl >= thr) {
-      var outer = true;
-      for (var j = a.i + 1; j < gears.length; j++) if (gears[j].lvl > 0) { outer = false; break; }
-      if (outer && a.i + 1 < gears.length && usable(s, t, a.i + 1)) I.emit('gearUnlock', { t: t, i: a.i + 1 });
-    }
+    if (!wasOpen && unlocked(s, t, next) && usable(s, t, next)) I.emit('gearUnlock', { t: t, i: next });
     return p.n;
   };
 
@@ -5949,6 +6037,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     var g = s.trains.main[a.i];
     g.lvl = tempDrop(I.mods(s));
     if (g.temper >= B.MAX_TEMPER) g.star = (g.star | 0) + 1; else g.temper++;
+    g.tr = 1;                                          // Tempered this run: its successor stays open (see unlocked)
     s.counts.tempers++;
     I.dirty(s);
     I.emit('temper', { i: a.i, tier: g.temper, star: g.star | 0 });
@@ -6178,6 +6267,18 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     return BN.from(x).log10() < 6 ? String(BN.from(x).toNumber()) : BN.from(x).toJSON();
   }
   function num(x, dflt) { x = +x; return x === x ? x : dflt; }
+  /* player-facing numbers follow the player's notation (I.fmt reads settings); times use I.fmtTime. Both fall back when the
+     format module is not loaded (the DOM-free tests load 05 alone). */
+  function fmtP(x, o) {
+    try { if (I.fmt) return I.fmt(x, o); } catch (e) { /* fall through */ }
+    return fmtSafe(x);
+  }
+  function fmtT(secs) {
+    try { if (I.fmtTime) return I.fmtTime(secs); } catch (e) { /* fall through */ }
+    return Math.round(secs) + 's';
+  }
+  function log10of(x) { return x.m === 0 ? 0 : x.log10(); }
+  function clamp01(x) { return x !== x ? 0 : (x < 0 ? 0 : (x > 1 ? 1 : x)); }
   /* BN arithmetic carries float noise in the mantissa (87 - 27 = 59.99999999999999); currencies that are whole
      numbers by design are snapped back to the integer when they are small enough for that to be exact */
   function snap(x) {
@@ -6229,7 +6330,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   /* ====================================================================== */
 
   function zeroGear(g, lvl, temper, star) {
-    g.lvl = lvl; g.teeth = ZERO; g.mult = ONE; g.revs = ZERO; g.temper = temper; g.star = star | 0;   // phase is kept: the picture does not snap
+    g.lvl = lvl; g.teeth = ZERO; g.mult = ONE; g.revs = ZERO; g.temper = temper; g.star = star | 0; g.tr = 0;   // phase is kept: the picture does not snap
   }
 
   /* Rewind-style reset of the main train, globals, crank/overwind. `keeps` applies the Rewind keeps (M.keepLvl etc.);
@@ -6301,6 +6402,10 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     var gain = noGain ? ZERO : (tier === 'rewind' ? L.cogGain(s) : tier === 'overhaul' ? L.bpGain(s) : L.sparkGain(s));
     var elapsed = tier === 'rewind' ? T.rewind : tier === 'overhaul' ? T.overhaul : T.awaken;
     var prevOverhauls = C.overhauls;
+    /* the Ticks record of this Awakening is read before the wipe: an offline step can reset inside one step, so the 1 Hz sampler alone would miss it */
+    var tkE = log10of(s.res.ticks);
+    if (tkE > St.awBestE) St.awBestE = tkE;
+    if (tier !== 'rewind') St.bpPeak = 0;               // a new Overhaul run: its best Blueprints/min starts over (paceStep also notices the clock restarting)
 
     /* every tier: the main train goes back to the start */
     resetMainTrain(s, M, tier === 'rewind');
@@ -6337,11 +6442,24 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
         C.overhauls++;
         if (!St.fastOverhaul || elapsed < St.fastOverhaul) St.fastOverhaul = elapsed;
         I.sim.addRes(s, 'blueprints', gain);
+        if (gain.m !== 0) {                                   // the payout record since the last part, and the ledger the hub's pace line reads
+          var ge = gain.log10();
+          if (ge > St.bpBestPart) St.bpBestPart = ge;
+          St.ohLog.push([T.played, ge]);
+          if (St.ohLog.length > B.OH_LOG_MAX) St.ohLog.splice(0, St.ohLog.length - B.OH_LOG_MAX);
+        }
       } else {
         C.awakens++;
         if (!St.fastAwaken || elapsed < St.fastAwaken) St.fastAwaken = elapsed;
         I.sim.addRes(s, 'sparks', gain);
       }
+    }
+    /* every Awaken-tier reset (a Dream's entry and exit too) starts a new Awakening's records; only a real Awaken ends the Dream chain */
+    if (tier === 'awaken') {
+      St.bpBestPart = 0; St.awBestE = 0; St.bpSpentPart = ZERO; St.ohLog = [];
+      s.warp.best = 0;
+      if (!noGain) s.dreams.aw = 0;
+      s.dreams.at = 0;
     }
     /* the Pawl is never cleared: it is kept forever once counts.rewinds >= 1, and the first Rewind bumps that itself */
     s.res.cogs = snap(s.res.cogs); s.res.blueprints = snap(s.res.blueprints); s.res.sparks = snap(s.res.sparks);
@@ -6583,14 +6701,19 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       return true;
     }
     var cfg = s.auto && s.auto[a.key], patch = a.patch;
+    if (a.key === 'warp' && cfg && (patch === undefined || patch === null)) { cfg.on = !cfg.on; return true; }   // the Governor's switch: no patch toggles it
     if (!cfg || !patch || typeof patch !== 'object') return false;
     if ('on' in patch) cfg.on = !!patch.on;
     if (a.key === 'rewind' || a.key === 'overhaul') {
-      if (patch.mode === 'gain' || patch.mode === 'time') cfg.mode = patch.mode;
+      /* 'goal' is the Overhaul's own rule; Rewind has gain and time only */
+      if (patch.mode === 'gain' || patch.mode === 'time' || (patch.mode === 'goal' && a.key === 'overhaul')) cfg.mode = patch.mode;
       if ('value' in patch) {
         var v = +patch.value;
         if (v === v && v > 0 && v < Infinity) cfg.value = v;
       }
+      /* an Overhaul every few seconds soft-locks the run before the Legs: in time mode the interval never goes under AUTO_OH_TIME_MIN
+         (checked after the mode switch as well, so changing to 'time' with a leftover gain multiplier lands on the floor) */
+      if (a.key === 'overhaul' && cfg.mode === 'time' && !(cfg.value >= B.AUTO_OH_TIME_MIN)) cfg.value = B.AUTO_OH_TIME_MIN;
     }
     return true;
   };
@@ -6670,19 +6793,94 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     for (var i = 0; i < gears.length; i++) if (gears[i].lvl > 0) I.act(s, { k: 'temper', i: i });
   }
 
+  /* Blueprints the next part costs, or null when the body is complete */
+  function nextPartCost(s) {
+    if (s.built >= B.PARTS.length) return null;
+    return (I.body && I.body.partCost) ? BN.from(I.body.partCost(s.built)) : BN.from(B.PARTS[s.built].cost);
+  }
+  function median(a) {
+    var b = a.slice().sort(function (x, y) { return x - y; }), n = b.length;
+    return n % 2 ? b[(n - 1) >> 1] : (b[n / 2 - 1] + b[n / 2]) / 2;
+  }
+
+  /* The auto-Overhaul rule, for the engine and for the Workshop's live readout (one source, so the line can never disagree
+     with what fires). { mode: 'goal'|'gain'|'time',
+       state: 'off' (switch off, or no Governor-grade Reach yet) | 'journey' | 'early' (run younger than 0.5 s) | 'locked' (cannot Overhaul
+              yet) | 'cap' (Ticks at the limit and Awaken ready: auto-Overhaul holds, every mode) | 'wait' | 'due',
+       due, gain: BN (this run's payout), held: BN, value: the gain multiplier / seconds as set,
+       firesAt: BN | null (the payout at which it fires: goal: the part shortfall or double the Blueprints held, whichever is less;
+                gain: value x held, at least 1; null in time mode), firesWhy: 'part'|'double'|'gain'|null, partName: the next part's name | null,
+       pace: this run's Blueprints/min over its best (0..) | null, paceIn: seconds until the pace check starts | null (goal mode only),
+       timeLeft: seconds to the timed Overhaul | null, clock: seconds this run, usual: median of the last auto-Overhaul run lengths | null
+       (needs AUTO_OH_USUAL_MIN), long: this run is longer than AUTO_OH_LONG x usual } */
+  L.ohRule = function (s) {
+    var cfg = s.auto.overhaul, M = I.mods(s), St = s.stats;
+    var mode = (cfg.mode === 'time' || cfg.mode === 'gain') ? cfg.mode : 'goal';
+    var value = num(cfg.value, 0);
+    var clock = s.time.overhaul, held = s.res.blueprints;
+    var can = L.canOverhaul(s), gain = can ? L.bpGain(s) : ZERO;
+    var cost = nextPartCost(s);
+    var short = (cost && held.lt(cost)) ? snap(cost.sub(held)) : null;
+    var dbl = held.mul(B.AUTO_OH_DOUBLE).max(1);
+    var r = { mode: mode, state: 'wait', due: false, gain: gain, held: held, value: value, firesAt: null, firesWhy: null,
+              partName: cost ? B.PARTS[s.built].name : null, pace: null, paceIn: null, timeLeft: null, clock: clock, usual: null, long: false };
+    var runs = St.ohRuns || [];
+    if (runs.length >= B.AUTO_OH_USUAL_MIN) {
+      r.usual = median(runs);
+      r.long = r.usual > 0 && clock > B.AUTO_OH_LONG * r.usual;
+    }
+    var due = false;
+    if (mode === 'time') {
+      r.timeLeft = value > 0 ? Math.max(0, value - clock) : null;
+      due = value > 0 && clock >= value;
+    } else if (mode === 'gain') {
+      r.firesAt = BN.from(value > 0 ? value : 0).mul(held).max(1);
+      r.firesWhy = 'gain';
+      due = gain.gte(r.firesAt);
+    } else {
+      /* goal: (a) the gain finishes the next part, (b) it doubles what is held, (c) the pace has dropped */
+      var peak = L.bpPeak(s), rate = (clock > 1 && can) ? gain.mul(60 / clock) : ZERO;
+      var havePeak = peak.m !== 0;
+      r.pace = havePeak ? rate.div(peak).toNumber() : null;
+      r.paceIn = clock < B.AUTO_OH_PACE_MIN ? B.AUTO_OH_PACE_MIN - clock : 0;
+      if (short && short.lte(dbl)) { r.firesAt = short; r.firesWhy = 'part'; } else { r.firesAt = dbl; r.firesWhy = 'double'; }
+      due = (!!cost && !!short && held.add(gain).gte(cost)) ||
+            gain.gte(dbl) ||
+            (havePeak && clock >= B.AUTO_OH_PACE_MIN && rate.lt(peak.mul(B.AUTO_OH_PACE_FRAC)));
+    }
+    if (!cfg.on || !M.autoOverhaul) r.state = 'off';
+    else if (s.journeys.active) r.state = 'journey';
+    else if (clock < MIN_RUN) r.state = 'early';
+    else if (!can) r.state = 'locked';
+    else if (L.canAwaken(s) && !s.lucid) r.state = 'cap';
+    else r.state = due ? 'due' : 'wait';
+    r.due = r.state === 'due';
+    return r;
+  };
+
   /* fire the player's auto-Rewind / auto-Overhaul if its condition holds; true when a reset happened */
   function autoReset(s, tier) {
+    if (tier === 'overhaul') {
+      if (s.time.overhaul < MIN_RUN || !L.canOverhaul(s)) return false;       // the cheap exits first: this runs every automation pass
+      var rule = L.ohRule(s);
+      if (rule.state !== 'due') return false;
+      var runLen = s.time.overhaul;
+      if (!I.act(s, { k: 'overhaul' })) return false;
+      var runs = s.stats.ohRuns;
+      runs.push(runLen);
+      if (runs.length > B.AUTO_OH_RUNS) runs.splice(0, runs.length - B.AUTO_OH_RUNS);
+      return true;
+    }
     var cfg = s.auto[tier];
-    var clock = tier === 'rewind' ? s.time.rewind : s.time.overhaul;
+    var clock = s.time.rewind;
     if (clock < MIN_RUN) return false;
-    if (!(tier === 'rewind' ? L.canRewind(s) : L.canOverhaul(s))) return false;
+    if (!L.canRewind(s)) return false;
     var value = num(cfg.value, 0);
     if (cfg.mode === 'time') {
       if (!(value > 0) || clock < value) return false;
     } else {
-      var gain = tier === 'rewind' ? L.cogGain(s) : L.bpGain(s);
-      var held = tier === 'rewind' ? s.res.cogs : s.res.blueprints;
-      if (gain.lt(BN.from(value > 0 ? value : 0).mul(held).max(1))) return false;
+      var gain = L.cogGain(s);
+      if (gain.lt(BN.from(value > 0 ? value : 0).mul(s.res.cogs).max(1))) return false;
     }
     return !!I.act(s, { k: tier });
   }
@@ -6714,9 +6912,20 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     if (M.autoParts && isOn(s, 'parts')) autoParts(s);
   }
 
+  var GOV_NOTE = 'The Governor now holds time warp at what your Lungs sustain. Switch it off in the Lungs.';
+  var OH_NOTE = 'Auto-Overhaul now fires when an Overhaul finishes the next part, doubles your Blueprints, or its pace drops. Change it in the Workshop.';
   function firstAvailable(s) {
     if (s._offline) return;                            // announce on the first live step, so the celebration is not lost
     var seen = s.seen || (s.seen = {}), C = s.counts;
+    if (seen['note:oh03'] === 1 && I.mods(s).autoOverhaul) {   // the v1 -> v2 save migration moved a switched-on gain-x2 Overhaul rule to 'goal':
+      seen['note:oh03'] = true;                                   // say so once, when the Workshop row it points at is there (after an Awaken: once
+      I.emit('toast', { msg: OH_NOTE });                          // Reach grants it again)
+    }
+    if (seen['note:gov03'] === 1) {                     // a v1 save with warp off, and the Governor already earned: it switches warp on now
+      seen['note:gov03'] = true;
+      var gv = I.body && I.body.governor ? I.body.governor(s) : null;
+      if (gv && gv.active && gv.sus >= B.WARP_MIN) I.emit('toast', { msg: GOV_NOTE });
+    }
     var tiers = [['rewind', C.rewinds, L.canRewind], ['overhaul', C.overhauls, L.canOverhaul], ['awaken', C.awakens, L.canAwaken]];
     for (var k = 0; k < tiers.length; k++) {
       var key = 'unlock:' + tiers[k][0];
@@ -6748,6 +6957,8 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     s._bpAcc = (s._bpAcc || 0) + dt;
     if (s._bpAcc < 1) return;
     s._bpAcc = 0;
+    var te = log10of(s.res.ticks);                                    // best Ticks of any run this Awakening (L.reset also reads it before every wipe)
+    if (te > s.stats.awBestE) s.stats.awBestE = te;
     var r = L.bpRate(s);
     if (r.m === 0) return;
     var v = r.mul(1000).add(1).log10();
@@ -6755,30 +6966,186 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   }
   I.hooks.step.push(paceStep);
 
-  /* What the player is working toward next, or null when nothing applies (early game, inside a challenge, Lucid).
-     { kind: 'overhaul'|'part'|'awaken', name, res, have: BN, need: BN, frac: 0..1, log: boolean, gain: BN } */
+  /* ---------- Sparks to come, Dreams open, Blueprint pace ---------- */
+  /* the Sparks a creature or Dream gives per Awaken: the product of its 'sparks' effects (a Number) */
+  function sparksOf(effs, s) {
+    var m = 1;
+    for (var k = 0; effs && k < effs.length; k++) {
+      if (effs[k][0] !== 'sparks') continue;
+      var v = effs[k][1](1, s);
+      v = v instanceof BN.BN ? v.toNumber() : +v;
+      if (v === v) m *= v;
+    }
+    return m;
+  }
+  /* The Sparks the next Awaken strikes (before the Lucid Ticks term), as a closed form: each Dream cleared doubles them (plus
+     its own `sparks` reward), each creature multiplies them. withActive counts the Dream underway as cleared. No I.mods call and
+     no challenge rules: outside a challenge it equals floor(I.mods(s).sparks). BN. */
+  L.sparkPreview = function (s, withActive) {
+    var m = ONE, k, d;
+    for (k = 0; k < B.DREAMS.length; k++) {
+      d = B.DREAMS[k];
+      if (s.dreams.done[d.id] || (withActive && s.dreams.active === d.id)) m = m.mul(B.DREAM_SPARK_MULT * sparksOf(d.eff, s));
+    }
+    for (k = 0; k < B.CREATURES.length; k++) {
+      d = B.CREATURES[k];
+      if (s.creatures[d.id]) m = m.mul(sparksOf(d.eff, s));
+    }
+    return m.mul(1 + EPS).floor();
+  };
+  /* how many Dreams could be started right now (0 with a challenge underway or outside the Dreams' reach) */
+  function dreamsOpen(s) {
+    var ch = I.challenge, n = 0;
+    if (!ch || !ch.reason || ch.active(s)) return 0;
+    for (var k = 0; k < B.DREAMS.length; k++) {
+      var id = B.DREAMS[k].id;
+      if (!s.dreams.done[id] && ch.reason(s, 'dream', id) === null) n++;
+    }
+    return n;
+  }
+  function sparkWord(n) { return n.eq(1) ? 'Spark' : 'Sparks'; }
+  /* what the next Awaken pays, as the standing goal's facts: [] before the first Awaken and once Lucid (the Ticks term takes over) */
+  function sparkFacts(s, inDream) {
+    if (!(s.counts.awakens >= 1) || s.lucid) return [];
+    var n = L.sparkPreview(s, inDream);
+    if (inDream) return ['Clear it: next Awaken strikes ' + fmtP(n) + ' ' + sparkWord(n)];
+    var out = ['Next Awaken strikes ' + fmtP(n) + ' ' + sparkWord(n)], open = dreamsOpen(s);
+    if (open > 0) out.push(open + (open === 1 ? ' Dream open' : ' Dreams open'));
+    return out;
+  }
+  /* clauses joined with ' · '; any clause that would take the line past GOAL_SUB_MAX characters is dropped */
+  function joinSub(list) {
+    var out = '';
+    for (var k = 0; k < list.length; k++) {
+      var c = list[k];
+      if (!c) continue;
+      var t = out ? out + ' · ' + c : c;
+      if (t.length <= B.GOAL_SUB_MAX) out = t;
+    }
+    return out;
+  }
+
+  /* Blueprint pace from the Overhaul ledger (stats.ohLog: [played secs, log10 payout]): what the last 10 minutes of Overhauls
+     paid (if there were at least 2), else what the last 5 paid over the time since just before them, and so how long the missing
+     Blueprints would take at that pace. { part: next part's name | null, mode: 'time' | 'last', earned: BN, n: Overhauls counted,
+     span: seconds the sum covers, short: BN Blueprints still missing | null, eta: seconds at that pace | null (no pace yet),
+     spent: BN spent on body-train gears since the last part, since: the last part built | null } */
+  L.bpPace = function (s) {
+    var St = s.stats, log = St.ohLog || [], now = s.time.played, k;
+    var cost = nextPartCost(s);
+    var out = { part: cost ? B.PARTS[s.built].name : null, mode: 'time', earned: ZERO, n: 0, span: B.PACE_WINDOW_SECS, short: null, eta: null,
+                spent: St.bpSpentPart, since: s.built > 0 ? B.PARTS[s.built - 1].name : null };
+    var win = [];
+    for (k = 0; k < log.length; k++) if (log[k][0] >= now - B.PACE_WINDOW_SECS) win.push(log[k]);
+    var use;
+    if (win.length >= 2) {
+      use = win;
+      out.span = Math.min(B.PACE_WINDOW_SECS, s.time.awaken);
+    } else {
+      use = log.slice(-B.PACE_LAST_N);
+      out.mode = 'last';
+      var before = log.length - use.length - 1;                        // the Overhaul just before these, or else the Awakening's start
+      out.span = now - (before >= 0 ? log[before][0] : now - s.time.awaken);
+    }
+    if (!(out.span > 0)) out.span = B.PACE_WINDOW_SECS;
+    var e = ZERO;
+    for (k = 0; k < use.length; k++) e = e.add(BN.pow10(use[k][1]));
+    out.earned = e; out.n = use.length;
+    if (cost) {
+      out.short = snap(cost.sub(s.res.blueprints));                    // sub clamps at 0; snap drops the float noise of a whole-number difference
+      if (out.short.m === 0) out.eta = 0;
+      /* a straight-line ETA: Blueprint income grows within a gap, so it is an over-estimate. Past PACE_ETA_MAX it reads as a
+         promise of days that the next hours will break (a fresh part's first Overhauls): give none, the shortfall stands alone. */
+      else if (e.m !== 0) { var t = out.short.div(e).toNumber() * out.span; out.eta = t <= B.PACE_ETA_MAX ? t : null; }
+    }
+    return out;
+  };
+
+  /* What the player is working toward next (the standing goal strip's only source), or null (before the Pawl, in a Journey,
+     once Lucid with the body complete).
+       { kind: 'rewind'|'overhaul'|'part'|'awaken'|'dreams', name, v: the figure line, sub: one line of facts (may be ''),
+         frac: 0..1 bar, ghost: frac..1 the lighter bar (a part: what held + this Overhaul's payout would make; the Awaken goal: this Awakening's
+         Ticks record), notches: the bar is the part's 3-order log scale (marks at 1/3 and 2/3, each third x10), ready,
+         to: [tab, sub?] for ui.go, res, have, need, gain: BN, log: boolean }
+     A part's bar is the last GOAL_BAR_ORDERS orders of magnitude of its price: empty below price/1000, full at the price. */
   L.nextGoal = function (s) {
-    var C = s.counts;
-    if (!(C.rewinds || C.overhauls || C.awakens)) return null;
-    if ((s.journeys && s.journeys.active) || (s.dreams && s.dreams.active)) return null;
-    var parts = B.PARTS, have, need, f;
+    var C = s.counts, St = s.stats, parts = B.PARTS, have, need, f, ghost, sub;
+    if (s.journeys && s.journeys.active) return null;
+    var inDream = !!(s.dreams && s.dreams.active);
+    function goal(o) {
+      o.res = o.res || null; o.sub = o.sub || ''; o.notches = !!o.notches; o.log = !!o.log; o.ready = !!o.ready;
+      o.gain = o.gain || ZERO; o.have = o.have || ZERO; o.need = o.need || ZERO;
+      o.frac = clamp01(o.frac);
+      o.ghost = o.ghost === undefined ? o.frac : Math.max(o.frac, clamp01(o.ghost));
+      return o;
+    }
+    if (!(C.rewinds || C.overhauls || C.awakens)) {
+      if (!s.pawl) return null;
+      have = s.tot.ticksRewind; need = rewindFloor();
+      var ready0 = L.canRewind(s);
+      return goal({ kind: 'rewind', name: 'Rewind', v: ready0 ? 'Ready' : 'at ' + fmtP(need) + ' Ticks', frac: ready0 ? 1 : have.l1p() / need.log10(),
+                    ready: ready0, to: ['mech', 'rewind'], res: 'ticks', have: have, need: need, log: true });
+    }
+    /* At the start of an Awakening, or right after a Dream clear, the next thing may be a Dream: it comes before the climb. Only
+       until the climb moves on: once a part is built after the clear (dreams.at: parts built when it cleared), or Awaken is ready,
+       the strip goes back to the climb and the open Dreams stay in its facts. */
+    var dreamNext = s.built === 0 || (s.dreams.aw >= 1 && s.built <= (s.dreams.at | 0));
+    if (!inDream && C.awakens >= 1 && !s.lucid && dreamNext && !L.canAwaken(s)) {
+      var open = dreamsOpen(s);
+      if (open > 0) {
+        var n = L.sparkPreview(s, false);
+        return goal({ kind: 'dreams', name: s.dreams.aw >= 1 ? 'Another Dream' : 'A Dream', v: open + ' open',
+                      sub: joinSub(['Or Awaken at the limit: +' + fmtP(n) + ' ' + sparkWord(n)]), frac: 1, ghost: 1, ready: true, to: ['menagerie'] });
+      }
+    }
+    var facts = sparkFacts(s, inDream);
     if (s.built < parts.length) {
       if (s.built === 0 && !C.overhauls && !L.canOverhaul(s)) {
-        have = s.tot.ticksOverhaul; need = BN.pow10(B.OVERHAUL_AT_E);
+        have = s.tot.ticksOverhaul; need = overhaulFloor();
         f = have.m === 0 ? 0 : have.log10() / B.OVERHAUL_AT_E;
-        return { kind: 'overhaul', name: 'Overhaul', res: 'ticks', have: have, need: need, frac: f < 0 ? 0 : (f > 1 ? 1 : f), log: true, gain: ZERO };
+        return goal({ kind: 'overhaul', name: 'Overhaul', v: 'at ' + fmtP(need) + ' Ticks', sub: joinSub(facts), frac: f, ready: have.gte(need), to: ['automaton'],
+                      res: 'ticks', have: have, need: need, log: true });
       }
       var p = parts[s.built];
-      need = (I.body && I.body.partCost) ? BN.from(I.body.partCost(s.built)) : BN.from(p.cost);
+      need = nextPartCost(s);
       have = s.res.blueprints;
-      f = have.div(need).toNumber();
-      return { kind: 'part', name: p.name, res: 'blueprints', have: have, need: need, frac: f > 1 ? 1 : (f > 0 ? f : 0), log: false,
-               gain: L.canOverhaul(s) ? L.bpGain(s) : ZERO };
+      var gain = L.canOverhaul(s) ? L.bpGain(s) : ZERO;
+      var ord = B.GOAL_BAR_ORDERS, ln = need.log10();
+      function bar(x) { return x.m === 0 ? 0 : clamp01((x.log10() - ln + ord) / ord); }
+      var ready = have.gte(need);
+      var finishes = !ready && gain.m !== 0 && have.add(gain).gte(need);
+      f = ready ? 1 : bar(have);
+      ghost = (ready || finishes) ? 1 : (gain.m !== 0 ? bar(have.add(gain)) : f);
+      var best = St.bpBestPart > 0 ? BN.pow10(St.bpBestPart) : null, shortBy = best ? need.div(best) : null;
+      if (ready) sub = joinSub(facts.length ? facts : ['Ready to build']);      // no record and no "short" once the part is paid for
+      else if (finishes) sub = joinSub(['This Overhaul finishes the ' + p.name]);
+      else if (facts.length) sub = joinSub(facts);
+      else {
+        var rec = best ? 'best ' + (s.built > 0 ? 'since the ' + parts[s.built - 1].name : 'so far') + ': ' + fmtP(best) + (shortBy.gt(1) ? ' (×' + fmtP(shortBy) + ' short)' : '') : '';
+        var gc = gain.m !== 0 ? '+' + fmtP(gain) + ' on Overhaul' : '';
+        sub = joinSub([gc, rec]);
+        /* both rarely fit in one line from the Right Arm on; the record is the figure that moves (the gain is on the Overhaul button), so it wins the line */
+        if (gc && rec && sub === gc) sub = joinSub([rec]) || sub;
+        /* nothing to report yet (just after a build, under the Overhaul floor): say what starts the payout */
+        if (!sub && gain.m === 0 && !L.canOverhaul(s)) sub = joinSub(['Overhaul pays from ' + fmtP(overhaulFloor()) + ' Ticks this run']);
+      }
+      var pg = goal({ kind: 'part', name: p.name, v: fmtP(have) + ' / ' + fmtP(need) + ' Blueprints', sub: sub, frac: f, ghost: ghost, notches: true,
+                      ready: ready, to: ['automaton'], res: 'blueprints', have: have, need: need, gain: gain });
+      pg.best = best; pg.shortBy = !ready && best && shortBy.gt(1) ? shortBy : null;   // the record as numbers (BN | null), whatever the sub line had room for
+      return pg;
     }
     if (s.lucid) return null;
     have = s.res.ticks; need = BN.pow10(B.CAP_E);
-    f = have.m === 0 ? 0 : have.log10() / B.CAP_E;
-    return { kind: 'awaken', name: 'Awaken', res: 'ticks', have: have, need: need, frac: f < 0 ? 0 : (f > 1 ? 1 : f), log: true, gain: ZERO };
+    var can = L.canAwaken(s), now = log10of(have), rec2 = Math.max(St.awBestE || 0, now);
+    f = can ? 1 : now / B.CAP_E;
+    if (facts.length) sub = joinSub(facts);
+    else {
+      var orders = B.CAP_E - rec2;
+      sub = joinSub([orders < 0.5 ? 'under 1 order to go' : Math.round(orders) + (Math.round(orders) === 1 ? ' order' : ' orders') + ' to go',
+                     rec2 > 0 ? 'best this Awakening ' + fmtP(BN.pow10(rec2)) : '']);
+    }
+    return goal({ kind: 'awaken', name: 'Awaken', v: can ? 'Ready' : 'at ' + fmtP(need) + ' Ticks', sub: sub, frac: f, ghost: can ? 1 : rec2 / B.CAP_E,
+                  ready: can, to: ['menagerie'], res: 'ticks', have: have, need: need, log: true });
   };
 
   function autoStep(s, dt) {
@@ -6875,6 +7242,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     if (s.res.blueprints.lt(cost)) return false;
     s.res.blueprints = s.res.blueprints.sub(cost);
     s.built++;
+    s.stats.bpBestPart = 0; s.stats.bpSpentPart = BN.ZERO;     // the goal strip's "best since the last part" and "spent since" start over
     var gears = s.trains[p.id];
     if (gears && gears.length && gears[0].lvl < 1) gears[0].lvl = 1;     // the new train's first gear starts turning
     I.dirty(s);
@@ -6980,6 +7348,23 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     return null;
   };
 
+  /* ---- the Governor (Right Arm, 4th Reach stage): holds time warp at what the Lungs sustain ---- */
+  var GOV_HOLDS = 'The Governor holds warp. Switch it off first.';
+  function govSwitch(s) { return !s.auto || !s.auto.warp || s.auto.warp.on !== false; }
+  function govActive(s, M) { return !!M.autoWarp && govSwitch(s) && has(s, LUNGS) && !M.noWarp; }
+  /* the Governor's state: { granted: the Reach is there (M.autoWarp), on: the player's switch, active: granted and on and a Lungs
+     and no Still Dream, sus: warpSustain now, holding: active and there is a notch to hold (sus >= 2) } */
+  body.governor = function (s) {
+    var M = I.mods(s), sus = body.warpSustain(s), active = govActive(s, M);
+    return { granted: !!M.autoWarp, on: govSwitch(s), active: active, sus: sus, holding: active && sus >= B.WARP_MIN };
+  };
+  /* warpSustain once per mods refresh (the hook reads it every step); the cache rides on the mods object like the tank's size */
+  function susCached(s, M) {
+    var v = M._ws;
+    if (v === undefined) v = M._ws = body.warpSustain(s);
+    return v;
+  }
+
   /* what the action would do: { on, factor } or null when refused */
   function warpTarget(s, a) {
     var cur = s.warp;
@@ -6992,17 +7377,26 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     if (on && cur.on && (!has(s, LUNGS) || I.mods(s).noWarp)) return null;
     return { on: on, factor: factor };
   }
+  /* the Governor holds warp: never off, never below what the Lungs sustain (a burst above it is the player's) */
+  function govRefuses(s, t) {
+    if (!t) return false;
+    var M = I.mods(s);
+    if (!govActive(s, M)) return false;
+    var sus = body.warpSustain(s);
+    return sus >= B.WARP_MIN && (!t.on || t.factor < sus);
+  }
   I.infos.warp = function (s, a) {
     var t = warpTarget(s, a || {});
     var locked = null;
-    if (!t) locked = body.warpLocked(s) || 'Time warp is unavailable';
+    if (t && govRefuses(s, t)) { t = null; locked = GOV_HOLDS; }
+    else if (!t) locked = body.warpLocked(s) || 'Time warp is unavailable';
     return { n: t ? 1 : 0, max: false, locked: locked };
   };
   I.costs.warp = function () { return null; };
-  I.cans.warp = function (s, a) { return !!warpTarget(s, a || {}); };
+  I.cans.warp = function (s, a) { var t = warpTarget(s, a || {}); return !!t && !govRefuses(s, t); };
   I.actions.warp = function (s, a) {
     var t = warpTarget(s, a);
-    if (!t) return false;
+    if (!t || govRefuses(s, t)) return false;
     s.warp.factor = t.factor;
     s.warp.on = t.on;
     I.dirty(s);
@@ -7028,12 +7422,31 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     return have.toNumber() / need;
   };
 
-  /* every step: burn Steam while warping, switch warp off when dry or illegal, then keep Steam inside the tank */
+  /* a new notch: the Lungs sustain a faster warp than they have this Awakening */
+  function announceNotch(s, factor, held) {
+    var w = s.warp;
+    var msg = (factor === B.WARP_MIN && !held) ? 'The Lungs sustain ×' + factor + ' time warp. Set it in the Lungs.'
+      : 'Your Lungs now sustain ×' + factor + '. ' + (held ? 'The Governor holds ×' + factor + '.' : w.on ? 'Time warp is at ×' + w.factor + '.' : 'Time warp is off.');
+    I.emit('warpNotch', { factor: factor, held: held, on: !!w.on, cur: w.factor, msg: msg });
+    I.emit('toast', { msg: msg });
+  }
+
+  /* every step: the Governor, the notch record, then burn Steam while warping, switch warp off when dry or illegal, and keep Steam inside the tank */
   function warpHook(s, dt) {
     var w = s.warp;
     var st = s.res.steam;
+    var M = I.mods(s);
+    var gov = govActive(s, M), sus = 1;
+    if (gov || (!s._offline && has(s, LUNGS) && !M.noWarp)) sus = susCached(s, M);
+    if (gov && sus >= B.WARP_MIN && (!w.on || w.factor < sus)) {          // off, or below what the Lungs sustain: set to it and switch on (a burst above it is left alone)
+      w.factor = sus; w.on = true;
+      I.dirty(s);
+    }
+    if (!s._offline && has(s, LUNGS) && !M.noWarp) {                      // notches are told on live steps only; offline growth is told as one on the first live step
+      if (w.best < 0) w.best = sus;                                       // a migrated save: read the record silently
+      else if (sus >= B.WARP_MIN && sus > w.best) { w.best = sus; announceNotch(s, sus, gov); }
+    }
     if (w.on) {
-      var M = I.mods(s);
       if (!has(s, LUNGS) || M.noWarp) {                    // Awaken took the Lungs, or a Dream forbids warp
         w.on = false;
         I.dirty(s);
@@ -7042,9 +7455,17 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
         var need = body.warpDrain(w.factor) * dt;
         if (st.lt(need)) {
           st = s.res.steam = BN.ZERO;
-          w.on = false;
-          I.dirty(s);
-          if (!s._offline) I.emit('toast', { msg: 'The ' + PARTS[LUNGS].resName + ' has run dry. Time warp off.', kind: 'warn' });
+          if (gov && sus >= B.WARP_MIN) {                 // the Governor never lets a dry tank stop warp: back down to what the Lungs sustain
+            if (w.factor > sus) {
+              w.factor = sus;
+              I.dirty(s);
+              if (!s._offline) I.emit('toast', { msg: 'Steam ran low. Warp is back to ×' + sus + '.', kind: 'warn' });
+            }
+          } else {
+            w.on = false;
+            I.dirty(s);
+            if (!s._offline) I.emit('toast', { msg: 'The ' + PARTS[LUNGS].resName + ' has run dry. Time warp off.', kind: 'warn' });
+          }
         } else {
           st = s.res.steam = st.sub(need);
         }
@@ -7053,6 +7474,36 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     if (st.m !== 0) { var cap = body.steamCap(s); if (st.gt(cap)) s.res.steam = cap; }
   }
   I.hooks.step.push(warpHook);
+
+  function fmtP(x) {
+    try { if (I.fmt) return I.fmt(x); } catch (e) { /* fall through */ }
+    return String(BN.from(x).toNumber());
+  }
+  /* The standing warp chip: { f: the big text, sub: the small one, cls } from the Lungs on, null without them or while a Dream forbids
+     warp. cls 'off' ("Warp off" + "x4 sustained"), 'below' (on, under what the Lungs sustain), 'at' ("x4" + "held" by the Governor or
+     "sustained"), 'burst' (above it, paid from the tank: "x6" + "2.1e5 Steam"). Tapping it opens the Lungs. */
+  body.warpChip = function (s) {
+    if (!has(s, LUNGS) || I.mods(s).noWarp) return null;
+    var sus = body.warpSustain(s), w = s.warp, g = body.governor(s);
+    var sustained = sus >= B.WARP_MIN ? '×' + sus + ' sustained' : 'none sustained';
+    if (!w.on && sus < B.WARP_MIN) return null;          // nothing sustained and nothing running: no chip until the first notch
+    if (!w.on) return { f: 'Warp off', sub: sustained, cls: 'off' };
+    var f = '×' + w.factor;
+    if (w.factor < sus) return { f: f, sub: sustained, cls: 'below' };
+    if (w.factor === sus) return { f: f, sub: g.holding ? 'held' : 'sustained', cls: 'at' };
+    return { f: f, sub: fmtP(s.res.steam) + ' ' + PARTS[LUNGS].resName, cls: 'burst' };
+  };
+  /* the next notch the Lungs have not reached: { factor, drain: Steam/s it costs, rate: BN Steam/s now, frac: 0..1 how far the
+     breathing is from it (the bar is log: each notch is WARP_DRAIN_GROWTH x) }, or null when the Lungs sustain the fastest warp (or are absent) */
+  body.warpNext = function (s) {
+    if (!has(s, LUNGS)) return null;
+    var sus = body.warpSustain(s);
+    if (sus >= B.WARP_MAX) return null;
+    var next = sus >= B.WARP_MIN ? sus + 1 : B.WARP_MIN;
+    var drain = body.warpDrain(next), rate = body.steamRate(s);
+    var f = rate.m === 0 ? 0 : 1 + (rate.log10() - Math.log10(drain)) / Math.log10(B.WARP_DRAIN_GROWTH);
+    return { factor: next, drain: drain, rate: rate, frac: f < 0 ? 0 : (f > 1 ? 1 : f) };
+  };
 
   /* ====================================================================== */
   /* Mind (Head)                                                            */
@@ -7102,7 +7553,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   /* read-outs for the UI                                                   */
   /* ====================================================================== */
 
-  /* how many of BAL.REACH_AT (Auto-Temper, Auto-Rewind, Auto-Overhaul) Reach has crossed: 0..3 */
+  /* how many of BAL.REACH_AT (Auto-Temper, Auto-Rewind, the Governor, Auto-Overhaul) Reach has crossed: 0..4 */
   body.reachStage = function (s) {
     if (!has(s, RARM)) return 0;
     var l = s.res.reach.l1p(), n = 0;
@@ -7177,7 +7628,15 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       return null;
     }
     if (!(s.counts.awakens >= 1)) return 'Awaken once first';
+    /* tiers: a Dream may need other Dreams cleared first (BAL.DREAMS[].needDone). The lock applies only at the start: a Dream already underway runs on */
+    var need = def.needDone | 0;
+    if (need > 0 && doneCount(s, 'dream') < need) return 'Requires ' + need + (need === 1 ? ' Dream' : ' Dreams') + ' cleared';
     return null;
+  }
+  function doneCount(s, kind) {
+    var n = 0, done = boxOf(s, kind).done;
+    for (var k in done) if (done[k]) n++;
+    return n;
   }
 
   challenge.unlocked = function (s, kind, id) {
@@ -7201,6 +7660,15 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     return { def: def, done: false, locked: null };
   }
   challenge.reason = function (s, kind, id) { return startState(s, kind, id).locked; };
+  /* how many challenges of that kind could be started right now (not done, requirements met, nothing underway) */
+  challenge.open = function (s, kind) {
+    var list = listOf(kind), n = 0;
+    for (var k = 0; k < list.length; k++) {
+      var st = startState(s, kind, list[k].id);
+      if (st.def && !st.done && !st.locked) n++;
+    }
+    return n;
+  };
 
   /* the goal, as log10 Ticks, of a challenge def */
   challenge.goal = function (def) { return def.goalE; };
@@ -7278,6 +7746,10 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     var box = boxOf(s, act.kind);
     box.done[act.def.id] = true;
     box.active = null;
+    if (act.kind === 'dream') {
+      box.aw = (box.aw | 0) + 1;                      // Dreams cleared since the last real Awaken
+      box.at = s.built;                               // the goal strip points at another Dream until a part is built after this clear
+    }
     I.dirty(s);                                       // rules out, reward in
     I.emit('challenge', { type: 'done', kind: act.kind, id: act.def.id });
     if (act.kind === 'dream') checkLucid(s);
@@ -7455,7 +7927,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   /* ---------- merge over the template ---------- */
   /* Objects whose keys are data (ids), not schema: handled by rules, not by walking the template. */
   var DICT_PATHS = { 'workshop': 1, 'mind': 1, 'creatures': 1, 'journeys.done': 1, 'dreams.done': 1, 'seen': 1 };
-  var FREE_ARRAYS = { 'stats.graph': 1, 'buffs': 1 };
+  var FREE_ARRAYS = { 'stats.graph': 1, 'buffs': 1, 'stats.ohLog': 1, 'stats.ohRuns': 1 };
 
   function mergeNode(tpl, src, path) {
     if (BN.isBN(tpl)) {
@@ -7515,6 +7987,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
         g.lvl = int0(g.lvl, 1e6);
         g.temper = t === 'main' ? int0(g.temper, B.MAX_TEMPER) : 0;
         g.star = (t === 'main' && g.temper >= B.MAX_TEMPER) ? int0(g.star, 1e6) : 0;     // star ranks exist only on Star-Iron main gears
+        g.tr = (t === 'main' && g.lvl > 0 && (g.temper > 0 || g.star > 0) && g.tr) ? 1 : 0;   // Tempered this run: only an owned, Tempered main gear
         g.phase = isNum(g.phase) ? g.phase - Math.floor(g.phase) : 0;
         if (g.mult.isZero()) g.mult = BN.ONE;
       }
@@ -7532,6 +8005,9 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     s.overwind.active = nonNeg(s.overwind.active, 0);
 
     s.warp.factor = clamp(Math.round(s.warp.factor), B.WARP_MIN, B.WARP_MAX);
+    s.warp.best = clamp(Math.floor(isNum(s.warp.best) ? s.warp.best : 0), -1, B.WARP_MAX);       // -1 = "read it silently on the first live step" (migration)
+    s.dreams.aw = int0(s.dreams.aw, 1e6);
+    s.dreams.at = int0(s.dreams.at, B.PARTS.length);
 
     for (k in s.counts) s.counts[k] = int0(s.counts[k]);
 
@@ -7565,9 +8041,10 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     ['gears', 'globals', 'trains'].forEach(function (a) { s.auto[a].t = nonNeg(s.auto[a].t, 0); });
     ['rewind', 'overhaul'].forEach(function (a) {
       var o = s.auto[a];
-      if (o.mode !== 'gain' && o.mode !== 'time') o.mode = 'gain';
+      if (a === 'overhaul' ? (o.mode !== 'goal' && o.mode !== 'gain' && o.mode !== 'time') : (o.mode !== 'gain' && o.mode !== 'time')) o.mode = fresh.auto[a].mode;
       if (!(o.value > 0)) o.value = fresh.auto[a].value;
       o.value = Math.min(o.value, 1e12);
+      if (a === 'overhaul' && o.mode === 'time' && o.value < B.AUTO_OH_TIME_MIN) o.value = B.AUTO_OH_TIME_MIN;   // a seconds value, only floored in time mode
     });
 
     if (s.buyMode !== 1 && s.buyMode !== 10 && s.buyMode !== 'max') s.buyMode = 1;
@@ -7584,7 +8061,10 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     var st = s.stats;
     st.graph = st.graph.filter(function (p) { return Array.isArray(p) && isNum(p[0]) && isNum(p[1]); })
       .slice(-240).map(function (p) { return [p[0], p[1]]; });
-    ['bestRateE', 'fastRewind', 'fastOverhaul', 'fastAwaken', 'maxTicksE', 'bpPeak'].forEach(function (f) { st[f] = nonNeg(st[f], 0); });
+    ['bestRateE', 'fastRewind', 'fastOverhaul', 'fastAwaken', 'maxTicksE', 'bpPeak', 'bpBestPart', 'awBestE'].forEach(function (f) { st[f] = nonNeg(st[f], 0); });
+    st.ohLog = st.ohLog.filter(function (p) { return Array.isArray(p) && isNum(p[0]) && isNum(p[1]) && p[0] >= 0 && p[1] >= 0; })
+      .slice(-B.OH_LOG_MAX).map(function (p) { return [p[0], p[1]]; });
+    st.ohRuns = st.ohRuns.filter(function (x) { return isNum(x) && x >= 0; }).slice(-B.AUTO_OH_RUNS);
 
     /* settings */
     var se = s.settings;
@@ -7599,6 +8079,21 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     if (!isObj(obj)) throw new Error('That is not a saved mechanism.');
     var fresh = I.newState(0);
     var s = sanitise(mergeNode(fresh, obj, ''), I.newState(0));
+    /* v1 -> v2 (the save did not say it was v2 or later; read from the raw object, sanitise has stamped the new version). The old
+       default Overhaul rule 'gain x2' is what stalled a run saving for a part, so it becomes 'goal' (and the player is told once);
+       every other setting is kept. The time floor is the sanitiser's. The warp record is read silently on the first live step. */
+    if (!(obj.v >= 2)) {
+      var oa = isObj(obj.auto) && isObj(obj.auto.overhaul) ? obj.auto.overhaul : null;
+      /* the note only for a player whose rule was switched on: everyone else gets the new default silently */
+      if (oa && oa.mode === 'gain' && +oa.value === 2) { s.auto.overhaul.mode = 'goal'; if (oa.on === true) s.seen['note:oh03'] = 1; }
+      s.warp.best = -1;
+      /* the v1 player who had warp off: if the Governor is already theirs, it will switch warp on at the first live step. Say so once
+         (05-layers firstAvailable tells it only if the Governor is active then). */
+      if (isObj(obj.warp) && obj.warp.on === false) s.seen['note:gov03'] = 1;
+      /* v1 had no per-run Temper flag: an owned main gear that carries a Temper was Tempered in this run (or kept it through a
+         keepTemper Rewind and was bought again). Keep its successor open, as v0.2's level rule did not, the owner's bug A. */
+      s.trains.main.forEach(function (g) { if (g.lvl > 0 && (g.temper > 0 || g.star > 0)) g.tr = 1; });
+    }
     /* Saves from before per-item auto-buyers: the Hand and the Apprentice used to switch on one auto-buyer for every
        gear / every global, so owning them installs all of those, and their old master switches become the new ones. */
     if (!isObj(obj.autoOwn)) {
@@ -13698,14 +14193,17 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     }
   }
 
+  /* The standing warp chip (I.body.warpChip): from the Lungs on, the factor and what backs it. Tapping it opens the Lungs. */
   function updateWarp(s) {
-    var m = s._m || {};
-    var on = !!(s.warp && s.warp.on) && !m.noWarp;
-    setHidden(D.warp, !on);
-    if (on) {
-      setText(D.warpF, '×' + s.warp.factor);
-      setText(D.warpS, fmt(s.res.steam, { int: true }));
-    }
+    var c = null;
+    try { c = I.body && I.body.warpChip ? I.body.warpChip(s) : null; } catch (e) { errOnce('warpChip', e); }
+    setHidden(D.warp, !c);
+    if (!c) return;
+    setText(D.warpF, c.f);
+    setText(D.warpS, c.sub);
+    if (D.warp._k !== c.cls) { D.warp._k = c.cls; D.warp.setAttribute('data-k', c.cls); }
+    var lab = 'Time warp: ' + c.f + ', ' + c.sub + '. Tap to open the Lungs.';
+    if (D.warp._lab !== lab) { D.warp._lab = lab; D.warp.setAttribute('aria-label', lab); D.warp.title = lab; }
   }
 
   /* the standing goal: what the player is working toward, on every tab */
@@ -13716,19 +14214,19 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     try { g = I.layers && I.layers.nextGoal ? I.layers.nextGoal(s) : null; } catch (e) { errOnce('goal', e); }
     if (!g) { setHidden(box, true); return; }
     setHidden(box, false);
-    var ready = g.frac >= 1, v, extra = '';
-    if (g.kind === 'part') {
-      v = ready ? 'Ready to build' : fmt(g.have) + ' / ' + fmt(g.need) + ' Blueprints';
-      if (!ready && g.gain && g.gain.m !== 0) extra = '+' + fmt(g.gain) + ' on Overhaul';
-    } else v = ready ? 'Ready' : 'at ' + fmt(g.need) + ' Ticks';
-    setText(D.goalG, extra);
     setText(D.goalName, g.name);
-    setText(D.goalV, v);
-    setCls(box, 'is-ready', ready);
+    setText(D.goalV, g.v || '');
+    setText(D.goalSub, g.sub || '');
+    setHidden(D.goalSub, !g.sub);
+    setCls(box, 'is-ready', g.ready);
     setCls(box, 'is-bp', g.kind === 'part');
-    box._to = g.kind === 'awaken' ? 'menagerie' : 'automaton';
-    var f = Math.round(g.frac * 200) / 200;
-    if (D.goalBar._f !== f) { D.goalBar._f = f; D.goalBar.style.transform = 'scaleX(' + f + ')'; }
+    setCls(box, 'is-notch', g.notches);
+    var tip = g.notches ? 'Log scale: each third ×10' : '';
+    if (D.goalBarBox._tip !== tip) { D.goalBarBox._tip = tip; if (tip) D.goalBarBox.title = tip; else D.goalBarBox.removeAttribute('title'); }
+    box._to = g.to && g.to.length ? g.to : ['automaton'];
+    var f = Math.round(g.frac * 200) / 200, gh = Math.round(Math.max(g.frac, g.ghost == null ? g.frac : g.ghost) * 200) / 200;
+    if (D.goalFill._f !== f) { D.goalFill._f = f; D.goalFill.style.transform = 'scaleX(' + f + ')'; }
+    if (D.goalGhost._f !== gh) { D.goalGhost._f = gh; D.goalGhost.style.transform = 'scaleX(' + gh + ')'; }
   }
 
   function updateChallenge(s) {
@@ -13762,6 +14260,11 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     setText(box._pct, Math.floor(p * 100) + '%');
   }
 
+  /* the Second Wheel is open to buy: the engine's rule (it sticks once earned), never a copy of it */
+  function secondOpen(s) {
+    try { return !!(I.sim && I.sim.unlocked && I.sim.unlocked(s, 'main', 1)); } catch (e) { errOnce('unlocked', e); return false; }
+  }
+
   function updateHint(s) {
     var text = '', cls = '', prog = 0, m = s._m || {}, ow = s.overwind || {};
     var main = !I.view || !I.view.train || I.view.train === 'main';
@@ -13781,7 +14284,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       }
       /* the first minutes: point at the next thing to do until the Second Wheel is turning */
       else if (early && g[1].lvl === 0 && g[0].lvl < 2) { text = 'Level up the Heart Gear below'; cls = 'guide'; }
-      else if (early && g[1].lvl === 0 && g[0].lvl < ul) {
+      else if (early && g[1].lvl === 0 && !secondOpen(s)) {
         text = 'Level ' + g[0].lvl + '/' + ul + ' unlocks the Second Wheel'; cls = 'guide';
         prog = Math.min(1, g[0].lvl / ul);
       }
@@ -13837,8 +14340,9 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     D.chips = byId('chips'); D.cur = byId('currencies'); D.chal = byId('challenge');
     D.goal = byId('goal');
     if (D.goal) {
-      D.goalName = D.goal.querySelector('.goal-name'); D.goalV = D.goal.querySelector('.goal-v'); D.goalG = D.goal.querySelector('.goal-g'); D.goalBar = D.goal.querySelector('.goal-bar > i');
-      D.goal.addEventListener('click', function () { ui.go(D.goal._to || 'automaton'); });
+      D.goalName = D.goal.querySelector('.goal-name'); D.goalV = D.goal.querySelector('.goal-v'); D.goalSub = D.goal.querySelector('.goal-sub');
+      D.goalBarBox = D.goal.querySelector('.goal-bar'); D.goalFill = D.goal.querySelector('.goal-bar > .fl'); D.goalGhost = D.goal.querySelector('.goal-bar > .gh');
+      D.goal.addEventListener('click', function () { var to = D.goal._to || ['automaton']; ui.go.apply(ui, to); });
     }
     D.hint = byId('hint'); D.hintText = D.hint.querySelector('.hint-text'); D.hintFill = D.hint.querySelector('.hint-fill');
     D.toasts = byId('toasts'); D.modals = byId('modals');
@@ -13858,8 +14362,12 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     D.warp.hidden = true;
     D.warp.innerHTML = icon('steam') + '<span class="warp-f num"></span><span class="warp-s num"></span>';
     D.warpF = D.warp.querySelector('.warp-f'); D.warpS = D.warp.querySelector('.warp-s');
-    D.warp.title = 'Time warp is on. Tap to stop.';
-    D.warp.addEventListener('click', function () { if (I.act) I.act(curState(), { k: 'warp', on: false }); });
+    D.warp.addEventListener('click', function () { haptic('tap'); ui.go('automaton', 'lungs'); });
+    /* a new sustainable factor (the engine's own toast tells it): the chip glows for a moment so the eye finds it */
+    if (I.on) I.on('warpNotch', function () {
+      D.warp.classList.remove('is-notch'); void D.warp.offsetWidth; D.warp.classList.add('is-notch');
+      setTimeout(function () { D.warp.classList.remove('is-notch'); }, 2600);
+    });
     D.chips.appendChild(D.warp);
 
     /* tabs */
@@ -13934,7 +14442,16 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       if (!e || e.type !== 'done') return;
       var defs = (e.kind === 'dream' ? BAL.DREAMS : BAL.JOURNEYS) || [], nm = e.id;
       for (var i = 0; i < defs.length; i++) if (defs[i].id === e.id) nm = defs[i].name;
-      ui.toast((e.kind === 'dream' ? 'Dream' : 'Journey') + ' complete: ' + nm, 'gold');
+      var msg = (e.kind === 'dream' ? 'Dream' : 'Journey') + ' complete: ' + nm + (e.kind === 'dream' ? '.' : '');
+      if (e.kind === 'dream') {
+        /* what the clear is worth: the next Awaken's Sparks (before Lucid, when the Ticks take over), and whether another Dream can start now */
+        var s1 = curState(), L = I.layers, n = null, open = 0;
+        try { if (s1 && !s1.lucid && L && L.sparkPreview) n = L.sparkPreview(s1, false); } catch (e1) { errOnce('clear.sparks', e1); }
+        try { open = s1 && I.challenge && I.challenge.open ? I.challenge.open(s1, 'dream') : 0; } catch (e2) { errOnce('clear.open', e2); }
+        if (n) msg += ' Your next Awaken strikes ' + fmt(n, { int: true }) + (num(n) === 1 ? ' Spark.' : ' Sparks.');
+        if (open > 0) msg += ' Another Dream can begin now.';
+      }
+      ui.toast(msg, 'gold');
     });
     on('lucid', function () { ui.toast('You are Lucid. The cap is gone.', 'gold'); });
 
@@ -15082,14 +15599,19 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     { key: 'trains',   flag: 'autoTrains',   title: 'Train auto-buyer',  what: 'Buys body-train gears', timed: true },
     { key: 'parts',    flag: 'autoParts',    title: 'Part auto-builder', what: 'Builds each part as soon as you can afford it' },
     { key: 'rewind',   flag: 'autoRewind',   title: 'Auto-Rewind',       reset: true, noun: 'Cogs',       verb: 'Rewind' },
-    { key: 'overhaul', flag: 'autoOverhaul', title: 'Auto-Overhaul',     reset: true, noun: 'Blueprints', verb: 'Overhaul' }
+    { key: 'overhaul', flag: 'autoOverhaul', title: 'Auto-Overhaul',     reset: true, noun: 'Blueprints', verb: 'Overhaul', goal: true }
   ];
   var GAIN_LADDER = [1, 1.5, 2, 3, 5, 10, 25, 100, 1e3, 1e4, 1e6, 1e9];
   var TIME_LADDER = [5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400];
+  /* an Overhaul every few seconds soft-locks the run before the Legs, so its interval starts at AUTO_OH_TIME_MIN */
+  var OH_TIME_MIN = B.AUTO_OH_TIME_MIN || 300;
+  var TIME_LADDER_OH = TIME_LADDER.filter(function (v) { return v >= OH_TIME_MIN; });
   var GAIN_PRESETS = [2, 5, 10, 100];
-  var TIME_PRESETS = [30, 60, 300, 900];
-  var DEFAULT_VALUE = { gain: 2, time: 60 };
-  var memo = { rewind: { gain: 2, time: 60 }, overhaul: { gain: 2, time: 60 } };
+  var TIME_PRESETS = { rewind: [30, 60, 300, 900], overhaul: [OH_TIME_MIN, 900] };
+  var DEFAULT_VALUE = { rewind: { gain: 2, time: 60 }, overhaul: { gain: 2, time: OH_TIME_MIN } };
+  var memo = { rewind: { gain: 2, time: 60 }, overhaul: { gain: 2, time: OH_TIME_MIN } };
+  var GOAL_SUB = 'Overhauls when the gain finishes the next part, doubles the Blueprints you hold, or, after ' + Math.round((B.AUTO_OH_PACE_MIN || 120) / 60) +
+    ' min, Blueprints/min falls below ' + Math.round((B.AUTO_OH_PACE_FRAC || 0.8) * 100) + '% of this run\u2019s best.';
 
   function ladderStep(ladder, v, dir) {
     var i;
@@ -15103,6 +15625,50 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     var t = iv < 10 ? iv.toFixed(2) : String(Math.round(iv * 10) / 10);
     return 'every ' + t + ' s' + (M.autoBulk ? ' · bulk' : '');
   }
+
+  /* ---------- the auto-Overhaul readout: what the rule is waiting for (L.ohRule is the only source) ---------- */
+  function mmss(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    var m = Math.floor(sec / 60), r = sec % 60, p = function (n) { return (n < 10 ? '0' : '') + n; };
+    if (m >= 60) return Math.floor(m / 60) + ':' + p(m % 60) + ':' + p(r);
+    return m + ':' + p(r);
+  }
+  function durText(sec) {
+    sec = Math.max(0, Math.round(sec));
+    if (sec < 60) return sec + ' s';
+    var m = Math.round(sec / 60);
+    if (m < 60) return m + ' m';
+    return Math.floor(m / 60) + ' h ' + (m % 60) + ' m';
+  }
+  ui.durText = durText;
+  /* { state, l1, l2, warn }: up to two plain lines and an amber one; every line is '' when there is nothing to say */
+  function ohReadout(s) {
+    var out = { state: 'off', l1: '', l2: '', warn: '' }, r = null;
+    try { r = I.layers && I.layers.ohRule ? I.layers.ohRule(s) : null; } catch (e) { errOnce('ohRule', e); }
+    if (!r) return out;
+    out.state = r.state;
+    if (r.state === 'off') return out;
+    if (r.state === 'journey') { out.l1 = 'Paused during a Journey.'; return out; }
+    if (r.state === 'locked') {
+      out.l1 = 'Waiting for ' + fmt(I.BN.pow10(B.OVERHAUL_AT_E)) + ' Ticks this run (now ' + fmt(s.tot.ticksOverhaul) + ').';
+      return out;
+    }
+    if (r.state === 'cap') { out.l1 = 'Holding: the Ticks are at the limit. Awaken is ready.'; return out; }
+    var mine = 'This run +' + fmt(r.gain);
+    if (r.mode === 'goal') {
+      out.l1 = mine + ' \u00b7 fires at +' + fmt(r.firesAt) + ' (' + (r.firesWhy === 'part' ? 'finishes the ' + r.partName : B.AUTO_OH_DOUBLE + '\u00d7 what you hold') + ')';
+      if (r.paceIn > 0) out.l2 = 'Pace check from ' + mmss(B.AUTO_OH_PACE_MIN) + ' \u00b7 run ' + mmss(r.clock);
+      else if (r.pace != null) out.l2 = 'Blueprints/min at ' + Math.min(100, Math.round(r.pace * 100)) + '% of this run\u2019s best \u00b7 fires below ' + Math.round(B.AUTO_OH_PACE_FRAC * 100) + '%';
+      else out.l2 = 'Pace check: measuring Blueprints/min.';
+    } else if (r.mode === 'gain') {
+      out.l1 = mine + ' \u00b7 fires at +' + fmt(r.firesAt) + ' (\u00d7' + fmt(r.value) + ' what you hold)';
+    } else {
+      out.l1 = 'Fires in ' + mmss(r.timeLeft == null ? 0 : r.timeLeft) + ' \u00b7 this run +' + fmt(r.gain);
+    }
+    if (r.long && r.usual != null) out.warn = 'Last Overhaul ' + durText(r.clock) + ' ago \u00b7 usually ' + durText(r.usual);
+    return out;
+  }
+  ui.ohReadout = ohReadout;
 
   function setAuto(key, patch) {
     var s = cur();
@@ -15565,20 +16131,31 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     if (def.reset) {
       var ctl = el('div', 'ws-actl');
       ctl.innerHTML =
-        '<div class="seg ws-seg" role="group" aria-label="' + esc(def.title) + ' trigger"><button type="button" data-m="gain">gain ×</button><button type="button" data-m="time">seconds</button></div>' +
+        '<div class="seg ws-seg" role="group" aria-label="' + esc(def.title) + ' trigger">' + (def.goal ? '<button type="button" data-m="goal">goal</button>' : '') +
+        '<button type="button" data-m="gain">gain \u00d7</button><button type="button" data-m="time">seconds</button></div>' +
         '<div class="ws-step"><button type="button" class="ws-step-b" data-d="-1" aria-label="Lower">&minus;</button><div class="ws-step-v num"></div><button type="button" class="ws-step-b" data-d="1" aria-label="Higher">+</button></div>' +
         '<div class="ws-chips"></div>';
       n.appendChild(ctl);
       r.ctl = ctl;
       r.segBtns = [].slice.call(ctl.querySelectorAll('.ws-seg button'));
+      r.step = ctl.querySelector('.ws-step');
       r.stepV = ctl.querySelector('.ws-step-v');
       r.chipBox = ctl.querySelector('.ws-chips');
       r.chipMode = '';
+      if (def.goal) {
+        /* what the rule is waiting for, live: only while the switch is on */
+        var live = el('div', 'ws-alive');
+        live.innerHTML = '<p class="ws-al ws-al-1"></p><p class="ws-al ws-al-2"></p><p class="ws-al ws-al-warn"></p>';
+        n.appendChild(live);
+        r.live = live; r.al1 = live.querySelector('.ws-al-1'); r.al2 = live.querySelector('.ws-al-2'); r.alw = live.querySelector('.ws-al-warn');
+      }
       r.segBtns.forEach(function (b) {
         b.addEventListener('click', function () {
           var s = cur(), m = b.getAttribute('data-m');
           if (!s || !s.auto[def.key] || s.auto[def.key].mode === m) return;
-          setAuto(def.key, { mode: m, value: memo[def.key][m] || DEFAULT_VALUE[m] });
+          var patch = { mode: m };
+          if (m !== 'goal') patch.value = memo[def.key][m] || DEFAULT_VALUE[def.key][m];
+          setAuto(def.key, patch);
           emitUi('tap'); haptic('tap');
           P.update(s);
         });
@@ -15587,8 +16164,9 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
         bindRepeat(b, function () {
           var s = cur();
           if (!s || !s.auto[def.key]) return false;
-          var c = s.auto[def.key], ladder = c.mode === 'time' ? TIME_LADDER : GAIN_LADDER;
-          var v = ladderStep(ladder, +c.value || DEFAULT_VALUE[c.mode], +b.getAttribute('data-d'));
+          var c = s.auto[def.key], mode = modeOf(def, c), ladder = mode === 'time' ? (def.key === 'overhaul' ? TIME_LADDER_OH : TIME_LADDER) : GAIN_LADDER;
+          if (mode === 'goal') return false;
+          var v = ladderStep(ladder, +c.value || DEFAULT_VALUE[def.key][mode], +b.getAttribute('data-d'));
           if (v === c.value) return false;
           setAuto(def.key, { value: v });
           emitUi('tap');
@@ -15598,6 +16176,13 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       });
     }
     return r;
+  }
+
+  /* the mode as the row shows it: Overhaul has goal | gain | time, Rewind gain | time */
+  function modeOf(def, c) {
+    if (c.mode === 'time') return 'time';
+    if (def.goal && c.mode !== 'gain') return 'goal';
+    return 'gain';
   }
 
   /* small stepper button with hold-to-repeat */
@@ -15640,34 +16225,46 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       setText(r.sub, def.timed ? def.what + ' · ' + intervalText(M, s) : def.what);
       return true;
     }
-    var mode = c.mode === 'time' ? 'time' : 'gain', v = +c.value > 0 ? +c.value : DEFAULT_VALUE[mode];
-    memo[def.key][mode] = v;
-    if (mode === 'time') setText(r.sub, def.verb + 's every ' + fmtTime(v) + ' of a run');
+    var mode = modeOf(def, c), goal = mode === 'goal', v = +c.value > 0 ? +c.value : DEFAULT_VALUE[def.key][goal ? 'gain' : mode];
+    if (!goal) memo[def.key][mode] = v;
+    if (goal) setText(r.sub, GOAL_SUB);
+    else if (mode === 'time') setText(r.sub, def.verb + 's every ' + fmtTime(v) + ' of a run');
     else setText(r.sub, def.verb + 's once the gain is ' + fmtValue('gain', v) + ' the ' + def.noun + ' you hold');
     r.segBtns.forEach(function (b) {
       var m = b.getAttribute('data-m') === mode;
       setCls(b, 'is-on', m);
       setAttr(b, 'aria-pressed', m ? 'true' : 'false');
     });
-    setText(r.stepV, fmtValue(mode, v));
-    if (r.chipMode !== mode) {
-      r.chipMode = mode;
-      r.chipBox.innerHTML = '';
-      r.chips = [];
-      (mode === 'time' ? TIME_PRESETS : GAIN_PRESETS).forEach(function (pv) {
-        var b = el('button', 'ws-chip num', fmtValue(mode, pv));
-        b.type = 'button';
-        b._v = pv;
-        b.addEventListener('click', function () {
-          setAuto(def.key, { value: pv });
-          emitUi('tap'); haptic('tap');
-          P.update(cur());
+    setHidden(r.step, goal);
+    setHidden(r.chipBox, goal);
+    if (!goal) {
+      setText(r.stepV, fmtValue(mode, v));
+      if (r.chipMode !== mode) {
+        r.chipMode = mode;
+        r.chipBox.innerHTML = '';
+        r.chips = [];
+        (mode === 'time' ? TIME_PRESETS[def.key] : GAIN_PRESETS).forEach(function (pv) {
+          var b = el('button', 'ws-chip num', fmtValue(mode, pv));
+          b.type = 'button';
+          b._v = pv;
+          b.addEventListener('click', function () {
+            setAuto(def.key, { value: pv });
+            emitUi('tap'); haptic('tap');
+            P.update(cur());
+          });
+          r.chips.push(b);
+          r.chipBox.appendChild(b);
         });
-        r.chips.push(b);
-        r.chipBox.appendChild(b);
-      });
+      }
+      r.chips.forEach(function (b) { setCls(b, 'is-on', Math.abs(b._v - v) < 1e-9 * Math.max(1, v)); });
     }
-    r.chips.forEach(function (b) { setCls(b, 'is-on', Math.abs(b._v - v) < 1e-9 * Math.max(1, v)); });
+    if (r.live) {
+      var rd = on ? ohReadout(s) : { l1: '', l2: '', warn: '' };
+      setText(r.al1, rd.l1); setHidden(r.al1, !rd.l1);
+      setText(r.al2, rd.l2); setHidden(r.al2, !rd.l2);
+      setText(r.alw, rd.warn); setHidden(r.alw, !rd.warn);
+      setHidden(r.live, !(rd.l1 || rd.l2 || rd.warn));
+    }
     return true;
   }
 
@@ -15819,6 +16416,11 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   function num(x) { return x && typeof x.toNumber === 'function' ? x.toNumber() : Number(x) || 0; }
   function clamp(x, lo, hi) { return x < lo ? lo : (x > hi ? hi : x); }
   function fmt(x, o) { return I.fmt ? I.fmt(x, o) : String(num(x)); }
+  /* a Reach threshold (10^k - 1) as the whole number it is: "9,999", not the rounded "10.0K"; past a million, the usual notation */
+  function whole(x) {
+    var n = num(x);
+    return n < 1e6 ? String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') : fmt(x);
+  }
   function icon(name) { return ui.icon ? ui.icon(name) : ''; }
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function haptic(k) { try { if (I.haptic) I.haptic(k); } catch (e) { /* optional */ } }
@@ -16044,6 +16646,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   /* ====================================================================
      HUB
      ==================================================================== */
+  function durText(sec) { return ui.durText ? ui.durText(sec) : (I.fmtTime ? I.fmtTime(sec) : Math.round(sec) + 's'); }
   var OH_LOSES = 'Your Ticks, gears, globals and Cogs reset';
   function overhaulText(s, gain) {
     var M = mods(s);
@@ -16061,12 +16664,16 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       '<div class="am-oh-top"><span class="am-oh-title">Overhaul</span><span class="am-oh-owned"><span class="am-oh-ico res-blueprints">' + icon('blueprints') + '</span><b class="num am-oh-bp">0</b><em>Blueprints</em></span></div>' +
       '<div class="am-oh-prog"><div class="progress"><i></i></div><div class="am-oh-prog-l"><span class="num am-oh-now">0</span><span class="am-oh-goal num">of 1e40 Ticks</span></div></div>' +
       '<div class="am-oh-next dim small"></div>' +
-      '<div class="am-oh-pace small" hidden><span class="am-oh-rate num"></span><span class="am-oh-need"></span></div>' +
+      '<div class="am-oh-pace small" hidden><span class="am-oh-rate num"></span></div>' +
+      '<div class="am-oh-ledger small" hidden><span class="am-oh-led1"></span><span class="am-oh-led2"></span></div>' +
+      '<div class="am-oh-auto small" hidden><b class="am-oh-auto-h">Auto-Overhaul</b><span class="am-oh-a1"></span><span class="am-oh-a2"></span><span class="am-oh-aw"></span></div>' +
       '<button type="button" class="btn danger am-oh-btn is-disabled" aria-disabled="true"><span class="am-oh-btn-t">Overhaul</span></button>' +
       '<p class="am-oh-note dim small"></p>';
     H.oh = {
       root: oh, bp: oh.querySelector('.am-oh-bp'), bar: oh.querySelector('.progress > i'),
-      now: oh.querySelector('.am-oh-now'), goal: oh.querySelector('.am-oh-goal'), next: oh.querySelector('.am-oh-next'), pace: oh.querySelector('.am-oh-pace'), rate: oh.querySelector('.am-oh-rate'), need: oh.querySelector('.am-oh-need'),
+      now: oh.querySelector('.am-oh-now'), goal: oh.querySelector('.am-oh-goal'), next: oh.querySelector('.am-oh-next'), pace: oh.querySelector('.am-oh-pace'), rate: oh.querySelector('.am-oh-rate'),
+      ledger: oh.querySelector('.am-oh-ledger'), led1: oh.querySelector('.am-oh-led1'), led2: oh.querySelector('.am-oh-led2'),
+      auto: oh.querySelector('.am-oh-auto'), a1: oh.querySelector('.am-oh-a1'), a2: oh.querySelector('.am-oh-a2'), aw: oh.querySelector('.am-oh-aw'),
       btn: oh.querySelector('.am-oh-btn'), btnT: oh.querySelector('.am-oh-btn-t'), note: oh.querySelector('.am-oh-note')
     };
     H.oh.btn.addEventListener('click', function () { doOverhaul(); });
@@ -16318,15 +16925,28 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     if (showPace) {
       var rate = L.bpRate(s), peak = L.bpPeak(s);
       setText(O.rate, fmt(rate) + ' Blueprints/min this run · best ' + fmt(peak.gt(rate) ? peak : rate) + '/min');
-      var g = L.nextGoal ? L.nextGoal(s) : null, nt = '';
-      if (g && g.kind === 'part') {
-        var short = g.need.sub(g.have);
-        if (g.have.gte(g.need)) nt = 'You hold enough to build the ' + g.name + '.';
-        else if (gain.gte(short)) nt = 'This Overhaul pays for the ' + g.name + '.';
-        else { var n = Math.ceil(short.div(gain).toNumber()); nt = (n > 9999 ? 'Far from' : 'About ' + n + ' Overhaul' + (n === 1 ? '' : 's') + ' like this to') + ' the ' + g.name + ' (' + fmt(g.need) + ').'; }
-      }
-      setText(O.need, nt);
     }
+    /* the Blueprint ledger: what the recent Overhauls paid, how long the next part would take at that pace, and what the trains took */
+    var pace = null;
+    try { pace = L && L.bpPace ? L.bpPace(s) : null; } catch (e2) { pace = null; }
+    var l1 = '', l2 = '';
+    if (pace) {
+      var nx = pace.part ? 'The ' + pace.part + ' needs ' + fmt(pace.short) + ' more' : '';
+      if (pace.n > 0) {
+        l1 = (pace.mode === 'time' ? 'Last 10 min: +' + fmt(pace.earned) + ' from ' + pace.n + (pace.n === 1 ? ' Overhaul' : ' Overhauls') + '.'
+          : 'Last ' + (pace.n === 1 ? 'Overhaul' : pace.n + ' Overhauls') + ': +' + fmt(pace.earned) + ' in ' + durText(pace.span) + '.');
+        if (pace.part && pace.short.m === 0) l1 += ' You hold enough for the ' + pace.part + '.';
+        else if (nx) l1 += ' ' + nx + (pace.eta != null ? ': about ' + durText(pace.eta) + ' at that pace.' : '.');
+      } else if (nx && pace.short.m !== 0) l1 = nx + '.';
+      if (pace.since && pace.spent && pace.spent.m !== 0) l2 = 'Spent on body trains since the ' + pace.since + ': ' + fmt(pace.spent) + '.';
+    }
+    setText(O.led1, l1); setText(O.led2, l2);
+    setHidden(O.led1, !l1); setHidden(O.led2, !l2);
+    setHidden(O.ledger, !(l1 || l2));
+    var rd = ui.ohReadout ? ui.ohReadout(s) : null;
+    setText(O.a1, rd ? rd.l1 : ''); setText(O.a2, rd ? rd.l2 : ''); setText(O.aw, rd ? rd.warn : '');
+    setHidden(O.a1, !(rd && rd.l1)); setHidden(O.a2, !(rd && rd.l2)); setHidden(O.aw, !(rd && rd.warn));
+    setHidden(O.auto, !(rd && (rd.l1 || rd.l2 || rd.warn)));
     setCls(O.btn, 'is-disabled', !can);
     setCls(O.btn, 'primary', false);
     setAttr(O.btn, 'aria-disabled', can ? 'false' : 'true');
@@ -16849,6 +17469,8 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
         '<input id="am-warp-r" class="slider am-wv-slider" type="range" min="' + BAL.WARP_MIN + '" max="' + BAL.WARP_MAX + '" step="1" value="2" aria-label="Time warp speed">' +
         '<div class="am-wv-scale num"></div></div>' +
         '<div class="am-wv-stats"><div><i>Burns</i><b class="num am-w-drain"></b></div><div><i class="am-w-lasti">Lasts</i><b class="num am-w-last"></b></div><div><i>Steam</i><b class="num am-w-have"></b></div></div>' +
+        '<div class="am-wv-next"><p class="am-wv-next-t small"></p><div class="progress"><i></i></div></div>' +
+        '<button type="button" class="am-bt am-gov" aria-pressed="false" hidden><span class="am-bt-lab"><b>Governor</b><em class="am-gov-sub"></em></span><span class="toggle am-gov-sw" aria-hidden="true"></span></button>' +
         '<p class="am-wv-note dim small"></p>';
       var scale = warp.querySelector('.am-wv-scale'), n;
       for (n = BAL.WARP_MIN; n <= BAL.WARP_MAX; n++) { var sp = el('span', '', n % 2 === 0 ? String(n) : ''); scale.appendChild(sp); }
@@ -16861,17 +17483,34 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       self.bt = warp.querySelector('.am-bt'); self.btSub = warp.querySelector('.am-bt-sub'); self.sw = warp.querySelector('.am-bt-sw');
       self.slider = warp.querySelector('.am-wv-slider'); self.wx = warp.querySelector('.am-wv-x'); self.note = warp.querySelector('.am-wv-note');
       self.drain = warp.querySelector('.am-w-drain'); self.last = warp.querySelector('.am-w-last'); self.lastI = warp.querySelector('.am-w-lasti'); self.have = warp.querySelector('.am-w-have');
+      self.nextT = warp.querySelector('.am-wv-next-t'); self.nextBar = warp.querySelector('.am-wv-next .progress > i'); self.nextBox = warp.querySelector('.am-wv-next');
+      self.gov = warp.querySelector('.am-gov'); self.govSub = warp.querySelector('.am-gov-sub'); self.govSw = warp.querySelector('.am-gov-sw');
       self.dragging = false;
       self.shown = 0;
+      /* why a warp change was refused: the Governor's own sentence if it holds warp, else what keeps warp from starting */
+      function refusal(s, a) {
+        var info = null;
+        try { info = I.info ? I.info(s, a) : null; } catch (e) { info = null; }
+        return (info && info.locked) || (I.body && I.body.warpLocked ? I.body.warpLocked(s) : null);
+      }
       self.bt.addEventListener('click', function () {
         var s = I.S, on = !s.warp.on;
         var ok = I.act(s, { k: 'warp', on: on });
         if (ok) { haptic(on ? 'big' : 'tap'); emitUi('tap'); ui.panels.automaton.update(s); }
         else {
           deny(self.bt);
-          var why = I.body && I.body.warpLocked ? I.body.warpLocked(s) : null;
+          var why = refusal(s, { k: 'warp', on: on });
           if (why) toast(why, 'warn');
         }
+      });
+      self.gov.addEventListener('click', function () {
+        var s = I.S, g = I.body.governor(s);
+        if (!g.granted) {
+          deny(self.gov);
+          toast(mods(s).noAuto ? 'No automation in this challenge.' : 'The Governor needs ' + fmt(pow10(BAL.REACH_AT[2]).sub(1).max(1)) + ' Reach.', 'warn');
+          return;
+        }
+        if (I.act(s, { k: 'setAuto', key: 'warp' })) { haptic('tap'); emitUi('tap'); ui.panels.automaton.update(s); }
       });
       self.slider.addEventListener('pointerdown', function () { self.dragging = true; });
       var endDrag = function () { self.dragging = false; };
@@ -16882,7 +17521,13 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       self.slider.addEventListener('input', function () {
         var s = I.S, v = +self.slider.value;
         if (I.act(s, { k: 'warp', factor: v })) { haptic('tap'); self.update(s); }
+        else {
+          /* the Governor never lets warp sit under what the Lungs sustain: spring back, and say so once per drag */
+          self.slider.value = String(s.warp.factor);
+          if (!self.told) { self.told = true; var why = refusal(s, { k: 'warp', factor: v }); if (why) toast(why, 'warn'); }
+        }
       });
+      self.slider.addEventListener('pointerdown', function () { self.told = false; });
     },
     update: function (s) {
       if (!this.tank) return;
@@ -16915,7 +17560,12 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       setCls(this.sw, 'is-on', on);
       setCls(this.warp, 'is-on', on);
       setCls(this.bt, 'is-locked', !on && !!locked);
-      setText(this.btSub, on ? 'Running at ×' + f + '. Tap to stop.' : (locked ? locked : 'Tap to run the mechanism faster'));
+      var gv = I.body.governor ? I.body.governor(s) : { granted: false, on: false, active: false, sus: 1, holding: false };
+      var held = gv.holding && on && f === gv.sus;
+      setCls(this.bt, 'is-held', gv.holding);
+      setText(this.btSub, held ? 'Held by the Governor at ×' + f + '. Slide higher to run on the tank.'
+        : on ? (gv.holding ? 'Running at ×' + f + ' on the tank. Never off while the Governor holds.' : 'Running at ×' + f + '. Tap to stop.')
+        : (locked ? locked : 'Tap to run the mechanism faster'));
       setText(this.wx, '×' + f);
       if (!this.dragging && document.activeElement !== this.slider && +this.slider.value !== f) this.slider.value = String(f);
       var pct = (f - BAL.WARP_MIN) / (BAL.WARP_MAX - BAL.WARP_MIN) * 100;
@@ -16929,6 +17579,30 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       var sus = I.body.warpSustain ? I.body.warpSustain(s) : 1;
       var nw = M.noWarp ? 'Time stands still in this Dream.' : 'Each step faster burns ' + (BAL.WARP_DRAIN_GROWTH < 1e6 ? Math.round(BAL.WARP_DRAIN_GROWTH).toLocaleString('en-US') : fmt(BAL.WARP_DRAIN_GROWTH, { int: true })) + ' times the Steam. ' + (sus >= BAL.WARP_MIN ? 'Your Lungs sustain ×' + sus + ' indefinitely' : 'Your Lungs cannot yet sustain any warp') + '; anything faster runs on the tank. They breathe in real time, and keep filling while you are away.';
       setText(this.note, nw);
+
+      /* the next notch the Lungs have not reached, and how far the breathing is from it (log bar) */
+      var nx = I.body.warpNext ? I.body.warpNext(s) : null;
+      if (M.noWarp) setHidden(this.nextBox, true);
+      else {
+        setHidden(this.nextBox, false);
+        if (nx) setText(this.nextT, '×' + nx.factor + ' sustained at ' + fmt(nx.drain) + ' Steam/s (now ' + (nx.rate.m === 0 ? '0' : fmt(nx.rate)) + ')');
+        else setText(this.nextT, '×' + BAL.WARP_MAX + ' is the fastest warp.');
+        var nf = Math.round((nx ? nx.frac : 1) * 200) / 200;
+        if (this.nextBar._f !== nf) { this.nextBar._f = nf; this.nextBar.style.width = (nf * 100) + '%'; }
+      }
+
+      /* the Governor switch: from the Right Arm on */
+      var seen = partIdx.rarm !== undefined && partIdx.rarm < s.built;
+      setHidden(this.gov, !seen);
+      if (seen) {
+        var gon = gv.on && gv.granted;
+        setAttr(this.gov, 'aria-pressed', gon ? 'true' : 'false');
+        setCls(this.govSw, 'is-on', gon);
+        setCls(this.gov, 'is-locked', !gv.granted);
+        setText(this.govSub, M.noAuto ? 'No automation in this challenge.'
+          : !gv.granted ? 'Needs ' + whole(pow10(BAL.REACH_AT[2]).sub(1).max(1)) + ' Reach (Right Arm)'
+          : 'Holds warp at what your Lungs sustain (now ' + (gv.sus >= BAL.WARP_MIN ? '×' + gv.sus : 'none') + ').');
+      }
     }
   };
 
@@ -17021,7 +17695,9 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
           '<div class="am-rr-t"><b>' + esc(nm) + '</b><span class="am-rr-d num"></span></div><button type="button" class="am-rr-go" aria-label="Open ' + esc(nm) + ' in the Workshop">Set up</button></div>' +
           '<div class="progress"><i></i></div>';
         r._bar = r.querySelector('.progress > i'); r._d = r.querySelector('.am-rr-d'); r._go = r.querySelector('.am-rr-go');
-        r._go.addEventListener('click', function () { haptic('tap'); if (ui.go) ui.go('workshop', 'automation'); });
+        var gov = k === 2;      /* the Governor lives in the Lungs; the other three are set up in the Workshop */
+        if (gov) r._go.setAttribute('aria-label', 'Open the Governor in the Lungs');
+        r._go.addEventListener('click', function () { haptic('tap'); if (!ui.go) return; if (gov) ui.go('automaton', 'lungs'); else ui.go('workshop', 'automation'); });
         list.appendChild(r);
         rows.push(r);
       });
@@ -17041,7 +17717,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
         var f = clamp(l / thr, 0, 1), w = Math.round(f * 1000) / 10 + '%';
         if (r._bar._w !== w) { r._bar._w = w; r._bar.style.width = w; }
         var need = pow10(thr).sub(1).max(1);
-        setText(r._d, on ? 'Online. Reach passed ' + fmt(need) : 'Needs ' + fmt(need) + ' Reach · now ' + fmt(s.res.reach));
+        setText(r._d, on ? 'Online. Reach passed ' + whole(need) + (k === 2 ? '. Holds time warp at what the Lungs sustain.' : '') : 'Needs ' + whole(need) + ' Reach · now ' + fmt(s.res.reach));
         setHidden(r._go, !on);
       }
     }
@@ -18976,14 +19652,16 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       '<div class="mg-req" data-k="ticks"><span class="mg-tick"></span><span class="mg-req-t"></span><span class="mg-req-v num"></span></div></div>' +
       '<div class="mg-meter"><div class="progress"><i></i></div><div class="mg-meter-l"><span>Orders of magnitude toward the limit</span><b class="num"></b></div></div>' +
       '<div class="mg-stats"><div class="mg-stat"><span>Sparks owned</span><b class="res-sparks"><span class="mg-ico">' + icon('sparks') + '</span><em class="num"></em></b></div>' +
-      '<div class="mg-stat mg-gain"><span>Awaken now</span><b class="res-sparks"><span class="mg-ico">' + icon('sparks') + '</span><em class="num"></em></b></div></div>' +
+      '<div class="mg-stat mg-gain"><span>Awaken now</span><b class="res-sparks"><span class="mg-ico">' + icon('sparks') + '</span><em class="num"></em></b></div>' +
+      '<div class="mg-stat mg-limit" hidden><span>At the limit</span><b class="res-sparks"><span class="mg-ico">' + icon('sparks') + '</span><em class="num"></em></b>' +
+      '<small class="mg-stat-s">Each Dream you clear doubles the Sparks of every later Awaken.</small></div></div>' +
       '<p class="mg-note" hidden></p>' +
       '<button type="button" class="btn primary mg-awaken-btn"><span>Awaken</span></button>' +
       '<p class="mg-why"></p>';
     var q = function (s) { return c.querySelector(s); };
     var A = P.aw = {
       card: c, reqHead: q('[data-k=head]'), reqTicks: q('[data-k=ticks]'), bar: q('.progress > i'), pct: q('.mg-meter-l b'),
-      owned: q('.mg-stat:not(.mg-gain) em'), gain: q('.mg-gain em'), note: q('.mg-note'), btn: q('.mg-awaken-btn'), why: q('.mg-why')
+      owned: q('.mg-stat:not(.mg-gain):not(.mg-limit) em'), gain: q('.mg-gain em'), limitBox: q('.mg-limit'), limit: q('.mg-limit em'), note: q('.mg-note'), btn: q('.mg-awaken-btn'), why: q('.mg-why')
     };
     A.headV = A.reqHead.querySelector('.mg-req-v'); A.ticksT = A.reqTicks.querySelector('.mg-req-t'); A.ticksV = A.reqTicks.querySelector('.mg-req-v');
     A.reqHead.querySelector('.mg-tick').innerHTML = icon('check') + icon('lock');
@@ -19046,7 +19724,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     var bb = ui.buyButton ? ui.buyButton({
       action: function () { return { k: 'creature', id: def.id }; },
       title: 'Wake the ' + def.name,
-      desc: function (s) { return 'You hold ' + fmt(s.res.sparks, { int: true }) + ' Sparks'; },
+      desc: function (s) { return 'You hold ' + fmt(s.res.sparks, { int: true }) + (s.res.sparks.eq(1) ? ' Spark' : ' Sparks'); },
       showPct: true
     }) : null;
     cs.buy = bb;
@@ -19073,7 +19751,17 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     P.sealed = sealed;
     wrap.appendChild(sealed); wrap.appendChild(lucid);
     var list = el('div', 'mg-dlist');
+    P.tiers = [];
+    var lastNeed = -1;
     P.dreamCards = (B.DREAMS || []).map(function (def, k) {
+      var need = def.needDone | 0;
+      if (need !== lastNeed) {        /* the menu is in tier order: a header opens each tier */
+        lastNeed = need;
+        var th = el('h4', 'mg-tier', need > 0 ? 'Open at ' + need + ' Dreams cleared' : 'Open after your first Awaken');
+        th.setAttribute('data-need', String(need));
+        list.appendChild(th);
+        P.tiers.push({ node: th, need: need });
+      }
       var d = el('article', 'mg-dream is-blocked');
       d.setAttribute('data-id', def.id);
       d.innerHTML =
@@ -19089,7 +19777,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       o.why = d.querySelector('.mg-dwhy'); o.start = d.querySelector('.mg-start'); o.leave = d.querySelector('.mg-leave');
       o.name.textContent = def.name; o.rule.textContent = def.rule;
       o.goal.textContent = expStr(def.goalE) + ' Ticks';
-      o.reward.textContent = def.reward + ' · Sparks ×' + B.DREAM_SPARK_MULT;
+      o.reward.textContent = def.reward + ' · every later Awaken: Sparks ×' + B.DREAM_SPARK_MULT;
       o.start.addEventListener('click', function () { onStartDream(o); });
       o.leave.addEventListener('click', function () { onLeave(); });
       list.appendChild(d);
@@ -19107,8 +19795,8 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     if (!ok) { toast(why || 'Not yet.', 'warn'); emitUi('deny'); haptic('tap'); return; }
     ask(def.name + '?', [
       { text: def.rule, cls: 'mg-ask-rule' },
-      'Starting forces an Awaken-style reset with no Sparks in return. The rule binds you until you reach ' + expStr(def.goalE) + ' Ticks, or leave.',
-      { text: 'Reward: ' + def.reward + ', and Sparks ×' + B.DREAM_SPARK_MULT + '.', cls: 'mg-ask-keep' }
+      'Starting resets like an Awaken and strikes no Sparks now. The rule binds you until you reach ' + expStr(def.goalE) + ' Ticks, or leave.',
+      { text: 'Reward: ' + def.reward + '. Each Dream you clear doubles the Sparks of every later Awaken (\u00d7' + B.DREAM_SPARK_MULT + ' each, kept forever). After a clear you may start another Dream at once.', cls: 'mg-ask-keep' }
     ], 'Enter the Dream', false, function () {
       if (!I.act(I.S, { k: 'dream', id: def.id })) toast('Not yet.', 'warn');
     });
@@ -19177,6 +19865,13 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     var gain = sparkGain(s), zero = gain.isZero();
     setText(A.gain, zero ? '+0' : '+' + fmt(gain, { int: true }));
     setCls(A.gain.parentNode.parentNode, 'is-zero', zero);
+    /* what the next Awaken pays if you wait for the limit (and, in a Dream, if you clear it): the Spark preview, before Lucid takes over */
+    var inDream = false;
+    try { var ac = I.challenge && I.challenge.active ? I.challenge.active(s) : null; inDream = !!(ac && ac.kind === 'dream'); } catch (e2) { errOnce('active', e2); }
+    var pv = null;
+    try { pv = !s.lucid && I.layers && I.layers.sparkPreview ? I.layers.sparkPreview(s, inDream) : null; } catch (e3) { errOnce('preview', e3); }
+    setHidden(A.limitBox, !pv);
+    if (pv) setText(A.limit, '+' + fmt(pv, { int: true }));
     var info = awakenInfo(s), can = !!(info.n > 0 && !info.locked);
     setCls(A.btn, 'is-disabled', !can); setCls(A.btn, 'afford', can); setAttr(A.btn, 'aria-disabled', can ? 'false' : 'true');
     setCls(A.card, 'is-ready', can);
@@ -19226,7 +19921,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       if (o.state !== st) {
         o.state = st;
         ['done', 'active', 'open', 'blocked'].forEach(function (k) { o.node.classList.toggle('is-' + k, k === st); });
-        setText(o.stateN, st === 'done' ? 'Cleared' : st === 'active' ? 'Underway' : st === 'open' ? 'Waiting' : 'Sealed');
+        setText(o.stateN, st === 'done' ? 'Cleared' : st === 'active' ? 'Underway' : st === 'open' ? 'Open' : 'Sealed');
       }
       if (st === 'active') {
         var p = 0;
@@ -19238,6 +19933,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       setText(o.why, st === 'blocked' ? d.why : '');
       setCls(o.start, 'is-disabled', st === 'blocked'); setAttr(o.start, 'aria-disabled', st === 'blocked' ? 'true' : 'false');
     });
+    P.tiers.forEach(function (tr) { setCls(tr.node, 'is-locked', done < tr.need); });
     var L = P.lucid, total = P.dreamCards.length;
     for (var i = 0; i < L.segs.length; i++) {
       setCls(L.segs[i], 'is-on', i < total && !!(s.dreams.done && s.dreams.done[B.DREAMS[i].id]));
@@ -19248,11 +19944,11 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     if (s.lucid) {
       setText(L.kick, 'Lucid');
       setText(L.h, 'The cap is gone.');
-      setText(L.sub, 'Ticks climb without limit now, and every Dream you cleared still strikes Sparks ×' + mult + '.');
+      setText(L.sub, 'Ticks climb without limit now, and every Dream you cleared still doubles the Sparks of every later Awaken.');
     } else {
       setText(L.kick, 'The way to Lucid');
       setText(L.h, done ? done + ' of ' + total + ' Dreams cleared' : total + ' Dreams wait');
-      setText(L.sub, 'Clear all of them and the Tick cap lifts for good. Each clear strikes Sparks ×' + mult + (done ? ' (×' + fmt(Math.pow(mult, done), { int: true }) + ' now).' : '.'));
+      setText(L.sub, 'Clear all of them and the Tick cap lifts for good. Each clear doubles the Sparks of every later Awaken' + (done ? ' (×' + fmt(Math.pow(mult, done), { int: true }) + ' now).' : '.'));
     }
   }
 

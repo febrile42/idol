@@ -235,14 +235,19 @@
     { key: 'trains',   flag: 'autoTrains',   title: 'Train auto-buyer',  what: 'Buys body-train gears', timed: true },
     { key: 'parts',    flag: 'autoParts',    title: 'Part auto-builder', what: 'Builds each part as soon as you can afford it' },
     { key: 'rewind',   flag: 'autoRewind',   title: 'Auto-Rewind',       reset: true, noun: 'Cogs',       verb: 'Rewind' },
-    { key: 'overhaul', flag: 'autoOverhaul', title: 'Auto-Overhaul',     reset: true, noun: 'Blueprints', verb: 'Overhaul' }
+    { key: 'overhaul', flag: 'autoOverhaul', title: 'Auto-Overhaul',     reset: true, noun: 'Blueprints', verb: 'Overhaul', goal: true }
   ];
   var GAIN_LADDER = [1, 1.5, 2, 3, 5, 10, 25, 100, 1e3, 1e4, 1e6, 1e9];
   var TIME_LADDER = [5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400];
+  /* an Overhaul every few seconds soft-locks the run before the Legs, so its interval starts at AUTO_OH_TIME_MIN */
+  var OH_TIME_MIN = B.AUTO_OH_TIME_MIN || 300;
+  var TIME_LADDER_OH = TIME_LADDER.filter(function (v) { return v >= OH_TIME_MIN; });
   var GAIN_PRESETS = [2, 5, 10, 100];
-  var TIME_PRESETS = [30, 60, 300, 900];
-  var DEFAULT_VALUE = { gain: 2, time: 60 };
-  var memo = { rewind: { gain: 2, time: 60 }, overhaul: { gain: 2, time: 60 } };
+  var TIME_PRESETS = { rewind: [30, 60, 300, 900], overhaul: [OH_TIME_MIN, 900] };
+  var DEFAULT_VALUE = { rewind: { gain: 2, time: 60 }, overhaul: { gain: 2, time: OH_TIME_MIN } };
+  var memo = { rewind: { gain: 2, time: 60 }, overhaul: { gain: 2, time: OH_TIME_MIN } };
+  var GOAL_SUB = 'Overhauls when the gain finishes the next part, doubles the Blueprints you hold, or, after ' + Math.round((B.AUTO_OH_PACE_MIN || 120) / 60) +
+    ' min, Blueprints/min falls below ' + Math.round((B.AUTO_OH_PACE_FRAC || 0.8) * 100) + '% of this run\u2019s best.';
 
   function ladderStep(ladder, v, dir) {
     var i;
@@ -256,6 +261,50 @@
     var t = iv < 10 ? iv.toFixed(2) : String(Math.round(iv * 10) / 10);
     return 'every ' + t + ' s' + (M.autoBulk ? ' · bulk' : '');
   }
+
+  /* ---------- the auto-Overhaul readout: what the rule is waiting for (L.ohRule is the only source) ---------- */
+  function mmss(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    var m = Math.floor(sec / 60), r = sec % 60, p = function (n) { return (n < 10 ? '0' : '') + n; };
+    if (m >= 60) return Math.floor(m / 60) + ':' + p(m % 60) + ':' + p(r);
+    return m + ':' + p(r);
+  }
+  function durText(sec) {
+    sec = Math.max(0, Math.round(sec));
+    if (sec < 60) return sec + ' s';
+    var m = Math.round(sec / 60);
+    if (m < 60) return m + ' m';
+    return Math.floor(m / 60) + ' h ' + (m % 60) + ' m';
+  }
+  ui.durText = durText;
+  /* { state, l1, l2, warn }: up to two plain lines and an amber one; every line is '' when there is nothing to say */
+  function ohReadout(s) {
+    var out = { state: 'off', l1: '', l2: '', warn: '' }, r = null;
+    try { r = I.layers && I.layers.ohRule ? I.layers.ohRule(s) : null; } catch (e) { errOnce('ohRule', e); }
+    if (!r) return out;
+    out.state = r.state;
+    if (r.state === 'off') return out;
+    if (r.state === 'journey') { out.l1 = 'Paused during a Journey.'; return out; }
+    if (r.state === 'locked') {
+      out.l1 = 'Waiting for ' + fmt(I.BN.pow10(B.OVERHAUL_AT_E)) + ' Ticks this run (now ' + fmt(s.tot.ticksOverhaul) + ').';
+      return out;
+    }
+    if (r.state === 'cap') { out.l1 = 'Holding: the Ticks are at the limit. Awaken is ready.'; return out; }
+    var mine = 'This run +' + fmt(r.gain);
+    if (r.mode === 'goal') {
+      out.l1 = mine + ' \u00b7 fires at +' + fmt(r.firesAt) + ' (' + (r.firesWhy === 'part' ? 'finishes the ' + r.partName : B.AUTO_OH_DOUBLE + '\u00d7 what you hold') + ')';
+      if (r.paceIn > 0) out.l2 = 'Pace check from ' + mmss(B.AUTO_OH_PACE_MIN) + ' \u00b7 run ' + mmss(r.clock);
+      else if (r.pace != null) out.l2 = 'Blueprints/min at ' + Math.min(100, Math.round(r.pace * 100)) + '% of this run\u2019s best \u00b7 fires below ' + Math.round(B.AUTO_OH_PACE_FRAC * 100) + '%';
+      else out.l2 = 'Pace check: measuring Blueprints/min.';
+    } else if (r.mode === 'gain') {
+      out.l1 = mine + ' \u00b7 fires at +' + fmt(r.firesAt) + ' (\u00d7' + fmt(r.value) + ' what you hold)';
+    } else {
+      out.l1 = 'Fires in ' + mmss(r.timeLeft == null ? 0 : r.timeLeft) + ' \u00b7 this run +' + fmt(r.gain);
+    }
+    if (r.long && r.usual != null) out.warn = 'Last Overhaul ' + durText(r.clock) + ' ago \u00b7 usually ' + durText(r.usual);
+    return out;
+  }
+  ui.ohReadout = ohReadout;
 
   function setAuto(key, patch) {
     var s = cur();
@@ -718,20 +767,31 @@
     if (def.reset) {
       var ctl = el('div', 'ws-actl');
       ctl.innerHTML =
-        '<div class="seg ws-seg" role="group" aria-label="' + esc(def.title) + ' trigger"><button type="button" data-m="gain">gain ×</button><button type="button" data-m="time">seconds</button></div>' +
+        '<div class="seg ws-seg" role="group" aria-label="' + esc(def.title) + ' trigger">' + (def.goal ? '<button type="button" data-m="goal">goal</button>' : '') +
+        '<button type="button" data-m="gain">gain \u00d7</button><button type="button" data-m="time">seconds</button></div>' +
         '<div class="ws-step"><button type="button" class="ws-step-b" data-d="-1" aria-label="Lower">&minus;</button><div class="ws-step-v num"></div><button type="button" class="ws-step-b" data-d="1" aria-label="Higher">+</button></div>' +
         '<div class="ws-chips"></div>';
       n.appendChild(ctl);
       r.ctl = ctl;
       r.segBtns = [].slice.call(ctl.querySelectorAll('.ws-seg button'));
+      r.step = ctl.querySelector('.ws-step');
       r.stepV = ctl.querySelector('.ws-step-v');
       r.chipBox = ctl.querySelector('.ws-chips');
       r.chipMode = '';
+      if (def.goal) {
+        /* what the rule is waiting for, live: only while the switch is on */
+        var live = el('div', 'ws-alive');
+        live.innerHTML = '<p class="ws-al ws-al-1"></p><p class="ws-al ws-al-2"></p><p class="ws-al ws-al-warn"></p>';
+        n.appendChild(live);
+        r.live = live; r.al1 = live.querySelector('.ws-al-1'); r.al2 = live.querySelector('.ws-al-2'); r.alw = live.querySelector('.ws-al-warn');
+      }
       r.segBtns.forEach(function (b) {
         b.addEventListener('click', function () {
           var s = cur(), m = b.getAttribute('data-m');
           if (!s || !s.auto[def.key] || s.auto[def.key].mode === m) return;
-          setAuto(def.key, { mode: m, value: memo[def.key][m] || DEFAULT_VALUE[m] });
+          var patch = { mode: m };
+          if (m !== 'goal') patch.value = memo[def.key][m] || DEFAULT_VALUE[def.key][m];
+          setAuto(def.key, patch);
           emitUi('tap'); haptic('tap');
           P.update(s);
         });
@@ -740,8 +800,9 @@
         bindRepeat(b, function () {
           var s = cur();
           if (!s || !s.auto[def.key]) return false;
-          var c = s.auto[def.key], ladder = c.mode === 'time' ? TIME_LADDER : GAIN_LADDER;
-          var v = ladderStep(ladder, +c.value || DEFAULT_VALUE[c.mode], +b.getAttribute('data-d'));
+          var c = s.auto[def.key], mode = modeOf(def, c), ladder = mode === 'time' ? (def.key === 'overhaul' ? TIME_LADDER_OH : TIME_LADDER) : GAIN_LADDER;
+          if (mode === 'goal') return false;
+          var v = ladderStep(ladder, +c.value || DEFAULT_VALUE[def.key][mode], +b.getAttribute('data-d'));
           if (v === c.value) return false;
           setAuto(def.key, { value: v });
           emitUi('tap');
@@ -751,6 +812,13 @@
       });
     }
     return r;
+  }
+
+  /* the mode as the row shows it: Overhaul has goal | gain | time, Rewind gain | time */
+  function modeOf(def, c) {
+    if (c.mode === 'time') return 'time';
+    if (def.goal && c.mode !== 'gain') return 'goal';
+    return 'gain';
   }
 
   /* small stepper button with hold-to-repeat */
@@ -793,34 +861,46 @@
       setText(r.sub, def.timed ? def.what + ' · ' + intervalText(M, s) : def.what);
       return true;
     }
-    var mode = c.mode === 'time' ? 'time' : 'gain', v = +c.value > 0 ? +c.value : DEFAULT_VALUE[mode];
-    memo[def.key][mode] = v;
-    if (mode === 'time') setText(r.sub, def.verb + 's every ' + fmtTime(v) + ' of a run');
+    var mode = modeOf(def, c), goal = mode === 'goal', v = +c.value > 0 ? +c.value : DEFAULT_VALUE[def.key][goal ? 'gain' : mode];
+    if (!goal) memo[def.key][mode] = v;
+    if (goal) setText(r.sub, GOAL_SUB);
+    else if (mode === 'time') setText(r.sub, def.verb + 's every ' + fmtTime(v) + ' of a run');
     else setText(r.sub, def.verb + 's once the gain is ' + fmtValue('gain', v) + ' the ' + def.noun + ' you hold');
     r.segBtns.forEach(function (b) {
       var m = b.getAttribute('data-m') === mode;
       setCls(b, 'is-on', m);
       setAttr(b, 'aria-pressed', m ? 'true' : 'false');
     });
-    setText(r.stepV, fmtValue(mode, v));
-    if (r.chipMode !== mode) {
-      r.chipMode = mode;
-      r.chipBox.innerHTML = '';
-      r.chips = [];
-      (mode === 'time' ? TIME_PRESETS : GAIN_PRESETS).forEach(function (pv) {
-        var b = el('button', 'ws-chip num', fmtValue(mode, pv));
-        b.type = 'button';
-        b._v = pv;
-        b.addEventListener('click', function () {
-          setAuto(def.key, { value: pv });
-          emitUi('tap'); haptic('tap');
-          P.update(cur());
+    setHidden(r.step, goal);
+    setHidden(r.chipBox, goal);
+    if (!goal) {
+      setText(r.stepV, fmtValue(mode, v));
+      if (r.chipMode !== mode) {
+        r.chipMode = mode;
+        r.chipBox.innerHTML = '';
+        r.chips = [];
+        (mode === 'time' ? TIME_PRESETS[def.key] : GAIN_PRESETS).forEach(function (pv) {
+          var b = el('button', 'ws-chip num', fmtValue(mode, pv));
+          b.type = 'button';
+          b._v = pv;
+          b.addEventListener('click', function () {
+            setAuto(def.key, { value: pv });
+            emitUi('tap'); haptic('tap');
+            P.update(cur());
+          });
+          r.chips.push(b);
+          r.chipBox.appendChild(b);
         });
-        r.chips.push(b);
-        r.chipBox.appendChild(b);
-      });
+      }
+      r.chips.forEach(function (b) { setCls(b, 'is-on', Math.abs(b._v - v) < 1e-9 * Math.max(1, v)); });
     }
-    r.chips.forEach(function (b) { setCls(b, 'is-on', Math.abs(b._v - v) < 1e-9 * Math.max(1, v)); });
+    if (r.live) {
+      var rd = on ? ohReadout(s) : { l1: '', l2: '', warn: '' };
+      setText(r.al1, rd.l1); setHidden(r.al1, !rd.l1);
+      setText(r.al2, rd.l2); setHidden(r.al2, !rd.l2);
+      setText(r.alw, rd.warn); setHidden(r.alw, !rd.warn);
+      setHidden(r.live, !(rd.l1 || rd.l2 || rd.warn));
+    }
     return true;
   }
 

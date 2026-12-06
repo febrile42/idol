@@ -108,6 +108,10 @@ async function newPage(b, vp, mobile) {
   if (glob) await tap(glob);
   check(!!glob && await ev(() => JSON.stringify(IDOL.S.globals)) !== g0, 'a global upgrade bought by tapping');
 
+  /* v0.3: the goal strip carries a name, a figure and a one-line sub with the fill and ghost bars; no warp chip before the Lungs */
+  check(await ev(() => { const g = document.getElementById('goal'); return !g.hidden && !!g.querySelector('.goal-sub') && !!g.querySelector('.goal-bar > .fl') && !!g.querySelector('.goal-bar > .gh') && g.querySelector('.goal-name').textContent.length > 0; }), 'the Next strip renders name, figure, sub and ghost bar');
+  check(await ev(() => document.querySelector('.hud-warp').hidden), 'no warp chip before the Lungs');
+
   console.log('tabs');
   const LBL = { mech: 'Mechanism', workshop: 'Workshop', automaton: 'Automaton', menagerie: 'Menagerie', more: 'More' };
   await tap('#tabbar .tab[aria-label="Automaton"]');

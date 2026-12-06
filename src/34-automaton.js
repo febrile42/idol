@@ -46,6 +46,11 @@
   function num(x) { return x && typeof x.toNumber === 'function' ? x.toNumber() : Number(x) || 0; }
   function clamp(x, lo, hi) { return x < lo ? lo : (x > hi ? hi : x); }
   function fmt(x, o) { return I.fmt ? I.fmt(x, o) : String(num(x)); }
+  /* a Reach threshold (10^k - 1) as the whole number it is: "9,999", not the rounded "10.0K"; past a million, the usual notation */
+  function whole(x) {
+    var n = num(x);
+    return n < 1e6 ? String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') : fmt(x);
+  }
   function icon(name) { return ui.icon ? ui.icon(name) : ''; }
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function haptic(k) { try { if (I.haptic) I.haptic(k); } catch (e) { /* optional */ } }
@@ -271,6 +276,7 @@
   /* ====================================================================
      HUB
      ==================================================================== */
+  function durText(sec) { return ui.durText ? ui.durText(sec) : (I.fmtTime ? I.fmtTime(sec) : Math.round(sec) + 's'); }
   var OH_LOSES = 'Your Ticks, gears, globals and Cogs reset';
   function overhaulText(s, gain) {
     var M = mods(s);
@@ -288,12 +294,16 @@
       '<div class="am-oh-top"><span class="am-oh-title">Overhaul</span><span class="am-oh-owned"><span class="am-oh-ico res-blueprints">' + icon('blueprints') + '</span><b class="num am-oh-bp">0</b><em>Blueprints</em></span></div>' +
       '<div class="am-oh-prog"><div class="progress"><i></i></div><div class="am-oh-prog-l"><span class="num am-oh-now">0</span><span class="am-oh-goal num">of 1e40 Ticks</span></div></div>' +
       '<div class="am-oh-next dim small"></div>' +
-      '<div class="am-oh-pace small" hidden><span class="am-oh-rate num"></span><span class="am-oh-need"></span></div>' +
+      '<div class="am-oh-pace small" hidden><span class="am-oh-rate num"></span></div>' +
+      '<div class="am-oh-ledger small" hidden><span class="am-oh-led1"></span><span class="am-oh-led2"></span></div>' +
+      '<div class="am-oh-auto small" hidden><b class="am-oh-auto-h">Auto-Overhaul</b><span class="am-oh-a1"></span><span class="am-oh-a2"></span><span class="am-oh-aw"></span></div>' +
       '<button type="button" class="btn danger am-oh-btn is-disabled" aria-disabled="true"><span class="am-oh-btn-t">Overhaul</span></button>' +
       '<p class="am-oh-note dim small"></p>';
     H.oh = {
       root: oh, bp: oh.querySelector('.am-oh-bp'), bar: oh.querySelector('.progress > i'),
-      now: oh.querySelector('.am-oh-now'), goal: oh.querySelector('.am-oh-goal'), next: oh.querySelector('.am-oh-next'), pace: oh.querySelector('.am-oh-pace'), rate: oh.querySelector('.am-oh-rate'), need: oh.querySelector('.am-oh-need'),
+      now: oh.querySelector('.am-oh-now'), goal: oh.querySelector('.am-oh-goal'), next: oh.querySelector('.am-oh-next'), pace: oh.querySelector('.am-oh-pace'), rate: oh.querySelector('.am-oh-rate'),
+      ledger: oh.querySelector('.am-oh-ledger'), led1: oh.querySelector('.am-oh-led1'), led2: oh.querySelector('.am-oh-led2'),
+      auto: oh.querySelector('.am-oh-auto'), a1: oh.querySelector('.am-oh-a1'), a2: oh.querySelector('.am-oh-a2'), aw: oh.querySelector('.am-oh-aw'),
       btn: oh.querySelector('.am-oh-btn'), btnT: oh.querySelector('.am-oh-btn-t'), note: oh.querySelector('.am-oh-note')
     };
     H.oh.btn.addEventListener('click', function () { doOverhaul(); });
@@ -545,15 +555,28 @@
     if (showPace) {
       var rate = L.bpRate(s), peak = L.bpPeak(s);
       setText(O.rate, fmt(rate) + ' Blueprints/min this run · best ' + fmt(peak.gt(rate) ? peak : rate) + '/min');
-      var g = L.nextGoal ? L.nextGoal(s) : null, nt = '';
-      if (g && g.kind === 'part') {
-        var short = g.need.sub(g.have);
-        if (g.have.gte(g.need)) nt = 'You hold enough to build the ' + g.name + '.';
-        else if (gain.gte(short)) nt = 'This Overhaul pays for the ' + g.name + '.';
-        else { var n = Math.ceil(short.div(gain).toNumber()); nt = (n > 9999 ? 'Far from' : 'About ' + n + ' Overhaul' + (n === 1 ? '' : 's') + ' like this to') + ' the ' + g.name + ' (' + fmt(g.need) + ').'; }
-      }
-      setText(O.need, nt);
     }
+    /* the Blueprint ledger: what the recent Overhauls paid, how long the next part would take at that pace, and what the trains took */
+    var pace = null;
+    try { pace = L && L.bpPace ? L.bpPace(s) : null; } catch (e2) { pace = null; }
+    var l1 = '', l2 = '';
+    if (pace) {
+      var nx = pace.part ? 'The ' + pace.part + ' needs ' + fmt(pace.short) + ' more' : '';
+      if (pace.n > 0) {
+        l1 = (pace.mode === 'time' ? 'Last 10 min: +' + fmt(pace.earned) + ' from ' + pace.n + (pace.n === 1 ? ' Overhaul' : ' Overhauls') + '.'
+          : 'Last ' + (pace.n === 1 ? 'Overhaul' : pace.n + ' Overhauls') + ': +' + fmt(pace.earned) + ' in ' + durText(pace.span) + '.');
+        if (pace.part && pace.short.m === 0) l1 += ' You hold enough for the ' + pace.part + '.';
+        else if (nx) l1 += ' ' + nx + (pace.eta != null ? ': about ' + durText(pace.eta) + ' at that pace.' : '.');
+      } else if (nx && pace.short.m !== 0) l1 = nx + '.';
+      if (pace.since && pace.spent && pace.spent.m !== 0) l2 = 'Spent on body trains since the ' + pace.since + ': ' + fmt(pace.spent) + '.';
+    }
+    setText(O.led1, l1); setText(O.led2, l2);
+    setHidden(O.led1, !l1); setHidden(O.led2, !l2);
+    setHidden(O.ledger, !(l1 || l2));
+    var rd = ui.ohReadout ? ui.ohReadout(s) : null;
+    setText(O.a1, rd ? rd.l1 : ''); setText(O.a2, rd ? rd.l2 : ''); setText(O.aw, rd ? rd.warn : '');
+    setHidden(O.a1, !(rd && rd.l1)); setHidden(O.a2, !(rd && rd.l2)); setHidden(O.aw, !(rd && rd.warn));
+    setHidden(O.auto, !(rd && (rd.l1 || rd.l2 || rd.warn)));
     setCls(O.btn, 'is-disabled', !can);
     setCls(O.btn, 'primary', false);
     setAttr(O.btn, 'aria-disabled', can ? 'false' : 'true');
@@ -1076,6 +1099,8 @@
         '<input id="am-warp-r" class="slider am-wv-slider" type="range" min="' + BAL.WARP_MIN + '" max="' + BAL.WARP_MAX + '" step="1" value="2" aria-label="Time warp speed">' +
         '<div class="am-wv-scale num"></div></div>' +
         '<div class="am-wv-stats"><div><i>Burns</i><b class="num am-w-drain"></b></div><div><i class="am-w-lasti">Lasts</i><b class="num am-w-last"></b></div><div><i>Steam</i><b class="num am-w-have"></b></div></div>' +
+        '<div class="am-wv-next"><p class="am-wv-next-t small"></p><div class="progress"><i></i></div></div>' +
+        '<button type="button" class="am-bt am-gov" aria-pressed="false" hidden><span class="am-bt-lab"><b>Governor</b><em class="am-gov-sub"></em></span><span class="toggle am-gov-sw" aria-hidden="true"></span></button>' +
         '<p class="am-wv-note dim small"></p>';
       var scale = warp.querySelector('.am-wv-scale'), n;
       for (n = BAL.WARP_MIN; n <= BAL.WARP_MAX; n++) { var sp = el('span', '', n % 2 === 0 ? String(n) : ''); scale.appendChild(sp); }
@@ -1088,17 +1113,34 @@
       self.bt = warp.querySelector('.am-bt'); self.btSub = warp.querySelector('.am-bt-sub'); self.sw = warp.querySelector('.am-bt-sw');
       self.slider = warp.querySelector('.am-wv-slider'); self.wx = warp.querySelector('.am-wv-x'); self.note = warp.querySelector('.am-wv-note');
       self.drain = warp.querySelector('.am-w-drain'); self.last = warp.querySelector('.am-w-last'); self.lastI = warp.querySelector('.am-w-lasti'); self.have = warp.querySelector('.am-w-have');
+      self.nextT = warp.querySelector('.am-wv-next-t'); self.nextBar = warp.querySelector('.am-wv-next .progress > i'); self.nextBox = warp.querySelector('.am-wv-next');
+      self.gov = warp.querySelector('.am-gov'); self.govSub = warp.querySelector('.am-gov-sub'); self.govSw = warp.querySelector('.am-gov-sw');
       self.dragging = false;
       self.shown = 0;
+      /* why a warp change was refused: the Governor's own sentence if it holds warp, else what keeps warp from starting */
+      function refusal(s, a) {
+        var info = null;
+        try { info = I.info ? I.info(s, a) : null; } catch (e) { info = null; }
+        return (info && info.locked) || (I.body && I.body.warpLocked ? I.body.warpLocked(s) : null);
+      }
       self.bt.addEventListener('click', function () {
         var s = I.S, on = !s.warp.on;
         var ok = I.act(s, { k: 'warp', on: on });
         if (ok) { haptic(on ? 'big' : 'tap'); emitUi('tap'); ui.panels.automaton.update(s); }
         else {
           deny(self.bt);
-          var why = I.body && I.body.warpLocked ? I.body.warpLocked(s) : null;
+          var why = refusal(s, { k: 'warp', on: on });
           if (why) toast(why, 'warn');
         }
+      });
+      self.gov.addEventListener('click', function () {
+        var s = I.S, g = I.body.governor(s);
+        if (!g.granted) {
+          deny(self.gov);
+          toast(mods(s).noAuto ? 'No automation in this challenge.' : 'The Governor needs ' + fmt(pow10(BAL.REACH_AT[2]).sub(1).max(1)) + ' Reach.', 'warn');
+          return;
+        }
+        if (I.act(s, { k: 'setAuto', key: 'warp' })) { haptic('tap'); emitUi('tap'); ui.panels.automaton.update(s); }
       });
       self.slider.addEventListener('pointerdown', function () { self.dragging = true; });
       var endDrag = function () { self.dragging = false; };
@@ -1109,7 +1151,13 @@
       self.slider.addEventListener('input', function () {
         var s = I.S, v = +self.slider.value;
         if (I.act(s, { k: 'warp', factor: v })) { haptic('tap'); self.update(s); }
+        else {
+          /* the Governor never lets warp sit under what the Lungs sustain: spring back, and say so once per drag */
+          self.slider.value = String(s.warp.factor);
+          if (!self.told) { self.told = true; var why = refusal(s, { k: 'warp', factor: v }); if (why) toast(why, 'warn'); }
+        }
       });
+      self.slider.addEventListener('pointerdown', function () { self.told = false; });
     },
     update: function (s) {
       if (!this.tank) return;
@@ -1142,7 +1190,12 @@
       setCls(this.sw, 'is-on', on);
       setCls(this.warp, 'is-on', on);
       setCls(this.bt, 'is-locked', !on && !!locked);
-      setText(this.btSub, on ? 'Running at ×' + f + '. Tap to stop.' : (locked ? locked : 'Tap to run the mechanism faster'));
+      var gv = I.body.governor ? I.body.governor(s) : { granted: false, on: false, active: false, sus: 1, holding: false };
+      var held = gv.holding && on && f === gv.sus;
+      setCls(this.bt, 'is-held', gv.holding);
+      setText(this.btSub, held ? 'Held by the Governor at ×' + f + '. Slide higher to run on the tank.'
+        : on ? (gv.holding ? 'Running at ×' + f + ' on the tank. Never off while the Governor holds.' : 'Running at ×' + f + '. Tap to stop.')
+        : (locked ? locked : 'Tap to run the mechanism faster'));
       setText(this.wx, '×' + f);
       if (!this.dragging && document.activeElement !== this.slider && +this.slider.value !== f) this.slider.value = String(f);
       var pct = (f - BAL.WARP_MIN) / (BAL.WARP_MAX - BAL.WARP_MIN) * 100;
@@ -1156,6 +1209,30 @@
       var sus = I.body.warpSustain ? I.body.warpSustain(s) : 1;
       var nw = M.noWarp ? 'Time stands still in this Dream.' : 'Each step faster burns ' + (BAL.WARP_DRAIN_GROWTH < 1e6 ? Math.round(BAL.WARP_DRAIN_GROWTH).toLocaleString('en-US') : fmt(BAL.WARP_DRAIN_GROWTH, { int: true })) + ' times the Steam. ' + (sus >= BAL.WARP_MIN ? 'Your Lungs sustain ×' + sus + ' indefinitely' : 'Your Lungs cannot yet sustain any warp') + '; anything faster runs on the tank. They breathe in real time, and keep filling while you are away.';
       setText(this.note, nw);
+
+      /* the next notch the Lungs have not reached, and how far the breathing is from it (log bar) */
+      var nx = I.body.warpNext ? I.body.warpNext(s) : null;
+      if (M.noWarp) setHidden(this.nextBox, true);
+      else {
+        setHidden(this.nextBox, false);
+        if (nx) setText(this.nextT, '×' + nx.factor + ' sustained at ' + fmt(nx.drain) + ' Steam/s (now ' + (nx.rate.m === 0 ? '0' : fmt(nx.rate)) + ')');
+        else setText(this.nextT, '×' + BAL.WARP_MAX + ' is the fastest warp.');
+        var nf = Math.round((nx ? nx.frac : 1) * 200) / 200;
+        if (this.nextBar._f !== nf) { this.nextBar._f = nf; this.nextBar.style.width = (nf * 100) + '%'; }
+      }
+
+      /* the Governor switch: from the Right Arm on */
+      var seen = partIdx.rarm !== undefined && partIdx.rarm < s.built;
+      setHidden(this.gov, !seen);
+      if (seen) {
+        var gon = gv.on && gv.granted;
+        setAttr(this.gov, 'aria-pressed', gon ? 'true' : 'false');
+        setCls(this.govSw, 'is-on', gon);
+        setCls(this.gov, 'is-locked', !gv.granted);
+        setText(this.govSub, M.noAuto ? 'No automation in this challenge.'
+          : !gv.granted ? 'Needs ' + whole(pow10(BAL.REACH_AT[2]).sub(1).max(1)) + ' Reach (Right Arm)'
+          : 'Holds warp at what your Lungs sustain (now ' + (gv.sus >= BAL.WARP_MIN ? '×' + gv.sus : 'none') + ').');
+      }
     }
   };
 
@@ -1248,7 +1325,9 @@
           '<div class="am-rr-t"><b>' + esc(nm) + '</b><span class="am-rr-d num"></span></div><button type="button" class="am-rr-go" aria-label="Open ' + esc(nm) + ' in the Workshop">Set up</button></div>' +
           '<div class="progress"><i></i></div>';
         r._bar = r.querySelector('.progress > i'); r._d = r.querySelector('.am-rr-d'); r._go = r.querySelector('.am-rr-go');
-        r._go.addEventListener('click', function () { haptic('tap'); if (ui.go) ui.go('workshop', 'automation'); });
+        var gov = k === 2;      /* the Governor lives in the Lungs; the other three are set up in the Workshop */
+        if (gov) r._go.setAttribute('aria-label', 'Open the Governor in the Lungs');
+        r._go.addEventListener('click', function () { haptic('tap'); if (!ui.go) return; if (gov) ui.go('automaton', 'lungs'); else ui.go('workshop', 'automation'); });
         list.appendChild(r);
         rows.push(r);
       });
@@ -1268,7 +1347,7 @@
         var f = clamp(l / thr, 0, 1), w = Math.round(f * 1000) / 10 + '%';
         if (r._bar._w !== w) { r._bar._w = w; r._bar.style.width = w; }
         var need = pow10(thr).sub(1).max(1);
-        setText(r._d, on ? 'Online. Reach passed ' + fmt(need) : 'Needs ' + fmt(need) + ' Reach · now ' + fmt(s.res.reach));
+        setText(r._d, on ? 'Online. Reach passed ' + whole(need) + (k === 2 ? '. Holds time warp at what the Lungs sustain.' : '') : 'Needs ' + whole(need) + ' Reach · now ' + fmt(s.res.reach));
         setHidden(r._go, !on);
       }
     }

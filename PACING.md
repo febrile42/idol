@@ -978,3 +978,290 @@ Same commands as above (`greedy --until lucid --max-hours 70 --line --quiet`):
 Lucid stays inside its 30–45 h window, but it moved more than 5%. Not retuned. The Fox's price (25 Sparks, bought at the
 5th Awaken) is the obvious lever if the old time is wanted back.
 
+
+## v0.3: automation that holds, the Governor, Dream tiers and chaining (2026-12-06)
+
+The logic lane shipped five changes that move pacing:
+- **A.** A main gear's unlock now sticks for the run.
+- **B.** Auto-Overhaul has a new default, `'goal'`, and holds at the cap.
+- **D.** The Governor arrives at `REACH_AT[2]` (1e3 Reach) and holds warp at the sustained notch. Auto-Overhaul moved to 1e4.
+- **E.** The Dream menu is in tier order, with `needDone` locks.
+- The Next line points at Dreams after a clear.
+
+This section measures those changes, teaches the bot the new rules, and retunes numbers only.
+
+**Commands.** Each run below uses `node tools/bot.js --line --quiet` plus:
+- greedy: `--policy greedy --until lucid --max-hours 70 --seed N`. `CHAIN=1|2|3` chains Dreams.
+- auto: `--policy auto`. sloppy: `--policy sloppy`. Both with `NO_STALL_STOP=1 --max-hours 80 --seed 12345`.
+- spec acceptance runs: `GREEDY_AUTO=1 NO_HOLD=1 NO_STALL_STOP=1 --until awaken`, and `WARP_MODE=fixed2 --until awaken`.
+
+The scratch runner is `~/idol-pacing-scratch/fixes/run.sh`. Outputs are in `fixes/runs/`: `r0-*` is the logic at the old numbers, `x-*` the
+retune probes, `f1-*` the final numbers.
+
+### Bot changes (`tools/bot.js`)
+
+- **New policy `auto`.** This is the player the fixes are for. It has sloppy's hands: it acts every 5 s, buys the cheapest thing,
+  uses x10 / Max on slivers, never Overwinds, ignores Golden Cogs, and saves for the next part with a quarter of each Overhaul's
+  Blueprints going to trains.
+  - Every automation is switched on the moment the game grants it, at the **shipped default** settings. That chore is then never
+    done by hand again:
+    - Temper, by auto-Temper.
+    - Main gears and Movements, by each installed auto-buyer. It buys the auto-buyers with Cogs, cheapest-first with the Workshop.
+    - Rewind, by auto-Rewind (gain ×2).
+    - Overhaul, by auto-Overhaul (`'goal'`).
+    - Trains, by the Moth. Parts, by the Beetle. Warp, by the Governor.
+  - Where a rule takes automation away (Barehanded, the Dream of One Hand), it plays those chores by hand again.
+  - It never switches auto-Overhaul off to push a run to the cap.
+  - Warp is set to ×2 once and switched back on at ×2 if it is ever off (`WARP_MODE=fixed2`), until the Governor takes it.
+  - Journeys: the first open one, right after an Overhaul.
+  - Dreams: whenever `L.nextGoal` says `'dreams'`, it starts the first open Dream in menu order. So it chains after every clear
+    while a Dream is open.
+  - It keeps one pot per resource: each round buys the cheapest affordable thing in every pot.
+    - Sloppy's single global pick let the Cogs pot starve the Ticks pot.
+    - After an Awaken, a first draft of `auto` sat on an unbought Second Wheel for 40 h while every pick went to the Workshop.
+    - Sloppy keeps its old pick, so its numbers stay comparable.
+- **Greedy** keeps its own reset, Temper and warp judgement. It leaves the Governor on (the default); its own control never sets warp
+  below the sustained notch, so the two never disagree.
+  - Dreams follow the menu order (`B.DREAMS`) instead of the old `d3,d2,d5,d7,…`.
+  - Default is still one Dream per Awakening. `CHAIN=N` starts up to N more Dreams right after a clear in the same Awakening.
+- **GREEDY_AUTO and sloppy** switch auto-Overhaul on with no patch, so it runs at the shipped `'goal'` rule. Before, the bot sent gain ×2
+  and time 300 s. `GR_OH` / `SL_AUTO_OH` (`mode:value`) override it.
+- **Ported from the review prototypes:**
+  - `NO_HOLD=1` (from `propose-auto-reset-rule-cliff/bot_prop.js`): never switch auto-Overhaul off near the cap.
+  - `WARP_MODE=fixed2|x10|atbuild` (from `verify-payoffs-not-felt/botx.js`).
+  - `CHAIN` (from `verify-awaken-reward-schedule/bot_abl.js`).
+- **Instruments:**
+  - `AUTOOH`: auto-Overhaul cadence after the first Right Arm. Each gap is given raw, and in "eligible" seconds, which count only
+    10 s polls where the rule could fire. A poll counts when the rule's state is wait / due / locked / early. It does not count in a
+    Journey, while holding at the cap, or under `noAuto`. A second clock restarts on any Overhaul, hand or automatic. The longest
+    gap's rule states are listed beside it.
+  - `DREAMS`: Dreams started per Awakening.
+  - `GOALLOG=file`: the goal strip and the pace line every 30 s, read from the real `L.nextGoal` / `L.bpPace`. Read it with
+    `fixes/goal-check.js`.
+- `--save-at` without `--save-file` now writes to the current directory instead of `/tmp`.
+
+### What the logic changes did at the v0.2 numbers (greedy, seeds 1 / 2 / 3)
+
+| Milestone | v0.2 (2026-12-04) | v0.3 logic, v0.2 numbers |
+|---|---|---|
+| First Rewind | 8:26 / 7:58 / 8:27 | 8:17 / 7:50 / 8:23 |
+| First Overhaul | 47:11 / 49:01 / 47:35 | 48:15 / 49:41 / 47:25 |
+| Right Arm | 2:23:46 / 2:22:35 / 2:24:18 | 2:19:12 / 2:29:26 / 2:27:09 |
+| Legs | 4:09:06 / 4:02:00 / 4:06:37 | 3:55:18 / 4:00:25 / 4:00:13 |
+| Spine | 6:00:28 / 5:57:28 / 6:02:50 | 5:48:51 / 5:51:46 / 5:56:16 |
+| Head | 9:09:14 / 9:23:32 / 9:14:22 | 9:01:07 / 9:03:48 / 8:58:24 |
+| First Awaken | 12:33:44 / 12:47:16 / 12:21:36 | 12:16:35 / 11:54:24 / 12:05:14 |
+| Lucid, old bot order, one Dream per Awakening | 31:15:56 / 31:39:36 / – | 30:36:42 / 30:26:07 / 30:28:31 |
+| Lucid, menu order, one Dream per Awakening | – | 28:15:27 / 28:10:54 / 28:26:50 |
+| Lucid, `CHAIN=1` / `CHAIN=3` | – | 25:11 / 25:04 / 24:54 and 25:35 / 25:07 / 26:45 |
+| Lucid, chaining every open Dream | – | never: stalls in Rust with the Moth only, all three seeds |
+
+- **Sticky unlock (A).** Owned gears stay buyable after a Temper drops the gear before them. Play moves from the first minutes on: the
+  first Overhaul moved −10 s to +64 s. No number before it changed, so this is attributed to A; it was not isolated.
+- **Menu order (E).** Stillness before Small takes 2.3 h off Lucid.
+- **Chaining.** Chaining takes another 3 h off.
+- **Spine and first Awaken.** The Spine fell under 6 h on all three seeds. The first Awaken fell under 12 h on seed 2.
+
+### Retune (everything changed in `src/02-balance.js`)
+
+| Constant | v0.2 / logic lane | now |
+|---|---|---|
+| `PARTS` Spine cost | 1e8 | 1.5e8 |
+| `MIND` m10 Clarity cost | 1e39 | 2e40 |
+| Dream of One Hand (d3) `goalE` | 170 | 205 |
+| Dream of Silence (d2) `goalE` | 75 | 77 |
+| Dream of Stillness (d7) `goalE` | 100 | 104 |
+| Dream of Lead (d6) `goalE` | 215 | 230 |
+| Dream of Rust (d1) `goalE` | 210 | 215 |
+
+Small, Fog and Waking are unchanged. Creature prices are unchanged, as the spec requires.
+
+**Why these, from the probes (seed 1, `x-e*` files):**
+- **Spine 1.5e8** puts the Spine at 6:08–6:14. 2e8 gave 6:25–6:36 and pushed the Head to 9:34.
+- **Clarity 2e40.** Clarity gates the first Awaken on seed 2. 4e39 already moved it to 12:49. 2e40 adds about 40 min to non-chained
+  Lucid on seed 1. 1e41 stalled the second Awakening of a `CHAIN=1` run: it could not re-earn the Mind.
+- **Dream goals do not add up.**
+  - A cleared Dream's run carries on into the climb, so a longer Dream mostly replaces climbing.
+  - A goal only costs time where the rule cripples the climb, and there the cost turns into a plateau:
+
+    | Change | Effect |
+    |---|---|
+    | Silence 78 | 3:08 |
+    | Silence 80 | 4:50–5:06 |
+    | Stillness 106 | 2:32, or 5:57 with the Moth only |
+    | Stillness 110 | a 15 h grind |
+    | Rust 220 | 5 h for a Moth + Beetle chainer on one seed, never on a near-identical one |
+- **Lead and Rust** are the levers that hurt a chainer more than a player who Awakens between Dreams:
+  - Lead takes 1 min without chaining and 25–33 min chained.
+  - Rust takes 41–53 min without chaining and 3:15–3:50 chained.
+- **One Hand 205 against 180,** final numbers, seeds 1–3:
+  - `CHAIN=2` is 28:32 / 28:25 / 27:39, against 26:20 / 27:48 / 27:38.
+  - One per Awakening is 30:42 / 31:23 / 31:50, against 31:12 / 31:38 / 32:05.
+  - One Hand itself takes 2:01–2:23 instead of 1:29–1:36.
+
+### Milestones (final numbers)
+
+| Milestone | greedy 1 | greedy 2 | greedy 3 | auto (12345) | sloppy (12345) | target (greedy) |
+|---|---|---|---|---|---|---|
+| Pawl / first Rewind | 0:21 / 8:17 | 0:21 / 7:50 | 0:21 / 8:23 | 0:40 / 13:45 | 0:40 / 13:45 | unchanged |
+| First Overhaul | 48:15 | 49:41 | 47:25 | 2:07:26 | 2:12:21 | unchanged (see above) |
+| Lungs | 1:16:21 | 1:19:18 | 1:17:08 | 2:41:31 | 2:51:21 | 1:10–1:20 |
+| Left Arm | 1:34:05 | 1:38:50 | 1:34:35 | 3:35:51 | 4:18:56 | 1:30–1:45 |
+| Right Arm | 2:19:12 | 2:29:26 | 2:27:09 | 5:26:56 | 8:30:31 | 2.3–3 h |
+| Legs | 3:55:18 | 4:00:25 | 4:00:13 | 9:40:26 | 13:23:31 | 4–4.5 h |
+| Spine | 6:07:50 | 6:08:23 | 6:13:42 | 15:41:31 | 20:13:21 | 6–7 h |
+| Head | 9:07:54 | 9:04:37 | 9:10:44 | 22:14:21 | 25:45:31 | 8.5–10 h |
+| First Awaken | 12:16:12 | 12:48:57 | 12:42:28 | 34:28:51 | 31:58:36 | 12–16 h |
+| Lucid (one Dream per Awakening) | 30:41:46 | 31:22:41 | 31:50:18 | never (80 h) | never (80 h) | 30–45 h |
+| Journeys / Dreams / creatures | 6 / 8 / 5 | 6 / 8 / 5 | 6 / 8 / 5 | 6 / 0 / 1 | 6 / 0 / 1 | all |
+
+`DREAM_TIMEOUT_MIN=1000000` gives identical greedy runs (no Dream reaches the 6 h timeout). Sloppy against 2026-12-04:
+- Right Arm 9:55 → 8:30, Legs 15:09 → 13:24, Spine 22:52 → 20:13.
+- Head 30:17 → 25:46. First Awaken 35:49 → 31:59.
+
+**Sustained warp, greedy seed 1:**
+
+| | ×2 | ×3 | ×4 | ×5 | ×6 | ×7 | ×8 | ×9 | ×10 |
+|---|---|---|---|---|---|---|---|---|---|
+| greedy | 1:20 | 2:03 | 2:39 | 3:12 | 4:04 | 5:03 | 6:12 | 8:04 | 10:06 |
+| auto | 2:45 | 4:37 | 6:28 | 8:36 | 11:16 | 12:30 | 15:49 | 20:23 | 27:08 |
+
+The auto player is held by the Governor from 1e3 Reach on.
+
+### Lucid by Dream policy (greedy, final numbers)
+
+| Policy | seed 1 | seed 2 | seed 3 |
+|---|---|---|---|
+| One Dream per Awakening, menu order | 30:41:46 | 31:22:41 | 31:50:18 |
+| One per Awakening, old order `d3,d2,d5,d7,d4,d6,d1,d8` | 32:29:32 | – | – |
+| `CHAIN=1` (2 Dreams per Awakening) | 29:51:11 | 29:40:39 | 29:39:32 |
+| `CHAIN=2` (3 per Awakening) | 28:32:02 | 28:24:37 | 27:39:07 |
+| `CHAIN=3` (4 per Awakening, the review's chain-3) | 32:42:27 | 32:37:31 | 31:54:11 |
+
+The fastest attentive route, `CHAIN=2`, is 1.5–2.3 h under the 30 h window. At v0.2 numbers it was about 5 h under. Closing the rest
+with Dream goals means multi-hour plateaus: probe e7 (Stillness 106) gave `CHAIN=2` 31:18, with Stillness taking 5:57 with the Moth
+only, and one Dream per Awakening 33:25. Chaining stays worth doing: 2:10–4:11 faster than one per Awakening, and nothing hides it.
+
+### Spec acceptance checks (this lane's runs)
+
+**B. Auto-Overhaul.** Rule settings use the shipped `'goal'` default.
+
+| Check | Result | Verdict |
+|---|---|---|
+| `GREEDY_AUTO=1 NO_HOLD=1 NO_STALL_STOP=1`: Head ≤11 h | 8:50:37 / 9:13:42 / 9:16:31 / 9:16:17 (seeds 1 / 2 / 3 / 12345) | pass |
+| Same runs: first Awaken ≤15 h | 13:19:33 / 13:36:38 / 13:16:19 / 13:29:33 | pass |
+| Sloppy: Head ≤31 h | 25:45:31 (`NO_HOLD=1`: same) | pass |
+| Sloppy: first Awaken ≤36 h | 31:58:36 (`NO_HOLD=1`: 32:18:06) | pass |
+| Longest gap between auto-Overhauls after the Right Arm, under 15 min: GREEDY_AUTO | 2:30–3:00 eligible; longest raw 12:18–12:55, across a Journey | pass |
+| Same check: sloppy (it also Overhauls by hand, so the clock restarts on any Overhaul) | 0:37:20 eligible (raw 0:48:20, ending 21:56). Counting auto-Overhauls only, 1:33:30 | fail |
+| Same check: auto | 0:30:10 eligible (raw 1:07:32, of which 37 min in a Journey) | fail |
+| Greedy stays inside the PACING windows | see the milestone table and misses | pass, with misses |
+
+- **v0.2 for comparison.**
+  - GREEDY_AUTO at the old gain ×2 default had the Head at 10:00 / 9:59 / 10:46 and no first Awaken in 50 h on seeds 1 and 2
+    (35:01 on 12345).
+  - Sloppy then had the Head at 30:17 and the first Awaken at 35:49.
+- **The two sloppy / auto fails are long runs, not stalls.** Inside the longest gaps the rule reads `wait` throughout: the run is over
+  1e40 Ticks, and its Blueprints/min is still above 80% of its best. A casual buyer's run peaks later.
+
+**D. Warp (`WARP_MODE=fixed2` with the real Governor), seeds 1–3, against greedy:**
+
+| Check | Result | Verdict |
+|---|---|---|
+| Head within 5% | 9:24:06 / 9:31:55 / 9:15:36, against 9:07:54 / 9:04:37 / 9:10:44: +3.0% / +5.0% / +0.9% | pass on seeds 1 and 3; seed 2 is +5.01%, 2 s over |
+| First Awaken within 5% | 12:28:34 / 12:33:09 / 12:17:08, against 12:16:12 / 12:48:57 / 12:42:28: +1.7% / −2.1% / −3.3% | pass |
+
+In v0.2 the same player had the Head at 15:10 / 14:59 and the first Awaken at 27:21 (seed 1).
+
+**E. Dreams:**
+
+| Check | Result | Verdict |
+|---|---|---|
+| Menu order, `NO_STALL_STOP=1 DREAM_TIMEOUT_MIN=1000000`: Lucid ≤33 h on seeds 1–3 | 30:41:46 / 31:22:41 / 31:50:18 | pass |
+| Old default order: seed 1 within 5% of 31:05 | 32:29:32 (+4.5%) | pass |
+| Chain-3 Lucid reported to the owner, untuned (proxy 26:49) | 25:35 / 25:07 / 26:45 at the old numbers; 32:42 / 32:38 / 31:54 after the retune (the retune hits chain-3 hardest) | reported |
+| All 255 subsets leave a Dream startable | test-endgame, logic lane | not run by this lane |
+
+**C. Goal strip.** These checks read the real `L.nextGoal` / `L.bpPace` (`GOALLOG`, sampled every 30 s). The review's
+`legible.js` / `bar3.js` are not used: they read a prototype CSV.
+
+| Check | Result | Verdict |
+|---|---|---|
+| Greedy part bar, Right Arm to Head gaps: rises ≥2 points in ≥6/10 tenths, drops in ≤2 | Legs gap 5 up / 3 down, 6/2, 8/1. Spine gap 5/0, 6/0, 6/0. Head gap 7/1, 8/2, 9/1 (seeds 1 / 2 / 3) | 7 of 9 gaps pass; seed 1's Legs and Spine gaps fail |
+| Same bar: why seed 1 fails | Held Blueprints sit under price/1000 for the first 3–5 tenths, because greedy spends them on trains | – |
+| Sloppy part bar: rises in ≥7/10 tenths, never drops | Legs 10 / 0, Spine 8 / 0, Head 9 / 0 | pass |
+| The record falls in ≥8/10 tenths of the Legs and Spine gaps (greedy) | 8 / 10, 9 / 10, 9 / 10 (Legs); 10 / 10 each (Spine) | pass |
+| The countdown never rises | 0 rises in the part record and the Awaken "orders to go" | pass |
+| Pace line within ×2 in ≥50% of Legs / Spine / Head samples: greedy | 53–72% | pass |
+| Same check: sloppy | 23% / 43% / 64% | fail on Legs and Spine (it over-estimates ×2.7–3.2) |
+| Same check: auto | 43% / 29% / 66% | fail on Legs and Spine |
+| Strip present from the Pawl on | 100% of samples outside Journeys, every run | pass |
+| Screenshots at 390×844 | UI lane | not run by this lane |
+
+**Not run by this lane:**
+- the unit tests for every Overhaul trigger, guard and migration case, the Governor (test-body) and the sticky unlock;
+- the Playwright amber line, ghost, toasts and chip states.
+
+These belong to the logic and UI lanes. The six suites pass here.
+
+### The automated player (`auto`): what the fixes do and do not reach
+
+- **Right Arm to Head.** Holding automation pays off from the Right Arm on: the Right Arm comes at 5:27, against 8:30 for sloppy,
+  and the Head at 22:14, against 25:46. Auto-Overhaul fires 1,962 times in 80 h and never stops firing.
+- **Head to first Awaken: 12:14.** Sloppy takes 6:13 and greedy 3:08–3:44.
+  - The Mind gates it. Sloppy, which also Overhauls by hand at 0.5× held, takes about four times as many Overhauls an hour.
+  - Ablation: the same player with `--set AUTO_OH_DOUBLE=0.5` takes 7:32 (Head 21:33, first Awaken 29:05). The doubling threshold
+    accounts for about 4:40 of the 12:14; casual buying accounts for the rest. The same rule with greedy buying (GREEDY_AUTO) takes
+    4:00–4:29.
+  - The rule's constants are spec-fixed and were not touched.
+- **Dreams: none, so Lucid is never reached.**
+  - The menu opens with One Hand, which turns all automation off, and casual hands cannot clear it. With no timeout, it was still
+    uncleared 47 h after starting it, and sloppy's still uncleared after 58 h.
+  - Silence, taken first, cleared in 8:37.
+  - With the bot's 6 h timeouts, the auto player abandons One Hand and Silence. It Awakens again at 68:18 for 1 Spark.
+  - **One Hand at 170 was already out of reach for these players.** With One Hand at 170, Silence at 75 and no timeout, neither auto nor
+    sloppy cleared One Hand in the 36–38 h left of a 70 h run. The Next line now points them at it first.
+
+### Misses and caveats
+
+- **Chaining.** The best attentive chain (`CHAIN=2`) reaches Lucid at 27:39–28:32, under the 30–45 h window. See above for why Dream
+  goals cannot close it without plateaus. The owner's options:
+  - accept it;
+  - allow the levers the spec forbids (creature prices);
+  - change the design, for example an Awaken-count condition on tier III, which P9's risks suggest.
+- **Long chained Dreams.** Stillness with the Moth only (chaining 3 or 4 Dreams per Awakening) takes 4:33–5:23. Rust when chained takes
+  3:15–3:50. Each sits on a slow bar for hours, near P9's "no Dream at 90%+ for over 3 h" line.
+- **Legs on seed 1** is at 3:55:18, 5 min under 4 h. The bug fix caused it, and the Spine retune does not reach it. A Legs cost of 2.5e5
+  gives Legs at 4:06–4:15, but the first Awaken at 12:00:45 on seed 2, and every Lucid run would need redoing. Not taken.
+- **First Overhaul** moved −10 s to +64 s against v0.2. No number changed before it, so this is attributed to the sticky unlock;
+  it was not isolated.
+- **Warp acceptance:** Head on seed 2 is +5.01%.
+- **Casual players and Dreams:** see the section above.
+- **The goal strip for a train-buying greedy player** stays empty for the first third of the Legs and Spine gaps.
+- **One seed** for auto and sloppy; three for greedy. Every number is from a bot.
+
+### Test expectations updated (numbers only)
+
+- **test-endgame:** the Dream tiers section now states the tuned goals (`205,77,104,90,67,230,215,150`).
+
+### Release fix round (2026-12-06): what moved
+
+The fix round changed one rule that can touch pacing: a Tempered gear keeps its successor open only if it was Tempered **in this run**
+(`gear.tr`), so a Temper kept by the keepTemper Vertebra no longer opens the next gear at level 1. It also changed what the goal strip
+points at after a Dream clear (the auto player follows it). Rerun at the same flags (`fixes/run.sh r1 g a chain2 s`, src `c5eab53c`):
+
+| Run | Before (f1) | After (r1) |
+|---|---|---|
+| Greedy, every milestone to the first Awaken, seeds 1 / 2 / 3 | as above | identical to the second |
+| Greedy Lucid, seeds 1 / 2 / 3 | 30:41:46 / 31:22:41 / 31:50:18 | 30:45:50 / 31:22:41 / 31:41:15 |
+| `CHAIN=2` Lucid, seeds 1 / 2 / 3 | 28:32:02 / 28:24:37 / 27:39:07 | 28:31:57 / 28:21:58 / 27:41:10 |
+| Auto, seed 12345 | Head 22:14:21, Awaken 34:28:51, no Lucid | identical |
+| Sloppy, seed 12345 | Head 25:45:31, Awaken 31:58:36, no Lucid | identical |
+
+Largest move: greedy seed 3 Lucid −9 min (−0.5%). (`c5eab53c` hashes the engine before the VERSION bump; no engine file changed after.)
+
+Goal strip (C), `goal-check.js` on the r1 logs against f1: the part bar and the record figures are identical, the strip is present in
+every sample after the Pawl, and the Awaken countdown never rises. The pace line no longer gives an ETA past a day (`PACE_ETA_MAX`), and
+the check counts only samples with an ETA, so the within-×2 share rises where the far ETAs were: sloppy Legs 23% → 29% (453 of 586
+samples keep an ETA), Spine 43% → 61% (313 of 443); auto Legs 43% → 50%, Spine 29% → 52%; greedy Legs/Spine/Head 53–81%. After a
+Dream clear the strip now goes back to the climb once a part is built, so the logs show `awaken` goals where they showed `dreams`.

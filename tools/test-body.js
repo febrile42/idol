@@ -4,7 +4,7 @@
 'use strict';
 const path = require('path');
 const src = n => path.join(__dirname, '..', 'src', n);
-['00-bignum.js', '02-balance.js', '03-state.js', '04-sim.js', '06-body.js'].forEach(f => require(src(f)));
+['00-bignum.js', '01-format.js', '02-balance.js', '03-state.js', '04-sim.js', '06-body.js'].forEach(f => require(src(f)));
 const I = globalThis.IDOL;
 const BN = I.BN, B = I.BAL;
 
@@ -19,6 +19,7 @@ function near(a, b, rel, msg) {
   ok(d <= rel * sc, `${msg} (got ${a}, want ${b})`);
 }
 function section(name) { console.log('- ' + name); }
+function eq(a, b, msg) { ok(a === b, `${msg} (got ${a}, want ${b})`); }
 function r2(x) { return Math.round(x * 100) / 100; }
 
 const NP = B.PARTS.length;
@@ -37,6 +38,7 @@ function built(n) {
   s.res.blueprints = BN.from(1e12);
   for (let k = 0; k < n; k++) ok(act(s, { k: 'build' }), 'build part ' + k);
   s.res.blueprints = BN.ZERO;
+  s.warp.best = B.WARP_MAX;                 // the notch toasts have been told: tests that count toasts see only their own (the notch tests reset this)
   return s;
 }
 
@@ -729,7 +731,12 @@ section('Reach, Journey and Vertebra read-outs');
   ok(I.body.reachStage(noArm) === 0, 'no stage without the Right Arm');
   /* matches what the derived effects actually grant */
   const m = I.mods(r);
-  ok(m.autoTemper === 1 && m.autoRewind === 1 && m.autoOverhaul === 1, 'reach stage 3 = all three auto flags');
+  ok(m.autoTemper === 1 && m.autoRewind === 1 && m.autoWarp === 1 && m.autoOverhaul === 1, 'reach stage 4 = all four auto flags (Temper, Rewind, the Governor, Overhaul)');
+  ok(B.REACH_AT.length === 4 && B.REACH_NAMES.join() === 'Auto-Temper,Auto-Rewind,Governor,Auto-Overhaul', 'the four Reach stages, in order');
+  r.res.reach = BN.pow10(B.REACH_AT[2]).mul(2); I.dirty(r);
+  const m3 = I.mods(r);
+  ok(I.body.reachStage(r) === 3 && m3.autoWarp === 1 && m3.autoOverhaul === 0 && m3.autoRewind === 1, 'reach stage 3 = the Governor, not yet Overhaul');
+  r.res.reach = BN.from('1e300'); I.dirty(r);
   r.res.reach = BN.pow10(B.REACH_AT[0]).mul(2);
   I.dirty(r);
   const m1 = I.mods(r);
@@ -839,6 +846,218 @@ section('Release fix: a Mind node you cannot afford keeps your Thought in the pr
   s.res.thought = BN.from(d.cost).div(1e9); I.dirty(s);
   const e = I.econ.effect(s, { k: 'mind', id: 'm10' });
   ok(!I.can(s, { k: 'mind', id: 'm10' }) && e.unit !== 'Ticks/s' && e.pct > 0, 'unaffordable ' + d.name + ' with Obsession owned: its own unit, not a noise Ticks/s figure ' + JSON.stringify(e));
+}
+
+/* ====================================================================== */
+section('Governor: the fourth Reach stage holds time warp at what the Lungs sustain');
+{
+  const drain = f => I.body.warpDrain(f);
+  /* a state with the Right Arm built, the Governor's Reach in hand, and Lungs breathing `rate` Steam/s */
+  const gov = (rate, o) => {
+    o = o || {};
+    const s = built(4);
+    s.res.reach = BN.pow10(B.REACH_AT[2]).mul(2);
+    breathe(s, rate);
+    s.res.steam = BN.from(o.steam === undefined ? 1e12 : o.steam);
+    if (o.best !== undefined) s.warp.best = o.best;
+    I.dirty(s);
+    return s;
+  };
+  const step = (s, n, dt) => { for (let k = 0; k < n; k++) I.sim.step(s, dt || B.STEP); };
+
+  // raise: off -> the sustained notch, on
+  let s = gov(drain(3) * 1.5);
+  ok(I.mods(s).autoWarp === 1 && I.body.warpSustain(s) === 3 && !s.warp.on, 'set-up: Governor granted, Lungs sustain x3, warp off');
+  step(s, 2);
+  ok(s.warp.on && s.warp.factor === 3, 'the Governor switches warp on at the sustained x3');
+  ok(I.body.governor(s).holding && I.body.governor(s).sus === 3 && I.body.governor(s).active && I.body.governor(s).granted, 'governor(): holding at x3');
+  // the Lungs grow: it follows, one jump to the new notch
+  breathe(s, drain(5) * 1.2); step(s, 2);
+  ok(s.warp.on && s.warp.factor === 5, 'the Lungs now sustain x5: warp follows to x5');
+  // below the notch (the player set x2 earlier, or an old save): raised
+  s.warp.factor = 2; I.dirty(s); step(s, 2);
+  eq(s.warp.factor, 5, 'warp below the sustained notch is set to it');
+  // a burst above is left alone while the tank lasts
+  s.warp.factor = 6; s.res.steam = I.body.steamCap(s); I.dirty(s); step(s, 4);
+  ok(s.warp.on && s.warp.factor === 6, 'a burst (x6 over x5) is left alone while the tank pays for it');
+  // never above sustainable on its own
+  breathe(s, drain(5) * 1.2); s.warp.on = false; s.warp.factor = 2; I.dirty(s); step(s, 2);
+  eq(s.warp.factor, 5, 'the Governor never raises warp past what the Lungs sustain');
+  // dry tank: the burst falls back to the sustained factor, warp stays on, with the toast
+  s = gov(drain(3) * 1.5, { steam: 5 });
+  step(s, 2);
+  act(s, { k: 'warp', on: true, factor: 7 });
+  s.res.steam = BN.from(drain(7) * 0.3);
+  let toasts = events('toast', () => { step(s, 40); });
+  ok(s.warp.on && s.warp.factor === 3, 'a dry tank drops the burst to the sustained x3 and warp stays on');
+  ok(toasts.length === 1 && toasts[0].msg === 'Steam ran low. Warp is back to ×3.', 'one toast: "' + (toasts[0] && toasts[0].msg) + '"');
+  toasts = events('toast', () => { step(s, 4000); });
+  ok(s.warp.on && s.warp.factor === 3 && toasts.length === 0, 'sustained x3 keeps running with an empty tank and no further toast');
+  // without the Governor the same dry tank switches warp off
+  const nog = built(4); nog.res.reach = BN.ZERO; breathe(nog, drain(3) * 1.5); nog.res.steam = BN.from(drain(7) * 0.3); I.dirty(nog);
+  act(nog, { k: 'warp', on: true, factor: 7 });
+  toasts = events('toast', () => { step(nog, 40); });
+  ok(!nog.warp.on && toasts.length === 1 && /run dry/.test(toasts[0].msg), 'no Governor: the dry tank switches warp off, as before');
+  ok(I.mods(nog).autoWarp === 0, 'no Reach: no Governor');
+  step(nog, 4); ok(!nog.warp.on, 'no Governor: warp stays where the player left it');
+
+  // the Lungs shrink while the Governor holds the old notch: that notch is now a burst, the tank pays for it, and a dry tank falls back to the new sustained factor
+  s = gov(drain(5) * 1.2); step(s, 2);
+  ok(s.warp.on && s.warp.factor === 5, 'set-up: held at x5');
+  breathe(s, drain(3) * 1.5); s.res.steam = BN.from(1e6); I.dirty(s);
+  ok(I.body.warpSustain(s) === 3, 'the Lungs now sustain only x3');
+  toasts = events('toast', () => { step(s, 2); });
+  ok(s.warp.on && s.warp.factor === 3, 'x5 is a burst now: the tank runs out within moments and the Governor falls back to the new sustained x3 (warp stays on)');
+  ok(toasts.length === 1 && toasts[0].msg === 'Steam ran low. Warp is back to ×3.', 'with the one "Steam ran low" toast');
+  ok(I.body.governor(s).holding && I.body.governor(s).sus === 3, 'and it is holding x3');
+
+  // the Governor does nothing it should not
+  s = gov(drain(3) * 1.5, { best: 3 }); s.auto.warp.on = false; I.dirty(s); step(s, 2);
+  ok(!s.warp.on, 'the Governor switch off: warp is the player\'s');
+  eq(I.body.governor(s).active, false, 'governor(): inactive when switched off');
+  s = gov(drain(3) * 1.5); s.dreams.active = 'd3'; I.dirty(s);
+  eq(I.mods(s).autoWarp, 0, 'noAuto (the Dream of One Hand) zeroes the Governor flag');
+  step(s, 2); ok(!s.warp.on, 'under noAuto the Governor does nothing');
+  s = gov(drain(3) * 1.5); s.journeys.active = 'j6'; I.dirty(s); step(s, 2);
+  ok(I.mods(s).autoWarp === 0 && !s.warp.on, 'Barehanded (no auto-buyers) switches the Governor off too');
+  s = gov(drain(3) * 1.5); s.dreams.active = 'd7'; I.dirty(s); step(s, 2);
+  ok(!s.warp.on && !I.body.governor(s).active && I.body.warpChip(s) === null, 'under noWarp (Stillness): no Governor, no chip');
+  s = gov(drain(2) * 0.5); step(s, 2);
+  ok(!s.warp.on && I.body.warpSustain(s) === 1 && !I.body.governor(s).holding, 'Lungs that sustain nothing: nothing to hold');
+  ok(act(s, { k: 'warp', on: true, factor: 4 }) && act(s, { k: 'warp', on: false }), 'and the warp controls stay free');
+  s = built(1); s.res.reach = BN.pow10(B.REACH_AT[2]).mul(2); I.dirty(s); step(s, 2);
+  ok(!s.warp.on && !I.body.governor(s).active, 'no Lungs, no Governor');
+
+  // the warp action while the Governor holds
+  s = gov(drain(4) * 1.5); step(s, 2);
+  ok(s.warp.on && s.warp.factor === 4, 'set-up: held at x4');
+  ok(!act(s, { k: 'warp', on: false }) && s.warp.on, 'refused: switching warp off');
+  ok(!I.can(s, { k: 'warp', on: false }) && I.info(s, { k: 'warp', on: false }).locked === 'The Governor holds warp. Switch it off first.' && I.info(s, { k: 'warp', on: false }).n === 0, 'info: the reason');
+  ok(!act(s, { k: 'warp' }) && s.warp.on, 'refused: the bare toggle');
+  ok(!act(s, { k: 'warp', factor: 3 }) && s.warp.factor === 4, 'refused: a factor below the sustained one');
+  ok(!act(s, { k: 'warp', on: true, factor: 2 }) && s.warp.factor === 4, 'refused: switching on at a lower factor');
+  ok(act(s, { k: 'warp', factor: 6 }) && s.warp.factor === 6 && s.warp.on, 'allowed: a burst above it');
+  ok(act(s, { k: 'warp', factor: 4 }) && s.warp.factor === 4, 'allowed: back to the sustained factor');
+  ok(act(s, { k: 'warp', on: true }), 'allowed: on, while on');
+  // handback: switch the Governor off, then the player's controls are free
+  s.auto.warp.on = false; I.dirty(s);                                 // the switch (setAuto warp, tested with the layers) hands warp back
+  ok(act(s, { k: 'warp', factor: 2 }) && s.warp.factor === 2, 'handback: any factor');
+  ok(act(s, { k: 'warp', on: false }) && !s.warp.on, 'handback: warp can be switched off');
+  step(s, 4); ok(!s.warp.on, 'and the Governor does not switch it back on');
+  s.auto.warp.on = true; I.dirty(s); step(s, 2);
+  ok(s.auto.warp.on && s.warp.on && s.warp.factor === 4, 'switching the Governor back on: held again');
+
+  // an Awaken-style reset takes the Lungs: warp off, and the Governor waits for them
+  s = gov(drain(4) * 1.5); step(s, 2); s.built = 0; s.warp.on = true; I.dirty(s); step(s, 2);
+  ok(!s.warp.on, 'no Lungs: warp is off');
+
+  // sustain is cached per mods refresh but follows the Lungs within a quarter second
+  s = gov(drain(3) * 1.5); step(s, 2);
+  breathe(s, drain(6) * 1.1); step(s, 6);
+  eq(s.warp.factor, 6, 'the cached notch follows a new Lungs level within a few steps');
+}
+
+/* ====================================================================== */
+section('warp notches: one event per new sustainable level, silent when migrated or offline');
+{
+  const drain = f => I.body.warpDrain(f);
+  const mk = (rate, o) => {
+    o = o || {};
+    const s = built(o.parts === undefined ? 2 : o.parts); s.warp.best = o.best === undefined ? 0 : o.best;
+    if (o.gov) { s.built = Math.max(s.built, 4); s.res.reach = BN.pow10(B.REACH_AT[2]).mul(2); }
+    breathe(s, rate); s.res.steam = BN.from(1e12); I.dirty(s);
+    return s;
+  };
+  const step = (s, n) => { for (let k = 0; k < n; k++) I.sim.step(s, B.STEP); };
+  const both = (s, n) => { const ev = [], tt = []; const o1 = I.on('warpNotch', e => ev.push(e)), o2 = I.on('toast', e => tt.push(e.msg)); try { step(s, n); } finally { o1(); o2(); } return { ev, tt }; };
+
+  // the first x2: no Governor
+  let s = mk(drain(2) * 1.1);
+  let r = both(s, 3);
+  ok(r.ev.length === 1 && r.ev[0].factor === 2 && r.ev[0].held === false && r.ev[0].on === false && r.ev[0].cur === 2, 'the first x2 emits one warpNotch {factor, held, on, cur}');
+  eq(r.tt.length, 1, '... and one toast'); eq(r.tt[0], 'The Lungs sustain ×2 time warp. Set it in the Lungs.', 'the first x2 text');
+  eq(s.warp.best, 2, 'warp.best records it');
+  r = both(s, 10); eq(r.ev.length, 0, 'no repeat while the Lungs stay there');
+  // a later notch while warp is on, off, held
+  breathe(s, drain(3) * 1.1); I.dirty(s); act(s, { k: 'warp', on: true, factor: 2 });
+  r = both(s, 2);
+  ok(r.ev.length === 1 && r.ev[0].factor === 3 && r.ev[0].on === true && r.ev[0].cur === 2 && r.ev[0].held === false, 'x3: warp is on at x2');
+  eq(r.tt[0], 'Your Lungs now sustain ×3. Time warp is at ×2.', 'text with warp on');
+  act(s, { k: 'warp', on: false }); breathe(s, drain(4) * 1.1);
+  r = both(s, 2); eq(r.tt[0], 'Your Lungs now sustain ×4. Time warp is off.', 'text with warp off');
+  // a jump over several notches is one event, for the highest
+  breathe(s, drain(7) * 1.1);
+  r = both(s, 2); ok(r.ev.length === 1 && r.ev[0].factor === 7 && s.warp.best === 7, 'x4 -> x7 in one go: one event, for x7');
+  r = both(s, 5); eq(r.ev.length, 0, 'and no more');
+  // each new level exactly once over a climb
+  s = mk(drain(2) * 1.1); const seen = [];
+  const off = I.on('warpNotch', e => seen.push(e.factor));
+  for (let f = 2; f <= B.WARP_MAX; f++) { breathe(s, drain(f) * 1.05); step(s, 3); step(s, 3); }
+  off();
+  eq(seen.join(), '2,3,4,5,6,7,8,9,10', 'a climb to x10 tells x2 .. x10 once each');
+  // with the Governor: it holds the notch
+  s = mk(drain(3) * 1.1, { gov: true, best: 2 });
+  r = both(s, 2);
+  ok(r.ev.length === 1 && r.ev[0].factor === 3 && r.ev[0].held === true && r.ev[0].on === true && r.ev[0].cur === 3, 'the Governor: held, on, at x3');
+  eq(r.tt[0], 'Your Lungs now sustain ×3. The Governor holds ×3.', 'text with the Governor');
+  s = mk(drain(2) * 1.1, { gov: true });
+  r = both(s, 2); eq(r.tt[0], 'Your Lungs now sustain ×2. The Governor holds ×2.', 'the first x2 with the Governor holding: the general text (nothing to set)');
+  // migration: best -1 is read silently
+  s = mk(drain(4) * 1.1, { best: -1 });
+  r = both(s, 3); ok(r.ev.length === 0 && r.tt.length === 0 && s.warp.best === 4, 'warp.best -1: read silently on the first live step');
+  breathe(s, drain(5) * 1.1); r = both(s, 2); eq(r.ev.length, 1, '... and the next notch is told');
+  // offline: no event, no record; told on the first live step
+  s = mk(drain(5) * 1.1, { best: 2 }); s._offline = true;
+  r = both(s, 3); ok(r.ev.length === 0 && r.tt.length === 0 && s.warp.best === 2, 'offline steps tell nothing and keep the record');
+  delete s._offline; r = both(s, 2);
+  ok(r.ev.length === 1 && r.ev[0].factor === 5, 'the first live step tells the highest notch once');
+  // no Lungs, no Still Dream
+  s = mk(0, { parts: 1 }); r = both(s, 3); eq(r.ev.length, 0, 'no Lungs: nothing to tell');
+  s = mk(drain(3) * 1.1); s.dreams.active = 'd7'; I.dirty(s); r = both(s, 3);
+  ok(r.ev.length === 0 && s.warp.best === 0, 'a Dream that forbids warp: nothing told, nothing recorded');
+  // sub-x2 Lungs: the record does not move
+  s = mk(drain(2) * 0.5); r = both(s, 3); ok(r.ev.length === 0 && s.warp.best === 0, 'sustaining nothing is not a notch');
+}
+
+section('warp chip and the next notch');
+{
+  const drain = f => I.body.warpDrain(f);
+  const mk = rate => { const s = built(2); breathe(s, rate); s.res.steam = BN.from(2.1e5); I.dirty(s); return s; };
+  let s = built(1);
+  eq(I.body.warpChip(s), null, 'no Lungs, no chip');
+  s = mk(drain(4) * 1.5);
+  let c = I.body.warpChip(s);
+  ok(c.cls === 'off' && c.f === 'Warp off' && c.sub === '×4 sustained', 'off: "Warp off" + "×4 sustained"');
+  act(s, { k: 'warp', on: true, factor: 3 }); c = I.body.warpChip(s);
+  ok(c.cls === 'below' && c.f === '×3' && c.sub === '×4 sustained', 'below: "×3" + "×4 sustained"');
+  act(s, { k: 'warp', factor: 4 }); c = I.body.warpChip(s);
+  ok(c.cls === 'at' && c.f === '×4' && c.sub === 'sustained', 'at, no Governor: "×4" + "sustained"');
+  act(s, { k: 'warp', factor: 7 }); c = I.body.warpChip(s);
+  ok(c.cls === 'burst' && c.f === '×7' && c.sub === I.fmt(s.res.steam) + ' Steam', 'burst: "×7" + the Steam in the tank: ' + c.sub);
+  // held by the Governor
+  s.res.reach = BN.pow10(B.REACH_AT[2]).mul(2); s.built = 4; act(s, { k: 'warp', factor: 4 }); I.dirty(s);
+  for (let k = 0; k < 3; k++) I.sim.step(s, B.STEP);
+  c = I.body.warpChip(s); ok(c.cls === 'at' && c.sub === 'held', 'at, Governor: "×4" + "held"');
+  s = mk(drain(2) * 0.3); c = I.body.warpChip(s); ok(c === null, 'sustaining nothing with warp off: no chip until the first notch');
+  s.warp.on = true; s.warp.factor = 2; I.dirty(s); c = I.body.warpChip(s); ok(c && c.cls === 'burst', 'sustaining nothing but warping on the tank: the chip shows the burst');
+  s = mk(drain(4) * 1.5); s.dreams.active = 'd7'; I.dirty(s); eq(I.body.warpChip(s), null, 'no chip under noWarp');
+
+  // the next notch
+  s = mk(drain(3) * 1.5);
+  let n = I.body.warpNext(s);
+  ok(n.factor === 4 && n.drain === drain(4) && Math.abs(n.frac - (1 + (Math.log10(drain(3) * 1.5) - Math.log10(drain(4))) / Math.log10(B.WARP_DRAIN_GROWTH))) < 1e-9, 'next notch: x4, its drain, and the bar (log, each notch ' + B.WARP_DRAIN_GROWTH + 'x)');
+  ok(n.rate.toNumber() > 0, 'next notch: carries the current Steam/s');
+  s = mk(drain(2) * 0.2); n = I.body.warpNext(s); ok(n.factor === B.WARP_MIN && n.frac < 1 && n.frac >= 0, 'sustaining nothing: the next notch is the first');
+  s = mk(drain(B.WARP_MAX) * 2); eq(I.body.warpNext(s), null, 'x10 is the fastest warp: no next notch');
+  s = mk(0); n = I.body.warpNext(s); ok(n.factor === B.WARP_MIN && n.frac === 0, 'no breathing: empty bar');
+  eq(I.body.warpNext(built(1)), null, 'no Lungs: none');
+}
+
+section('build zeroes the strip\'s per-part records');
+{
+  const s = built(2); s.res.blueprints = BN.from(1e9); s.stats.bpBestPart = 4.5; s.stats.bpSpentPart = BN.from(123); I.dirty(s);
+  ok(act(s, { k: 'build' }), 'build');
+  ok(s.stats.bpBestPart === 0 && s.stats.bpSpentPart.isZero(), 'a built part restarts bpBestPart and bpSpentPart');
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

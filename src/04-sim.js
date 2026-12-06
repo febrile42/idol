@@ -157,10 +157,21 @@
     var gears = s.trains[t];
     return !!gears && i >= 0 && i < limitOf(s, t, I.mods(s));
   }
+  /* Is gear i of train t open to buy? Once earned, a gear's unlock sticks for the run: a Temper (or star rank) drops the previous
+     gear back to TEMPER_DROP, and that must not shut the door on a gear not yet owned. Open when any of:
+       - it is the first gear, or it is already owned (lvl > 0), on every train;
+       - main: the previous gear is at UNLOCK_LVL, or it was Tempered / star-ranked in THIS run (g.tr; a Temper needs the cap, so
+         it reached UNLOCK_LVL this run). The flag, not g.temper: a Temper kept through a keepTemper Rewind was earned last run,
+         and must not open the successor at level 1 while the teaser still says level 10;
+       - body trains: the previous gear is at TRAIN_UNLOCK_LVL (they have no Temper). */
   function unlocked(s, t, i) {
     if (i === 0) return true;
     var gears = s.trains[t];
-    return !!gears && i < gears.length && gears[i - 1].lvl >= (t === 'main' ? B.UNLOCK_LVL : B.TRAIN_UNLOCK_LVL);
+    if (!gears || !(i < gears.length)) return false;
+    if (gears[i].lvl > 0) return true;
+    var prev = gears[i - 1];
+    if (t !== 'main') return prev.lvl >= B.TRAIN_UNLOCK_LVL;
+    return prev.lvl >= B.UNLOCK_LVL || (prev.lvl > 0 && !!prev.tr);
   }
   function capOf(g, M) { return B.BASE_CAP + B.TEMPER_CAP_ADD * (g ? g.temper + (g.star | 0) : 0) + M.capAdd; }
   function cap(s, i) { return capOf(s.trains.main[i], I.mods(s)); }
@@ -608,17 +619,14 @@
     var p = gearPlan(s, t, a.i, wantOf(s, a));
     if (p.locked || p.max || p.n <= 0) return false;
     var gears = s.trains[t], g = gears[a.i];
-    var before = g.lvl;
+    var next = a.i + 1 < gears.length ? a.i + 1 : -1;
+    var wasOpen = next < 0 || unlocked(s, t, next);            // gearUnlock is a false -> true change, not "the previous gear crossed the threshold"
     s.res[p.res] = s.res[p.res].sub(p.cost);
     g.lvl += p.n;
+    if (t !== 'main') s.stats.bpSpentPart = s.stats.bpSpentPart.add(p.cost);       // Blueprints put into body trains since the last part (the goal strip says so)
     I.dirty(s);
     I.emit('buy', { k: 'gear', t: t, i: a.i, n: p.n });
-    var thr = t === 'main' ? B.UNLOCK_LVL : B.TRAIN_UNLOCK_LVL;
-    if (before < thr && g.lvl >= thr) {
-      var outer = true;
-      for (var j = a.i + 1; j < gears.length; j++) if (gears[j].lvl > 0) { outer = false; break; }
-      if (outer && a.i + 1 < gears.length && usable(s, t, a.i + 1)) I.emit('gearUnlock', { t: t, i: a.i + 1 });
-    }
+    if (!wasOpen && unlocked(s, t, next) && usable(s, t, next)) I.emit('gearUnlock', { t: t, i: next });
     return p.n;
   };
 
@@ -646,6 +654,7 @@
     var g = s.trains.main[a.i];
     g.lvl = tempDrop(I.mods(s));
     if (g.temper >= B.MAX_TEMPER) g.star = (g.star | 0) + 1; else g.temper++;
+    g.tr = 1;                                          // Tempered this run: its successor stays open (see unlocked)
     s.counts.tempers++;
     I.dirty(s);
     I.emit('temper', { i: a.i, tier: g.temper, star: g.star | 0 });

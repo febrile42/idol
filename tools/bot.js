@@ -2,11 +2,18 @@
 /* idol — pacing bot. Loads the real logic files (src 00..07) and plays the game headlessly through
    I.act / I.sim only (state is read, never written), to measure how long each milestone takes.
 
-   node tools/bot.js [--policy greedy|sloppy] [--until rewind|overhaul|head|awaken|lucid]
+   node tools/bot.js [--policy greedy|sloppy|auto] [--until rewind|overhaul|head|awaken|lucid]
                      [--max-hours N] [--step 0.25] [--quiet] [--json] [--verbose] [--seed N]
 
    greedy : an attentive, skilled player (acts every simulated second until automation exists).
    sloppy : a casual player (acts every 5 s, buys the cheapest thing (x10 / Max when it is a sliver of the pot), never Overwinds, ignores Golden Cogs).
+   auto   : the casual hands of sloppy, but every automation the game grants is switched on with its DEFAULT settings and then
+            left alone (that chore is no longer done by hand); warp is set to x2 once and left there until the Governor takes
+            it; Dreams are started in menu order whenever the standing Next line points at one (so they chain after a clear).
+   Env switches added for v0.3 (PACING.md "v0.3"): CHAIN=N (greedy/sloppy chain up to N more Dreams after a clear), DREAM_ORDER
+   (default: the menu order, B.DREAMS), WARP_MODE=fixed2|x10|atbuild (players who do not follow the notches), NO_HOLD=1 (never switch
+   auto-Overhaul off near the cap), GR_RW / GR_OH / SL_AUTO_RW / SL_AUTO_OH ('' = the shipped default), GOALLOG=file (the goal strip
+   every 30 s). --line adds AUTOOH (auto-Overhaul cadence after the Right Arm) and DREAMS (Dreams started per Awakening).
    Not shipped. DOM-free. */
 'use strict';
 const path = require('path');
@@ -41,7 +48,7 @@ function parseArgs(argv) {
       default: die('unknown argument ' + a);
     }
   }
-  if (['greedy', 'sloppy', 'idle'].indexOf(o.policy) < 0) die('--policy must be greedy or sloppy (idle exists only to self-test the stall detector)');
+  if (['greedy', 'sloppy', 'auto', 'idle'].indexOf(o.policy) < 0) die('--policy must be greedy, sloppy or auto (idle exists only to self-test the stall detector)');
   if (['rewind', 'overhaul', 'head', 'awaken', 'lucid'].indexOf(o.until) < 0 && !/^(rw|oh|aw|parts|t)\d+(\.\d+)?$/.test(o.until)) die('--until must be rewind|overhaul|head|awaken|lucid|rwN|ohN|awN|partsN|tSECS');
   if (o.saveAt && ['rewind', 'overhaul', 'head', 'awaken', 'lucid'].indexOf(o.saveAt) < 0 && !/^(rw|oh|aw|parts|t)\d+(\.\d+)?$/.test(o.saveAt)) die('--save-at must be rewind|overhaul|head|awaken|lucid|rwN|ohN|awN|partsN|tSECS');
   if (!(o.maxHours > 0)) die('--max-hours must be > 0');
@@ -51,7 +58,7 @@ function parseArgs(argv) {
 function die(msg) { process.stderr.write('bot: ' + msg + '\n'); process.exit(2); }
 const OPT = parseArgs(process.argv.slice(2));
 if (OPT.help) {
-  process.stdout.write('usage: node tools/bot.js [--policy greedy|sloppy] [--until rewind|overhaul|head|awaken|lucid] [--max-hours N] [--step 0.25] [--quiet] [--json] [--verbose] [--seed N]\n');
+  process.stdout.write('usage: node tools/bot.js [--policy greedy|sloppy|auto] [--until rewind|overhaul|head|awaken|lucid] [--max-hours N] [--step 0.25] [--quiet] [--json] [--verbose] [--seed N]\n');
   process.exit(0);
 }
 
@@ -104,12 +111,14 @@ function r2(x) { return Math.round(x * 100) / 100; }
 function l10(bn) { const v = bn.log10(); return v === -Infinity ? -Infinity : v; }
 
 /* ---------------------------------------------------------------- the game */
+if (process.env.GOALLOG) fs.writeFileSync(process.env.GOALLOG, '');
 const s = I.S = OPT.load ? I.save.parse(fs.readFileSync(OPT.load, 'utf8')) : I.newState(0);
 if (OPT.dream) s.dreams.active = OPT.dream === 'none' ? null : OPT.dream;
 I.dirty(s);
 if (OPT.journey) { const m = s.res.miles; s.res.miles = I.BN.from('1e99'); I.act(s, { k: 'journey', id: OPT.journey }); s.res.miles = m; I.dirty(s); }
 const policy = OPT.policy;
 const GREEDY = policy === 'greedy';
+const AUTO = policy === 'auto';                       // the casual player with every automation on at its defaults (decideAuto)
 const TRAIN_IDS = Object.keys(B.TRAINS);
 const L = I.layers, BODY = I.body, CH = I.challenge;
 const MAX_T = OPT.maxHours * 3600;
@@ -153,7 +162,9 @@ function mark(name, always) {
 function act(a) {
   const c = OPT.trace ? I.costOf(s, a) : null;
   const r0 = OPT.trace ? I.sim.rate(s, 'main') : null;
-  const ok = I.act(s, a);
+  bot.inAct = true;
+  let ok;
+  try { ok = I.act(s, a); } finally { bot.inAct = false; }
   if (ok) {
     bot.acts++;
     if (a.k !== 'setAuto') bot.lastBuyT = s.time.played;
@@ -730,9 +741,30 @@ function warpTo(f) {
   const a = { k: 'warp', on: true, factor: f };
   if (can(a)) act(a);
 }
+/* WARP_MODE (any policy) models players who do not track the notches; they check in every 3 minutes:
+     fixed2  : switch warp on at x2 once the Lungs sustain it, and switch it back on at x2 whenever it is off (the 'set it once' player);
+     x10     : switch it on at x10 whenever it is off;
+     atbuild : set the sustained factor only when a part is built (and re-enable it at that factor if it dropped).
+   The Governor (Reach REACH_AT[2], on by default) then raises and holds the warp for all of them; nothing here fights it.
+   The auto policy is fixed2 unless WARP_MODE says otherwise. */
+const WARP_MODE = process.env.WARP_MODE || (AUTO ? 'fixed2' : '');
 function warpControl() {
   if (NO_WARP || s.built < 2 || I.mods(s).noWarp) { bot.burst = 0; return; }
   const sus = BODY.warpSustain(s);
+  if (WARP_MODE) {
+    if (s.time.played - bot.slWarpT < 180) return;
+    bot.slWarpT = s.time.played;
+    if (WARP_MODE === 'x10') { if (!s.warp.on && !BODY.warpLocked(s)) warpTo(10); return; }
+    if (WARP_MODE === 'fixed2') { if (!s.warp.on && sus >= 2) warpTo(2); return; }
+    if (WARP_MODE === 'atbuild') {
+      if (bot.wbBuilt === undefined) bot.wbBuilt = -1;
+      if (s.built !== bot.wbBuilt) { bot.wbBuilt = s.built; bot.wbF = sus; }
+      const f = Math.min(bot.wbF || 0, sus);
+      if (f >= 2 && (!s.warp.on || s.warp.factor !== f)) warpTo(f);
+      return;
+    }
+    die('WARP_MODE must be fixed2, x10 or atbuild');
+  }
   if (!GREEDY) {
     if (s.time.played - bot.slWarpT < SL_WARP_EVERY) return;
     bot.slWarpT = s.time.played;
@@ -754,6 +786,49 @@ function warpControl() {
 /* first time the Lungs sustain each factor (overall, and per Awakening), sampled on a fixed cadence in the run loop */
 bot.susAt = {}; bot.susAw = [];
 bot.cogPeak = [];                                     // highest log10 Cogs in hand in each hour (what Masterwork prices are set against)
+/* auto-Overhaul cadence: every Overhaul the engine fires (a reset not made through the bot's act()). After the first Right Arm,
+   each gap is measured twice: raw seconds, and 'eligible' seconds, which count only the 10 s polls in which the rule could fire at
+   all (granted, switched on, not in a Journey, not holding at the cap; a noAuto Dream or Journey takes the grant away). The rule's
+   state is also tallied per poll (what the Workshop readout would be saying). */
+bot.aoT = []; bot.aoGaps = []; bot.aoElig = 0; bot.aoLast = null; bot.aoState = {}; bot.aoCur = {};
+/* the same eligible clock, but restarted by ANY Overhaul (a policy that also Overhauls by hand, like sloppy, gives the rule
+   nothing to do in between): bot.anyGaps */
+bot.anyGaps = []; bot.anyElig = 0; bot.anyLast = null;
+I.on('reset', d => {
+  if (d.tier !== 'overhaul') return;
+  const t = s.time.played, ra = bot.seen['Built: Right Arm'];
+  if (d.gain && BN.from(d.gain).gte(1)) {                // a real Overhaul (a Journey start / exit is a forced reset with no gain)
+    if (ra && bot.anyLast !== null) bot.anyGaps.push([Math.round(bot.anyElig), Math.round(t - bot.anyLast), t]);
+    bot.anyLast = t; bot.anyElig = 0;
+  }
+  if (bot.inAct) return;
+  bot.aoT.push(t);
+  if (ra && bot.aoLast !== null) bot.aoGaps.push([Math.round(bot.aoElig), Math.round(t - bot.aoLast), t, bot.aoCur]);
+  bot.aoLast = t; bot.aoElig = 0; bot.aoCur = {};
+});
+function pollAutoOh(dt) {
+  if (!bot.seen['Built: Right Arm']) return;
+  const r = L.ohRule(s);
+  bot.aoState[r.state] = (bot.aoState[r.state] || 0) + dt;
+  bot.aoCur[r.state] = (bot.aoCur[r.state] || 0) + dt;
+  if (r.state === 'wait' || r.state === 'due' || r.state === 'locked' || r.state === 'early') { bot.aoElig += dt; bot.anyElig += dt; }
+}
+/* GOALLOG=file: every 30 s, what the standing goal strip and the pace line say (L.nextGoal, L.bpPace), for tools that check the
+   strip against what happened next (columns: t, built, awakens, pawl, kind or '-', frac, ghost, log10 shortBy (0: none, -1: no
+   record yet), bpPace eta secs (-1: none), log10 Ticks record this Awakening, orders to go (Awaken goal), in a Journey, in a Dream) */
+const GOALLOG = process.env.GOALLOG || '';
+bot.goalT = -1; bot.goalBuf = [];
+function pollGoal() {
+  if (!GOALLOG || s.time.played < bot.goalT) return;
+  bot.goalT = s.time.played + 30;
+  const g = L.nextGoal(s), pc = L.bpPace(s);
+  const sb = g && g.kind === 'part' ? (g.shortBy ? r2(g.shortBy.log10()) : (g.best ? 0 : -1)) : 0;
+  const og = g && g.kind === 'awaken' ? r2(B.CAP_E - Math.max(s.stats.awBestE || 0, s.res.ticks.m === 0 ? 0 : s.res.ticks.log10())) : -1;
+  bot.goalBuf.push([Math.round(s.time.played), s.built, s.counts.awakens, s.pawl ? 1 : 0, g ? g.kind : '-', g ? r2(g.frac * 1000) / 1000 : -1, g ? r2(g.ghost * 1000) / 1000 : -1,
+    sb, pc.eta === null ? -1 : Math.round(pc.eta), r2(s.stats.awBestE || 0), og, s.journeys.active ? 1 : 0, s.dreams.active ? 1 : 0].join(','));
+  if (bot.goalBuf.length >= 500) goalFlush();
+}
+function goalFlush() { if (GOALLOG && bot.goalBuf.length) { fs.appendFileSync(GOALLOG, bot.goalBuf.join('\n') + '\n'); bot.goalBuf.length = 0; } }
 function pollSustain() {
   { const h = Math.floor(s.time.played / 3600), c = s.res.cogs.l1p(); if (!(bot.cogPeak[h] >= c)) bot.cogPeak[h] = c; }
   if (s.built < 2) return;
@@ -781,15 +856,34 @@ I.on('build', d => { if (s.built >= 3) { const r = BODY.steamRate(s); bot.lungsE
 /* ---- automation toggles ---- */
 /* the greedy player keeps its own (finer) reset rules; the casual one hands them to Reach at its own thresholds */
 const GREEDY_AUTO = !!process.env.GREEDY_AUTO;       // experiment: the greedy player hands its resets to Reach too ('rw': Rewinds only)
-const SL_AUTO_RW = process.env.SL_AUTO_RW || 'gain:3', SL_AUTO_OH = process.env.SL_AUTO_OH || 'time:300';
+/* Rule settings as 'mode:value'; an empty string means the shipped default (the switch is turned on and nothing else is touched:
+   auto-Overhaul 'goal', auto-Rewind gain x2). GR_RW / GR_OH set GREEDY_AUTO's, SL_AUTO_RW / SL_AUTO_OH sloppy's. */
+const SL_AUTO_RW = process.env.SL_AUTO_RW !== undefined ? process.env.SL_AUTO_RW : 'gain:3';
+const SL_AUTO_OH = process.env.SL_AUTO_OH !== undefined ? process.env.SL_AUTO_OH : '';
+const GR_RW = process.env.GR_RW !== undefined ? process.env.GR_RW : 'gain:10', GR_OH = process.env.GR_OH !== undefined ? process.env.GR_OH : '';
+/* NO_HOLD=1: never switch auto-Overhaul off to push a run to the cap (the engine itself holds at the cap since v0.3) */
+const NO_HOLD = !!process.env.NO_HOLD;
+function rulePatch(spec) {
+  if (!spec) return { on: true };
+  const p = spec.split(':');
+  return { on: true, mode: p[0], value: +p[1] };
+}
 function autoToggles() {
   if (GREEDY && !GREEDY_AUTO) return;
+  if (AUTO) return autoTogglesDefault();
   const M = I.mods(s);
-  const rw = (GREEDY ? 'gain:10' : SL_AUTO_RW).split(':'), oh = (GREEDY ? 'gain:2' : SL_AUTO_OH).split(':');
-  if (M.autoRewind && !(s.auto.rewind.on)) act({ k: 'setAuto', key: 'rewind', patch: { on: true, mode: rw[0], value: +rw[1] } });
-  const hold = pushingToCap();                       // even a casual player switches auto-Overhaul off to let a run reach the cap
-  if (M.autoOverhaul && !(s.auto.overhaul.on) && !hold && !(GREEDY && process.env.GREEDY_AUTO === 'rw')) act({ k: 'setAuto', key: 'overhaul', patch: { on: true, mode: oh[0], value: +oh[1] } });
+  if (M.autoRewind && !(s.auto.rewind.on)) act({ k: 'setAuto', key: 'rewind', patch: rulePatch(GREEDY ? GR_RW : SL_AUTO_RW) });
+  const hold = !NO_HOLD && pushingToCap();          // even a casual player switches auto-Overhaul off to let a run reach the cap
+  if (M.autoOverhaul && !(s.auto.overhaul.on) && !hold && !(GREEDY && process.env.GREEDY_AUTO === 'rw')) act({ k: 'setAuto', key: 'overhaul', patch: rulePatch(GREEDY ? GR_OH : SL_AUTO_OH) });
   if (s.auto.overhaul.on && hold) act({ k: 'setAuto', key: 'overhaul', patch: { on: false } });
+}
+/* the auto player: every switch on, at the shipped settings, the moment the game grants it; never switched off again */
+function autoTogglesDefault() {
+  const M = I.mods(s), A = s.auto;
+  if (M.autoRewind && !A.rewind.on) act({ k: 'setAuto', key: 'rewind', patch: { on: true } });
+  if (M.autoOverhaul && !A.overhaul.on) act({ k: 'setAuto', key: 'overhaul', patch: { on: true } });
+  if (M.autoTemper && A.temper && !A.temper.on) act({ k: 'setAuto', key: 'temper', patch: { on: true } });
+  if (M.autoWarp && A.warp && A.warp.on === false) act({ k: 'setAuto', key: 'warp', patch: { on: true } });
 }
 
 /* ---------------------------------------------------------------- challenges */
@@ -814,17 +908,35 @@ function maybeLeave() {
   return false;
 }
 
-/* easiest first: an attentive player reads the rules (the greedy bot buys for itself, so losing automation costs it least) */
-const DREAM_ORDER = (process.env.DREAM_ORDER || 'd3,d2,d5,d7,d4,d6,d1,d8').split(',');
+/* The menu order (B.DREAMS is listed in tier order since v0.3; a Dream's `needDone` locks it at start). Before v0.3 the bot's
+   default was d3,d2,d5,d7,d4,d6,d1,d8 (set DREAM_ORDER to compare). */
+const DREAM_ORDER = (process.env.DREAM_ORDER || B.DREAMS.map(d => d.id).join(',')).split(',');
 function dreamOrder() { return DREAM_ORDER.map(id => B.DREAMS.find(d => d.id === id)).filter(Boolean).concat(B.DREAMS.filter(d => DREAM_ORDER.indexOf(d.id) < 0)); }
+/* Chaining. A Dream clear does not reset the run; another Dream can be started at once (it resets like an Awaken and strikes no
+   Sparks; each clear doubles every later Awaken's Sparks). CHAIN=N lets greedy / sloppy start up to N extra Dreams after a clear
+   in the same Awakening (CHAIN=99: every Dream it can). Default 0: one Dream per Awakening, started right after the Awaken.
+   The auto policy chains by following the Next line (L.nextGoal kind 'dreams'), whatever CHAIN says. */
+const CHAIN = +(process.env.CHAIN || 0);
+bot.chainN = {};                                      // Dreams started in each Awakening (index: counts.awakens)
+function startDream() {
+  for (const d of dreamOrder()) {
+    if (s.dreams.done[d.id]) continue;
+    if ((bot.dNext[d.id] || 0) > s.counts.awakens) continue;
+    if (can({ k: 'dream', id: d.id }) && act({ k: 'dream', id: d.id })) { bot.chainN[s.counts.awakens] = (bot.chainN[s.counts.awakens] || 0) + 1; return true; }
+  }
+  return false;
+}
 function maybeStartChallenge() {
   if (challengeActive()) return false;
-  /* Dreams: right after an Awaken, once the Sparks are spent */
-  if (s.counts.awakens >= 1 && s.time.awaken < 30 && !process.env.NO_DREAMS && !((bot.dPause || 0) > s.counts.awakens)) {
-    for (const d of dreamOrder()) {
-      if (s.dreams.done[d.id]) continue;
-      if ((bot.dNext[d.id] || 0) > s.counts.awakens) continue;
-      if (can({ k: 'dream', id: d.id })) return act({ k: 'dream', id: d.id });
+  if (s.counts.awakens >= 1 && !s.lucid && !process.env.NO_DREAMS) {
+    if (AUTO) {
+      /* the Next line is the auto player's only guide: when it names a Dream, it starts the first one open in the menu */
+      const g = L.nextGoal(s);
+      if (g && g.kind === 'dreams' && startDream()) return true;
+    } else if (!((bot.dPause || 0) > s.counts.awakens)) {
+      /* right after an Awaken (once the Sparks are spent), or after a clear while the chain allows another */
+      const started = bot.chainN[s.counts.awakens] || 0;
+      if (((s.time.awaken < 30 && started === 0) || (CHAIN > 0 && started >= 1 && started <= CHAIN && s.dreams.aw >= 1)) && startDream()) return true;
     }
   }
   /* Journeys: right after an Overhaul (a fresh run loses nothing) */
@@ -1007,6 +1119,77 @@ function decideSloppy() {
   pollGears();
 }
 
+/* auto: the casual player of decideSloppy (every 5 s, cheapest thing per resource, x10 / Max on slivers, no Overwind, no Golden
+   Cogs, saves for the next part with a quarter of each Overhaul's Blueprints for the trains), except that each chore the game
+   automates is handed over the moment it is granted, at the shipped settings, and never done by hand again while that automation
+   is live: Temper (auto-Temper), main gears / Movements (an installed auto-buyer), Rewind (auto-Rewind gain x2), Overhaul
+   (auto-Overhaul 'goal'), body trains (the Moth), parts (the Beetle), warp (the Governor). Where a rule switches automation off
+   (Barehanded, the Dream of One Hand) it plays those chores by hand again. It never pushes a run to the cap by switching
+   auto-Overhaul off (the engine holds at the cap). Awaken is always pressed by hand when it lights up. Journeys: the first open
+   one right after an Overhaul. Dreams: whenever the Next line names one. */
+function decideAuto() {
+  pollAuto();
+  I.sim.setHold(s, !s.pawl);
+  const M = I.mods(s);
+  if (L.canAwaken(s) && s.counts.awakens === 0 && !bot.snapAw) { bot.snapAw = true; snapshot('aw1'); }
+  autoTogglesDefault();
+  const autoOh = M.autoOverhaul && s.auto.overhaul.on, autoRw = M.autoRewind && s.auto.rewind.on;
+  if (L.canAwaken(s) && act({ k: 'awaken' })) { /* done */ }
+  else if (!autoOh && overhaulWanted() && act({ k: 'overhaul' })) { /* done */ }
+  else if (!autoRw && sloppyRewindWanted() && act({ k: 'rewind' })) { /* done */ }
+  maybeLeave();
+  pollAuto();
+  /* one pot per resource (Ticks, Cogs, Blueprints, Pulse, Thought, Sparks; free actions first): each round buys the cheapest
+     affordable thing in every pot. (sloppy's single global pick lets the Cogs pot starve the Ticks pot: after an Awaken it can
+     sit on an unbought Second Wheel for hours while every pick goes to the Workshop.) */
+  for (let n = 0; n < 8; n++) {
+    const M1 = I.mods(s), cands = [];
+    if (!s.pawl) cands.push({ k: 'pawl' });
+    if (!(M1.autoTemper && s.auto.temper.on)) for (let i = 0; i < B.GEARS.length; i++) cands.push({ k: 'temper', i: i });
+    for (let i = 0; i < B.GEARS.length; i++) if (!L.autoGearActive(s, i)) cands.push({ k: 'gear', t: 'main', i: i, n: 1 });
+    for (const id of B.GLOBAL_ORDER) if (!L.autoGlobalActive(s, id)) cands.push({ k: 'global', id: id, n: 1 });
+    for (const a of autoOrder()) cands.push(a);
+    for (const w of WS_ALL) cands.push({ k: 'workshop', id: w.id });
+    if (!(M1.autoParts && s.auto.parts.on) && can({ k: 'build' })) cands.push({ k: 'build' });
+    const nxp = BODY.nextPart(s);
+    if (!(M1.autoTrains && s.auto.trains.on)) for (const g of bodyGearCandidates()) {
+      const c = I.costOf(s, g);
+      if (nxp && c && c.amt.gt(bot.slBudget)) continue;
+      cands.push(g);
+    }
+    for (let i = 0; i < B.CHAMBERS.length; i++) cands.push({ k: 'chamber', i: i });
+    for (const m of B.MIND) cands.push({ k: 'mind', id: m.id });
+    for (const c of B.CREATURES) cands.push({ k: 'creature', id: c.id });
+    const pots = {};
+    for (const a of cands) {
+      if (!can(a)) continue;
+      const c = I.costOf(s, a);
+      const pot = c ? c.res : 'free', cl = c ? c.amt.log10() : -Infinity;
+      if (!pots[pot] || cl < pots[pot].cl) pots[pot] = { a: a, cl: cl };
+    }
+    let any = false;
+    for (const pot of ['free'].concat(Object.keys(pots).filter(k => k !== 'free'))) {
+      if (!pots[pot]) continue;
+      const best = pots[pot].a;
+      if (!can(best)) continue;                       // a free action (build, Temper) may have changed what the pot holds
+      if (best.k === 'gear' || best.k === 'global') {
+        const c = I.costOf(s, best), body = best.t && best.t !== 'main';
+        best.n = bulkFor(c.amt.log10(), body && BODY.nextPart(s) ? bot.slBudget : s.res[c.res]);
+        if (!body) best.n = fitN(best, best.n);
+      }
+      const paid = I.costOf(s, best);
+      if (!act(best)) continue;
+      any = true;
+      if (best.k === 'gear' && best.t && best.t !== 'main' && paid) bot.slBudget = bot.slBudget.sub(paid.amt);
+      bot.lastProgressT = s.time.played;
+    }
+    if (!any) break;
+  }
+  warpControl();
+  maybeStartChallenge();
+  pollGears();
+}
+
 /* ---------------------------------------------------------------- run loop */
 const STEP_FIXED = +(process.env.STEP_FIXED || 0);   // force one step size everywhere (validates the coarse late steps)
 function stepSize(t) {
@@ -1095,7 +1278,7 @@ function run() {
       const t = s.time.played;
       if (t >= nextDecide) {
         bot.decisions++;
-        if (policy === 'idle') { /* does nothing: exercises the stall detector */ } else if (GREEDY) decideGreedy(); else decideSloppy();
+        if (policy === 'idle') { /* does nothing: exercises the stall detector */ } else if (GREEDY) decideGreedy(); else if (AUTO) decideAuto(); else decideSloppy();
         nextDecide = t + Math.max(decideInterval(), dt - 1e-9);
       } else {
         pollGears();
@@ -1110,6 +1293,8 @@ function run() {
       if (s.warp.on && !I.mods(s).noWarp) { bot.warpT = (bot.warpT || 0) + dt; bot.warpX = (bot.warpX || 0) + dt * (s.warp.factor - 1); }
       if (t >= nextStall) {
         pollSustain();
+        pollAutoOh(10);
+        pollGoal();
         nextStall = t + 10;
         const why = checkStall(t);
         if (why && process.env.NO_STALL_STOP) { if (!bot.stallLog) bot.stallLog = []; if (!bot.stallLog.length || t - bot.stallLog[bot.stallLog.length - 1] > 3600) { bot.stallLog.push(t); say('[' + fmtT(t) + '] STALL ' + why); } }
@@ -1126,7 +1311,7 @@ function run() {
       if (bot.snapDue) { const tag = bot.snapDue; bot.snapDue = null; if (!bot.snapTags[tag]) { bot.snapTags[tag] = true; snapshot(tag); } }
       if (OPT.saveAt && !bot.saved && reached(OPT.saveAt)) {
         bot.saved = true;
-        fs.writeFileSync(OPT.saveFile || ('/tmp/idol-' + OPT.saveAt + '.json'), I.save.serialize(s));   // pass --save-file to keep it
+        fs.writeFileSync(OPT.saveFile || path.join(process.cwd(), 'idol-' + OPT.saveAt + '.json'), I.save.serialize(s));   // default: the current directory
       }
       if (goalReached()) { stopReason = 'goal: ' + OPT.until; break; }
     }
@@ -1140,6 +1325,7 @@ function run() {
   if (bot.samples.length === 0 || bot.samples[bot.samples.length - 1][0] < s.time.played - 1) {
     try { bot.samples.push([r2(s.time.played), r2(s.res.ticks.m === 0 ? 0 : s.res.ticks.log10())]); } catch (e) { /* ignore */ }
   }
+  goalFlush();
   report(wall, stopReason);
 }
 
@@ -1221,6 +1407,18 @@ function report(wall, stopReason) {
     const fx = []; for (let k = B.WARP_MIN; k <= B.WARP_MAX; k++) fx.push('x' + k + ' ' + (bot.susAt[k] ? fmtT(bot.susAt[k]) : '-'));
     put('SUS ' + fx.join(' | ') + ' | warp on ' + r2((bot.warpT || 0) / 3600) + ' h, extra time ' + r2((bot.warpX || 0) / 3600) + ' h, bursts ' + bot.bursts + ', a ' + WARP_BURST_SECS + ' s burst one notch up available ' + Math.round(100 * (bot.burstOk || 0) / Math.max(1, bot.burstPoll || 0)) + '% of the time below x' + B.WARP_MAX);
     put('LUNGSE ' + bot.lungsE.join(' | '));
+    {
+      /* auto-Overhaul cadence after the first Right Arm (see pollAutoOh) */
+      const ra = bot.milestones.find(x => x.name === 'Built: Right Arm');
+      const g = bot.aoGaps.slice().sort((a, b) => b[0] - a[0]), gr = bot.aoGaps.slice().sort((a, b) => b[1] - a[1]);
+      const tot = Object.keys(bot.aoState).reduce((m, k) => m + bot.aoState[k], 0) || 1;
+      put('AUTOOH ' + bot.aoT.length + ' auto-Overhauls, first ' + (bot.aoT.length ? fmtT(bot.aoT[0]) : '-') + ', after the Right Arm (' + (ra ? fmtT(ra.t) : '-') + ') ' + bot.aoGaps.length +
+        ' gaps; longest eligible ' + (g.length ? g.slice(0, 3).map(x => fmtT(x[0]) + ' (raw ' + fmtT(x[1]) + ', ending ' + fmtT(x[2]) + '; ' + Object.keys(x[3]).map(k => k + ' ' + Math.round(x[3][k] / 60) + 'm').join(' ') + ')').join(', ') : '-') +
+        ' | restarted by any Overhaul: longest eligible ' + (bot.anyGaps.length ? bot.anyGaps.slice().sort((a, b) => b[0] - a[0]).slice(0, 2).map(x => fmtT(x[0]) + ' (raw ' + fmtT(x[1]) + ', ending ' + fmtT(x[2]) + ')').join(', ') : '-') +
+        ' | longest raw ' + (gr.length ? fmtT(gr[0][1]) + ' ending ' + fmtT(gr[0][2]) : '-') + (bot.aoLast !== null ? ' | open at the end: eligible ' + fmtT(bot.aoElig) + ', raw ' + fmtT(t - bot.aoLast) : '') +
+        ' | rule state share ' + Object.keys(bot.aoState).map(k => k + ' ' + Math.round(100 * bot.aoState[k] / tot) + '%').join(' '));
+      put('DREAMS chain per Awakening ' + Object.keys(bot.chainN).map(k => 'aw' + k + ':' + bot.chainN[k]).join(' ') + ' | order ' + DREAM_ORDER.join(',') + ' | CHAIN ' + (AUTO ? 'Next line' : CHAIN) + ' | warp mode ' + (WARP_MODE || (GREEDY ? 'greedy' : 'sustain/180s')));
+    }
     put('SUSAW ' + bot.susAw.map((v, aw) => v ? 'aw' + aw + ':' + Object.keys(v.at).map(k => 'x' + k + '+' + fmtT(v.at[k] - v.t0)).join(',') : '').filter(Boolean).join(' | '));
     put('NOVEL ' + bot.novel.map(n => Math.round(n[0]) + ':' + n[1]).join(', '));
     /* no-dead-ends instruments */

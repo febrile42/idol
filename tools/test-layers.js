@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /* idol — layers test: Rewind / Overhaul / Awaken gains and resets, keeps, Workshop pricing, setAuto, automation.
-   Requires src 00, 02, 03, 04, 05 only. Exits non-zero on any failure. */
+   Requires src 00, 01, 02, 03, 04, 05 (06 is loaded by the last section only). Exits non-zero on any failure. */
 'use strict';
 const path = require('path');
 const src = n => path.join(__dirname, '..', 'src', n);
-['00-bignum.js', '02-balance.js', '03-state.js', '04-sim.js', '05-layers.js'].forEach(f => require(src(f)));
+['00-bignum.js', '01-format.js', '02-balance.js', '03-state.js', '04-sim.js', '05-layers.js'].forEach(f => require(src(f)));
 const I = globalThis.IDOL;
 const BN = I.BN, B = I.BAL, L = I.layers;
 
@@ -1098,17 +1098,18 @@ section('determinism and sanity');
 {
   const s = I.newState(0);
   s.pawl = true;
-  ok(I.layers.nextGoal(s) === null, 'nextGoal: nothing before the first Rewind');
+  let g = I.layers.nextGoal(s);
+  ok(g && g.kind === 'rewind' && g.to.join() === 'mech,rewind', 'nextGoal: the Pawl fitted and nothing reset yet points at the first Rewind');
   s.counts.rewinds = 2;
   I.sim.addRes(s, 'ticks', BN.from('1e20'));
-  let g = I.layers.nextGoal(s);
+  g = I.layers.nextGoal(s);
   ok(g && g.kind === 'overhaul' && g.log && Math.abs(g.frac - 0.5) < 0.01, 'nextGoal: Overhaul at 1e40, half way on a log scale at 1e20');
   s.counts.overhauls = 3; s.built = 2; s.res.blueprints = BN.from(10); s.time.overhaul = 120;
   I.sim.addRes(s, 'ticks', BN.from('1e70'));
   I.dirty(s);
   g = I.layers.nextGoal(s);
   const p = I.BAL.PARTS[2];
-  ok(g && g.kind === 'part' && g.name === p.name && g.need.eq(p.cost) && Math.abs(g.frac - 10 / p.cost) < 1e-9, 'nextGoal: the next part with Blueprints held / cost');
+  ok(g && g.kind === 'part' && g.name === p.name && g.need.eq(p.cost) && Math.abs(g.frac - (1 - Math.log10(p.cost) + B.GOAL_BAR_ORDERS) / B.GOAL_BAR_ORDERS) < 1e-9, 'nextGoal: the next part on its log scale (the last ' + B.GOAL_BAR_ORDERS + ' orders below the price)');
   ok(g.gain.eq(I.layers.bpGain(s)) && !g.gain.isZero(), 'nextGoal: carries what an Overhaul would pay now');
   const r = I.layers.bpRate(s);
   ok(Math.abs(r.toNumber() - I.layers.bpGain(s).toNumber() / 2) < 1e-6, 'bpRate = gain per minute of this run');
@@ -1338,6 +1339,444 @@ for (const owl of [false, true]) {
   const s = fresh(); s.workshop.mainspring = 40; I.dirty(s);
   L.reset(s, 'overhaul');
   ok(!s.workshop.mainspring, 'without the Fox or the Vertebra an Overhaul still wipes the Workshop');
+}
+
+/* ====================================================================== */
+section('auto-Overhaul: the goal rule, its guards and its readout (ohRule)');
+{
+  const reachBpPow = B.REACH_BP_POW; B.REACH_BP_POW = 0;            // 1 Blueprint stays 1: the Right Arm's own bonus is tested elsewhere
+  const cost4 = B.PARTS[4].cost;                                    // the next part once the Right Arm is built: the Legs
+  const eFor = g => B.OVERHAUL_AT_E + B.BP_DIV * Math.log10(g);     // the Ticks exponent that pays g Blueprints
+  /* a run `clock` seconds old that would pay `gain`, holding `held`, with the Right Arm built and auto-Overhaul on in `mode` */
+  const mk = (mode, o) => {
+    o = o || {};
+    const s = fresh(); s.built = o.built === undefined ? 4 : o.built; s.res.reach = BN.from('1e12');
+    I.act(s, { k: 'setAuto', key: 'overhaul', patch: { on: o.on !== false, mode, value: o.value === undefined ? 2 : o.value } });
+    s.res.blueprints = BN.from(o.held || 0);
+    s.tot.ticksOverhaul = BN.pow10(eFor(o.gain || 1)); s.time.overhaul = o.clock === undefined ? 5 : o.clock;
+    if (o.peak) s.stats.bpPeak = Math.log10(1 + o.peak * 1000);
+    I.dirty(s);
+    return s;
+  };
+  const due = s => L.ohRule(s).due;
+  const fires = (s, secs) => { const n = s.counts.overhauls; run(s, secs || 1); return s.counts.overhauls > n; };
+
+  // the settings
+  let s = fresh();
+  eq(s.auto.overhaul.mode, 'goal', 'the default mode is goal');
+  ok(I.act(s, { k: 'setAuto', key: 'overhaul', patch: { mode: 'goal' } }) && s.auto.overhaul.mode === 'goal', 'setAuto accepts goal for the Overhaul');
+  I.act(s, { k: 'setAuto', key: 'rewind', patch: { mode: 'goal' } });
+  eq(s.auto.rewind.mode, 'gain', 'but not for the Rewind');
+  I.act(s, { k: 'setAuto', key: 'overhaul', patch: { mode: 'time', value: 60 } });
+  ok(s.auto.overhaul.mode === 'time' && s.auto.overhaul.value === B.AUTO_OH_TIME_MIN, 'Overhaul time is floored at ' + B.AUTO_OH_TIME_MIN + ' s');
+  I.act(s, { k: 'setAuto', key: 'overhaul', patch: { value: 1000 } });
+  eq(s.auto.overhaul.value, 1000, 'a longer time is kept');
+  I.act(s, { k: 'setAuto', key: 'overhaul', patch: { mode: 'gain', value: 2 } });
+  ok(s.auto.overhaul.mode === 'gain' && s.auto.overhaul.value === 2, 'gain x2 is not floored');
+  s = fresh(); s.auto.overhaul.value = 2; I.act(s, { k: 'setAuto', key: 'overhaul', patch: { mode: 'time' } });
+  eq(s.auto.overhaul.value, B.AUTO_OH_TIME_MIN, 'switching to time with a leftover gain multiplier lands on the floor');
+  s = fresh(); I.act(s, { k: 'setAuto', key: 'rewind', patch: { mode: 'time', value: 5 } });
+  eq(s.auto.rewind.value, 5, 'the Rewind keeps its own short times');
+  s = fresh();
+  ok(I.can(s, { k: 'setAuto', key: 'warp' }) && I.act(s, { k: 'setAuto', key: 'warp' }) && s.auto.warp.on === false, 'setAuto warp with no patch toggles the Governor switch');
+  I.act(s, { k: 'setAuto', key: 'warp', patch: { on: true } });
+  eq(s.auto.warp.on, true, 'and a patch sets it');
+
+  // states, in order
+  s = mk('goal', { held: 5, gain: 1 }); eq(L.ohRule(s).state, 'wait', 'state wait: a run that has not reached a trigger');
+  s = mk('goal', { on: false }); eq(L.ohRule(s).state, 'off', 'state off: the switch is off');
+  s = mk('goal', { built: 3 }); eq(L.ohRule(s).state, 'off', 'state off: the Reach does not grant auto-Overhaul yet');
+  s = mk('goal'); s.res.reach = BN.ZERO; I.dirty(s); eq(L.ohRule(s).state, 'off', 'state off: no Reach');
+  s = mk('goal'); s.journeys.active = 'j1'; I.dirty(s); eq(L.ohRule(s).state, 'journey', 'state journey');
+  s = mk('goal', { clock: 0.2 }); eq(L.ohRule(s).state, 'early', 'state early: the run is younger than 0.5 s');
+  s = mk('goal'); s.tot.ticksOverhaul = BN.pow10(31); eq(L.ohRule(s).state, 'locked', 'state locked: under 1e40 this run');
+  s = mk('goal', { built: 7 }); s.res.ticks = BN.pow10(B.CAP_E); I.dirty(s); eq(L.ohRule(s).state, 'cap', 'state cap: Ticks at the limit and Awaken ready');
+  s.lucid = true; I.dirty(s); ok(L.ohRule(s).state !== 'cap', 'Lucid: no cap');
+  s = mk('goal', { built: 7 }); s.res.ticks = BN.pow10(B.CAP_E - 5); I.dirty(s); ok(L.ohRule(s).state !== 'cap', 'below the limit: no cap');
+  // the order: off beats journey beats early beats locked
+  s = mk('goal', { on: false, clock: 0.1 }); s.journeys.active = 'j1'; I.dirty(s); eq(L.ohRule(s).state, 'off', 'off first');
+  s = mk('goal', { clock: 0.1 }); s.journeys.active = 'j1'; I.dirty(s); eq(L.ohRule(s).state, 'journey', 'then journey');
+  s = mk('goal', { clock: 0.1 }); s.tot.ticksOverhaul = BN.pow10(31); eq(L.ohRule(s).state, 'early', 'then early');
+
+  // goal mode (a): the gain finishes the next part
+  s = mk('goal', { held: 150000, gain: 50000 });
+  let r = L.ohRule(s);
+  ok(r.due && r.state === 'due' && r.gain.eq(50000) && r.firesWhy === 'part' && r.firesAt.eq(50000) && r.partName === B.PARTS[4].name, 'trigger (a): 1.5e5 held + 5e4 gain reaches the Legs (2e5)');
+  ok(fires(s), '... and the engine fires on it');
+  eq(s.stats.ohRuns.length, 1, '... and records the run length');
+  s = mk('goal', { held: 150000, gain: 49000 }); r = L.ohRule(s);
+  ok(!r.due && r.state === 'wait' && r.firesAt.eq(50000) && r.firesWhy === 'part', 'one short of the part: waits, and says it fires at +5e4 (finishes the Legs)');
+  ok(!fires(s, 2), '... and does not fire');
+  s = mk('goal', { held: 250000, gain: 600000 }); r = L.ohRule(s);
+  ok(r.due && r.firesWhy === 'double' && r.firesAt.eq(500000), 'held above the part price: trigger (a) is off, (b) still counts');
+  s = mk('goal', { held: 250000, gain: 400000 }); ok(!due(s), 'held above the part price: +4e5 is not double 2.5e5');
+  s = mk('goal', { held: 250000, gain: 600000 }); s.built = 7; I.dirty(s); s.res.ticks = BN.ZERO; r = L.ohRule(s);
+  ok(r.partName === null && r.firesWhy === 'double', 'built = 7 parts: nothing left to finish, only doubling');
+  // (b) the gain doubles the Blueprints held
+  s = mk('goal', { held: 100, gain: 250, built: 6 });
+  r = L.ohRule(s);
+  ok(r.due && r.firesAt.eq(200) && r.firesWhy === 'double', 'trigger (b): +250 >= 2 x 100');
+  s = mk('goal', { held: 100, gain: 150, built: 6 }); r = L.ohRule(s);
+  ok(!r.due && r.firesAt.eq(200), 'trigger (b): +150 < 200 waits');
+  s = mk('goal', { held: 0, gain: 1, built: 6 }); ok(due(s), 'holding nothing: any payout (at least 1) fires');
+  s = mk('goal', { held: 3, gain: 5 }); r = L.ohRule(s);
+  ok(r.firesAt.eq(6) && !r.due, 'firesAt is the smaller of the shortfall and double: here double (6)');
+  s = mk('goal', { held: 199990, gain: 5 }); r = L.ohRule(s);
+  ok(r.firesAt.eq(10) && r.firesWhy === 'part' && !r.due, 'firesAt: here the shortfall (10)');
+  // (c) the pace has dropped
+  s = mk('goal', { held: 1e9, gain: 1000, clock: 130, peak: 1000 });
+  r = L.ohRule(s);
+  ok(r.due && Math.abs(r.pace - (1000 * 60 / 130) / 1000) < 1e-6 && r.paceIn === 0, 'trigger (c): Blueprints/min at 46% of the run\'s best, after 2 min');
+  s = mk('goal', { held: 1e9, gain: 2000, clock: 130, peak: 1000 }); r = L.ohRule(s);
+  ok(!r.due && r.pace > 0.8, 'trigger (c): 92% of the best waits (' + r.pace.toFixed(3) + ')');
+  s = mk('goal', { held: 1e9, gain: 1000, clock: 100, peak: 1000 }); r = L.ohRule(s);
+  ok(!r.due && Math.abs(r.paceIn - (B.AUTO_OH_PACE_MIN - 100)) < 1e-9, 'trigger (c): not before ' + B.AUTO_OH_PACE_MIN + ' s (paceIn ' + r.paceIn + ')');
+  s = mk('goal', { held: 1e9, gain: 1000, clock: 130, peak: 0 }); r = L.ohRule(s);
+  ok(!r.due && r.pace === null, 'trigger (c): no best recorded yet: no pace to compare');
+  s = mk('goal', { held: 1e9, gain: 1000, clock: 130, peak: 1000 });
+  ok(fires(s), 'trigger (c): the engine fires on it');
+
+  // guards
+  s = mk('goal', { held: 0, gain: 1e6, clock: 0.3 });
+  ok(!fires(s, 0.1), 'never in the first 0.5 s of a run');
+  s = mk('goal', { held: 0, gain: 1e6 }); s.journeys.active = 'j1'; I.dirty(s);
+  ok(!fires(s, 2), 'never mid-Journey');
+  ['goal', 'gain', 'time'].forEach(mode => {
+    s = mk(mode, { built: 7, held: 0, gain: 1e6, clock: 5000, value: mode === 'time' ? 300 : 2, peak: 1e9 });
+    s.res.ticks = BN.pow10(B.CAP_E); I.dirty(s);
+    ok(!due(s) && !fires(s, 2), 'at the Ticks limit with Awaken ready, ' + mode + ' mode holds');
+    s.lucid = true; I.dirty(s);
+    ok(fires(s, 2), '... but not once Lucid (' + mode + ')');
+  });
+  s = mk('goal', { held: 0, gain: 1 }); s.tot.ticksOverhaul = BN.pow10(39.9); I.dirty(s);
+  ok(!fires(s, 2), 'below 1e40 this run: nothing to Overhaul');
+
+  // gain mode keeps its rule
+  s = mk('gain', { held: 100, gain: 250, value: 3, built: 6 }); r = L.ohRule(s);
+  ok(r.mode === 'gain' && r.firesAt.eq(300) && r.firesWhy === 'gain' && !r.due && r.value === 3, 'gain x3 of 100 held: fires at +300');
+  s.tot.ticksOverhaul = BN.pow10(eFor(300)); I.dirty(s);
+  ok(due(s), '... and fires at +300');
+  s = mk('gain', { held: 1, gain: 1, value: 0.001, built: 6 }); ok(L.ohRule(s).firesAt.eq(1) && due(s), 'the gain target never drops under 1');
+  s = mk('gain', { held: 150000, gain: 50000, value: 2 }); ok(!due(s), 'gain mode ignores the part trigger (a part finished is not a gain rule)');
+  // time mode
+  s = mk('time', { value: 300, clock: 100, gain: 5, held: 7 }); r = L.ohRule(s);
+  ok(r.mode === 'time' && Math.abs(r.timeLeft - 200) < 1e-9 && r.firesAt === null && r.firesWhy === null && !r.due, 'time mode: 200 s left');
+  s.time.overhaul = 299.9; I.dirty(s); ok(!fires(s, 0.05), 'time mode: not yet');
+  run(s, 0.5); eq(s.counts.overhauls, 1, 'time mode: fires at 300 s');
+  s = mk('time', { value: 300, clock: 301 }); ok(r.timeLeft !== null && L.ohRule(s).timeLeft === 0 && due(s), 'time mode: due at the interval');
+
+  // the "usual" run and an unusually long wait
+  s = mk('goal', { held: 100, gain: 1, built: 6, clock: 801 });
+  s.stats.ohRuns = [100, 200];
+  r = L.ohRule(s); ok(r.usual === null && !r.long, 'under 3 runs: no "usual"');
+  s.stats.ohRuns = [100, 200, 300]; r = L.ohRule(s);
+  ok(r.usual === 200 && r.long, 'median 200 s: a run of 801 s is long (> ' + B.AUTO_OH_LONG + ' x)');
+  s.time.overhaul = 799; r = L.ohRule(s); ok(!r.long, '799 s is not');
+  s.stats.ohRuns = [100, 200, 300, 400]; r = L.ohRule(s); eq(r.usual, 250, 'an even count averages the middle two');
+  s = mk('goal', { held: 0, gain: 1 }); s.stats.ohRuns = [];
+  for (let k = 0; k < 14; k++) { s.tot.ticksOverhaul = BN.pow10(eFor(1)); s.time.overhaul = 10 + k; s.res.blueprints = BN.ZERO; I.dirty(s); run(s, 0.3); }
+  eq(s.stats.ohRuns.length, B.AUTO_OH_RUNS, 'ohRuns keeps the last ' + B.AUTO_OH_RUNS + ' auto-Overhaul run lengths');
+  ok(s.stats.ohRuns[s.stats.ohRuns.length - 1] > 20, 'and the newest is last');
+  s = mk('goal', { held: 0, gain: 1 }); const n0 = s.stats.ohRuns.length; I.act(s, { k: 'overhaul' });
+  eq(s.stats.ohRuns.length, n0, 'a manual Overhaul is not an auto run');
+
+  // an Overhaul takes the Rewind's place when both are due; Rewind is unchanged
+  s = mk('goal', { held: 0, gain: 1 }); I.act(s, { k: 'setAuto', key: 'rewind', patch: { on: true } }); s.tot.ticksRewind = BN.pow10(40); s.time.rewind = 5; I.dirty(s);
+  run(s, 1); ok(s.counts.overhauls === 1 && s.counts.rewinds === 0, 'both due: only the Overhaul');
+
+  // the one-time migration note: told only to a player who has Auto-Overhaul (the Workshop row it points at)
+  s = fresh(); s.seen['note:oh03'] = 1;
+  let toasts0 = events(['toast'], () => { run(s, 0.2); });
+  ok(toasts0.length === 0 && s.seen['note:oh03'] === 1, 'no Auto-Overhaul now (an Awaken took the Right Arm): the note waits until it is granted again');
+  s = mk('goal', { on: false, held: 1e9, gain: 1 }); s.seen['note:oh03'] = 1;
+  let toasts = events(['toast'], () => { run(s, 0.2); });
+  ok(toasts.length === 1 && /^Auto-Overhaul now fires when an Overhaul finishes the next part, doubles your Blueprints, or its pace drops\. Change it in the Workshop\.$/.test(toasts[0][1].msg), 'the migration toast, once');
+  ok(s.seen['note:oh03'] === true, '... and the flag is spent');
+  toasts = events(['toast'], () => { run(s, 0.5); });
+  eq(toasts.length, 0, '... never again');
+  s = mk('goal', { on: false, held: 1e9, gain: 1 }); s.seen['note:oh03'] = 1; s._offline = true;
+  toasts = events(['toast'], () => { run(s, 0.5); });
+  ok(toasts.length === 0 && s.seen['note:oh03'] === 1, 'offline catch-up: held back for the first live step');
+  delete s._offline;
+  toasts = events(['toast'], () => { run(s, 0.2); });
+  eq(toasts.length, 1, 'the first live step tells it');
+
+  B.PARTS[4].cost = cost4; B.REACH_BP_POW = reachBpPow;
+}
+
+/* ====================================================================== */
+section('goal strip: records, the Blueprint ledger, nextGoal in every phase, the Spark preview');
+{
+  const F = x => I.fmt(x);
+  const eFor = g => B.OVERHAUL_AT_E + B.BP_DIV * Math.log10(g);
+  const mkS = o => {
+    const s = fresh(); s.counts.rewinds = 2; s.counts.overhauls = o.overhauls === undefined ? 3 : o.overhauls; s.built = o.built;
+    s.res.blueprints = BN.from(o.held || 0);
+    if (o.gain) s.tot.ticksOverhaul = BN.pow10(eFor(o.gain));
+    s.time.overhaul = 100; I.dirty(s);
+    return s;
+  };
+
+  // before the Pawl, then the first Rewind
+  let s = I.newState(0);
+  eq(L.nextGoal(s), null, 'before the Pawl: no strip');
+  s.pawl = true;
+  let g = L.nextGoal(s);
+  ok(g.kind === 'rewind' && g.name === 'Rewind' && g.v === 'at ' + F(B.REWIND_AT) + ' Ticks' && g.sub === '' && g.frac === 0 && !g.ready && !g.notches, 'Rewind goal: nothing earned yet');
+  ok(g.to.join() === 'mech,rewind' && g.need.eq(B.REWIND_AT) && g.have.isZero() && g.gain.isZero() && g.log && g.ghost === g.frac, 'Rewind goal: to, need, have, gain, log');
+  s.tot.ticksRewind = BN.pow10(5); g = L.nextGoal(s);
+  ok(Math.abs(g.frac - Math.log10(1 + 1e5) / 10) < 1e-9, 'Rewind goal: log10(1 + Ticks) / 10');
+  s.tot.ticksRewind = BN.from(B.REWIND_AT); g = L.nextGoal(s);
+  ok(g.ready && g.frac === 1 && g.v === 'Ready', 'Rewind goal: ready at ' + F(B.REWIND_AT));
+  // after a first Rewind and before the first Overhaul: the Overhaul goal, as before
+  s = fresh(); s.counts.rewinds = 1; s.tot.ticksOverhaul = BN.pow10(20);
+  g = L.nextGoal(s);
+  ok(g.kind === 'overhaul' && g.name === 'Overhaul' && Math.abs(g.frac - 0.5) < 1e-9 && g.to.join() === 'automaton' && g.log && !g.notches && g.v === 'at ' + F(BN.pow10(40)) + ' Ticks', 'Overhaul goal: as before');
+
+  // a part: the bar is the last 3 orders below the price; the ghost adds this Overhaul's payout
+  const cost = B.PARTS[2].cost;                                       // Left Arm, 40
+  s = mkS({ built: 2, held: 4 });
+  g = L.nextGoal(s);
+  ok(g.kind === 'part' && g.name === B.PARTS[2].name && g.notches && !g.log && g.to.join() === 'automaton' && g.res === 'blueprints', 'part goal: kind, name, notches');
+  ok(g.v === F(4) + ' / ' + F(cost) + ' Blueprints' && g.have.eq(4) && g.need.eq(cost), 'part goal: have / need Blueprints');
+  ok(Math.abs(g.frac - (Math.log10(4 / cost) + 3) / 3) < 1e-9 && !g.ready, 'part goal: log scale over the last three orders (frac ' + g.frac.toFixed(3) + ')');
+  ok(g.ghost === g.frac && g.gain.isZero(), 'part goal: no Overhaul available, no ghost');
+  s.res.blueprints = BN.from(cost / 1000); I.dirty(s); g = L.nextGoal(s); eq(g.frac, 0, 'empty at price / 1000');
+  s.res.blueprints = BN.from(cost / 10); I.dirty(s); g = L.nextGoal(s); ok(Math.abs(g.frac - 2 / 3) < 1e-9, 'two thirds at price / 10');
+  s.res.blueprints = BN.ZERO; I.dirty(s); g = L.nextGoal(s); ok(g.frac === 0 && g.ghost === 0, 'nothing held: empty');
+  // the ghost and the sub line
+  s = mkS({ built: 2, held: 4, gain: 10 }); s.stats.bpBestPart = 1; I.dirty(s);
+  g = L.nextGoal(s);
+  ok(g.gain.eq(10) && g.ghost > g.frac && Math.abs(g.ghost - (Math.log10(14 / cost) + 3) / 3) < 1e-9 && g.ghost < 1, 'part goal: ghost = the same scale on held + gain');
+  eq(g.sub, '+' + F(10) + ' on Overhaul · best since the ' + B.PARTS[1].name + ': ' + F(10) + ' (×' + F(BN.from(cost).div(BN.pow10(1))) + ' short)', 'part goal sub: gain, the best payout since the last part, how short it is');
+  s.res.blueprints = BN.from(35); I.dirty(s); g = L.nextGoal(s);
+  ok(g.ghost === 1 && g.frac < 1 && !g.ready && g.sub === 'This Overhaul finishes the ' + B.PARTS[2].name, 'part goal: the ghost reaches the price: "This Overhaul finishes the Left Arm"');
+  s.res.blueprints = BN.from(cost); I.dirty(s); g = L.nextGoal(s);
+  ok(g.ready && g.frac === 1 && g.ghost === 1 && g.sub.indexOf('finishes') < 0, 'part goal: ready at the price (no "finishes" once it is affordable)');
+  s = mkS({ built: 2, held: 4, gain: 10 }); s.stats.bpBestPart = 0; I.dirty(s); g = L.nextGoal(s);
+  eq(g.sub, '+' + F(10) + ' on Overhaul', 'part goal sub: no record yet, just the gain');
+  s = mkS({ built: 0, held: 0 }); s.stats.bpBestPart = 1; I.dirty(s); g = L.nextGoal(s);
+  ok(g.name === B.PARTS[0].name && /^best so far: /.test(g.sub), 'part goal sub: before any part, "best so far"');
+  // the 56 character rule drops a clause rather than clipping it
+  s = mkS({ built: 4, held: 1.2345e4, gain: 5e3 }); s.stats.bpBestPart = 3.5; I.dirty(s); g = L.nextGoal(s);
+  const rec = 'best since the ' + B.PARTS[3].name + ': ' + F(BN.pow10(3.5)) + ' (×' + F(BN.from(B.PARTS[4].cost).div(BN.pow10(3.5))) + ' short)';
+  ok(('+' + F(L.bpGain(s)) + ' on Overhaul · ' + rec).length > B.GOAL_SUB_MAX, 'set-up: gain and record together are too long for one line');
+  eq(g.sub, rec, 'when both do not fit, the record (the figure that moves) keeps the line and the gain is dropped, never clipped');
+  ok(g.best.eq(BN.pow10(3.5)) && g.shortBy.gt(1) && g.shortBy.eq(BN.from(B.PARTS[4].cost).div(BN.pow10(3.5))), 'the record is also on the goal as numbers: best, shortBy');
+  s.stats.bpBestPart = 0; I.dirty(s); g = L.nextGoal(s); ok(g.best === null && g.shortBy === null, 'no record: best and shortBy are null');
+  for (let k = 0; k < 60; k++) {
+    s = mkS({ built: 2 + (k % 5), held: Math.pow(10, k / 3), gain: Math.pow(10, k / 2.5) }); s.stats.bpBestPart = k / 2; I.dirty(s);
+    g = L.nextGoal(s);
+    if (g.sub.length > B.GOAL_SUB_MAX) { ok(false, 'sub too long: ' + g.sub); break; }
+  }
+  // Journey: nothing; the strip's fields are always present
+  s = mkS({ built: 2, held: 4 }); s.journeys.active = 'j1'; I.dirty(s);
+  eq(L.nextGoal(s), null, 'a Journey hides the strip');
+  const shapes = [fresh(), mkS({ built: 2, held: 4 }), mkS({ built: 7, held: 0 }), (() => { const t = fresh(); t.pawl = true; return t; })(),
+    (() => { const t = fresh(); t.counts.rewinds = 1; t.tot.ticksOverhaul = BN.pow10(20); return t; })(),
+    (() => { const t = fresh(); t.counts.awakens = 1; t.counts.overhauls = 2; return t; })()];
+  shapes.forEach((t, k) => {
+    const q = L.nextGoal(t);
+    ok(!q || (typeof q.kind === 'string' && typeof q.name === 'string' && typeof q.v === 'string' && typeof q.sub === 'string' && typeof q.frac === 'number' && typeof q.ghost === 'number' &&
+      q.ghost >= q.frac && typeof q.notches === 'boolean' && typeof q.ready === 'boolean' && Array.isArray(q.to) && q.have instanceof BN.BN && q.need instanceof BN.BN && q.gain instanceof BN.BN && typeof q.log === 'boolean'), 'goal shape #' + k);
+  });
+
+  // the Awaken goal: facts, a countdown on the record, the record as the ghost
+  s = mkS({ built: 7 }); s.res.ticks = BN.pow10(200); s.stats.awBestE = 262; I.dirty(s);
+  g = L.nextGoal(s);
+  ok(g.kind === 'awaken' && g.name === 'Awaken' && g.to.join() === 'menagerie' && g.log && !g.notches && g.v === 'at ' + F(BN.pow10(B.CAP_E)) + ' Ticks', 'Awaken goal');
+  eq(g.sub, Math.round(B.CAP_E - 262) + ' orders to go · best this Awakening ' + F(BN.pow10(262)), 'Awaken sub: orders to go on the record');
+  ok(Math.abs(g.frac - 200 / B.CAP_E) < 1e-9 && Math.abs(g.ghost - 262 / B.CAP_E) < 1e-9, 'Awaken bar: this run, with the Awakening\'s record as the ghost');
+  let last = Infinity, up = 0;
+  for (let e = 100; e <= 300; e += 4) {                                   // the record only rises: the countdown never does
+    s.stats.awBestE = e; const o = parseInt(L.nextGoal(s).sub, 10);
+    if (!(o <= last)) up++; last = o;
+  }
+  eq(up, 0, 'the Awaken countdown never rises as the record does');
+  s.stats.awBestE = 307.9; ok(/^under 1 order to go/.test(L.nextGoal(s).sub), 'under one order: says so');
+  s.stats.awBestE = 0; s.res.ticks = BN.ZERO; I.dirty(s); ok(L.nextGoal(s).sub === Math.round(B.CAP_E) + ' orders to go', 'no record yet: just the countdown');
+  s.res.ticks = BN.pow10(B.CAP_E); I.dirty(s); g = L.nextGoal(s);
+  ok(g.ready && g.frac === 1 && g.v === 'Ready', 'Awaken goal: ready at the limit');
+  s.lucid = true; eq(L.nextGoal(s), null, 'nothing once Lucid with the body complete');
+
+  // E facts: what the next Awaken strikes, in a Dream and out of one
+  s = mkS({ built: 2, held: 4 }); s.counts.awakens = 1; I.dirty(s);
+  g = L.nextGoal(s); eq(g.sub, 'Next Awaken strikes 1 Spark', 'after the first Awaken the part goal says what the next Awaken strikes');
+  s.dreams.done.d3 = true; s.creatures.beetle = true; I.dirty(s); g = L.nextGoal(s); eq(g.sub, 'Next Awaken strikes 2 Sparks', '... doubled by a cleared Dream');
+  s.dreams.active = 'd2'; I.dirty(s); g = L.nextGoal(s); ok(g && g.kind === 'part' && g.sub === 'Clear it: next Awaken strikes 4 Sparks', 'in a Dream the strip shows the climb: clearing it doubles again');
+  s.dreams.active = null; s.built = 7; s.res.ticks = BN.pow10(150); I.dirty(s); g = L.nextGoal(s);
+  eq(g.sub, 'Next Awaken strikes 2 Sparks', 'the Awaken goal carries the same facts');
+  s.lucid = true; s.built = 2; I.dirty(s); g = L.nextGoal(s);
+  ok(g.sub.indexOf('Sparks') < 0, 'once Lucid the Spark facts go (the Ticks term takes over)');
+
+  // the Spark preview
+  const combos = [[], ['d3'], ['d3', 'd2'], ['d8'], ['d3', 'd2', 'd7', 'd5', 'd4', 'd6', 'd1', 'd8']];
+  const pets = [[], ['whale'], ['moth', 'beetle', 'whale'], ['owl', 'fox', 'hare', 'moth']];
+  combos.forEach(dd => pets.forEach(cc => {
+    const t = fresh(); dd.forEach(id => { t.dreams.done[id] = true; }); cc.forEach(id => { t.creatures[id] = true; }); I.dirty(t);
+    ok(L.sparkPreview(t, false).eq(I.mods(t).sparks.floor()), 'sparkPreview = floor(mods.sparks): dreams [' + dd.join() + '] creatures [' + cc.join() + '] -> ' + L.sparkPreview(t, false));
+  }));
+  s = fresh(); s.dreams.done.d3 = true; s.dreams.active = 'd8'; I.dirty(s);
+  ok(L.sparkPreview(s, true).eq(2 * 2 * 10) && L.sparkPreview(s, false).eq(2), 'withActive counts the Dream underway (Waking also pays x10)');
+  // ... and it is what the next Awaken pays
+  s = fresh(); s.built = 7; s.dreams.done.d3 = true; s.dreams.done.d2 = true; s.creatures.whale = true; s.res.ticks = BN.pow10(B.CAP_E); s.tot.ticksAwaken = BN.pow10(B.CAP_E); I.dirty(s);
+  const prev = L.sparkPreview(s, false);
+  ok(prev.eq(20) && L.sparkGain(s).eq(prev), 'the preview equals sparkGain');
+  const sp0 = s.res.sparks; L.reset(s, 'awaken');
+  ok(s.res.sparks.sub(sp0).eq(prev), 'and equals what the Awaken actually pays');
+}
+
+section('a gear\'s unlock through real resets (v0.3 sticky unlock)');
+{
+  const gi = i => ({ k: 'gear', t: 'main', i, n: 1 });
+  const tempered = () => {
+    const s = fresh();
+    for (let i = 0; i < 3; i++) s.trains.main[i].lvl = B.UNLOCK_LVL + 5;
+    s.trains.main[2].lvl = I.sim.cap(s, 2); I.dirty(s);
+    ok(I.act(s, { k: 'temper', i: 2 }) && s.trains.main[2].lvl === B.TEMPER_DROP, 'set-up: gear 2 Tempered down to ' + B.TEMPER_DROP);
+    return s;
+  };
+  let s = tempered();
+  ok(I.sim.unlocked(s, 'main', 3) && I.info(s, gi(3)).locked === null, 'a Tempered gear 2 keeps gear 3 open');
+  s.tot.ticksRewind = BN.from(B.REWIND_AT); I.dirty(s);
+  L.reset(s, 'rewind');
+  ok(s.trains.main[2].temper === 0 && !I.sim.unlocked(s, 'main', 3) && /^Needs Third Wheel at level 10$/.test(I.info(s, gi(3)).locked), 'a Rewind without keepTemper relocks it: "' + I.info(s, gi(3)).locked + '"');
+  s = tempered(); L.reset(s, 'overhaul');
+  ok(!I.sim.unlocked(s, 'main', 3), 'an Overhaul relocks it as well');
+  // keepTemper (the Vertebra): the Temper survives a real Rewind, the level does not -> a level-0 Tempered gear opens nothing
+  const kt = B.VERTEBRAE.find(v => v.eff.some(e => e[0] === 'keepTemper'));
+  s = fresh(); s.built = 6; s.counts.overhauls = kt.at; I.dirty(s);
+  ok(I.mods(s).keepTemper === 1 && I.mods(s).keepLvl === 0, 'set-up: the keepTemper Vertebra is in, no keepLvl yet');
+  const g5 = s.trains.main[5]; g5.temper = 2; g5.lvl = I.sim.cap(s, 5); I.dirty(s);
+  L.reset(s, 'rewind');
+  ok(s.trains.main[5].temper === 2 && s.trains.main[5].lvl === 0, 'a real keepTemper Rewind keeps the Temper tier and drops the level');
+  ok(!I.sim.unlocked(s, 'main', 6) && I.info(s, gi(6)).locked !== null, 'a level-0 gear whose Temper survived does not open its successor');
+  s.trains.main[5].lvl = 1; I.dirty(s);
+  ok(!I.sim.unlocked(s, 'main', 6) && /^Needs Barrel Wheel at level 10$|^Needs .* at level 10$/.test(I.info(s, gi(6)).locked || ''), 'owned again at level 1 with the kept Temper: its successor waits for level ' + B.UNLOCK_LVL + ', as the teaser says: "' + I.info(s, gi(6)).locked + '"');
+  s.trains.main[5].lvl = B.UNLOCK_LVL; I.dirty(s);
+  ok(I.sim.unlocked(s, 'main', 6), '... and opens at level ' + B.UNLOCK_LVL);
+  s.trains.main[5].lvl = I.sim.cap(s, 5); I.dirty(s);
+  ok(I.act(s, { k: 'temper', i: 5 }) && s.trains.main[5].lvl === B.TEMPER_DROP && I.sim.unlocked(s, 'main', 6), 'Tempered again in this run: it stays open at level ' + B.TEMPER_DROP);
+}
+
+section('release fixes: part strip when ready / empty, pace ETA cap, Governor migration note');
+{
+  // a part already paid for: no "short", no record clause
+  let s = fresh(); s.counts.overhauls = 3; s.counts.rewinds = 3; s.built = 5; s.res.blueprints = BN.from(B.PARTS[5].cost).mul(1.0002); s.stats.bpBestPart = Math.log10(B.PARTS[5].cost) - 0.8; I.dirty(s);
+  let g = L.nextGoal(s);
+  ok(g.kind === 'part' && g.ready && g.sub === 'Ready to build' && g.shortBy === null && !/short/.test(g.sub), 'ready part: "Ready to build", no "short": "' + g.sub + '"');
+  // not ready, under the Overhaul floor, no record yet: the strip says what starts the payout
+  s.res.blueprints = BN.from(797); s.stats.bpBestPart = 0; s.tot.ticksOverhaul = BN.pow10(20); I.dirty(s);
+  g = L.nextGoal(s);
+  ok(g.kind === 'part' && /^Overhaul pays from .* Ticks this run$/.test(g.sub), 'just after a build: "' + g.sub + '"');
+  // pace: no ETA past a day
+  s = fresh(); s.built = 4; s.res.blueprints = BN.from(10); s.time.played = 2000; s.time.awaken = 2000; s.stats.ohLog = [[1500, 0], [1900, 0]]; I.dirty(s);
+  let p = L.bpPace(s);
+  ok(p.n === 2 && p.short.gt(0) && p.eta === null, 'pace: an ETA over ' + B.PACE_ETA_MAX + ' s is not given (would be ' + Math.round(p.short.toNumber() / 2 * 600) + ' s)');
+  s.stats.ohLog = [[1500, 5], [1900, 5]]; I.dirty(s); p = L.bpPace(s);
+  ok(p.eta !== null && p.eta <= B.PACE_ETA_MAX, 'pace: a near ETA is given (' + Math.round(p.eta) + ' s)');
+}
+
+section('records: Ticks best, payout best, the Overhaul ledger, resets, the pace line');
+{
+  const eFor = g => B.OVERHAUL_AT_E + B.BP_DIV * Math.log10(g);
+  let s = fresh(); s.built = 2;
+  s.res.ticks = BN.pow10(120); s.tot.ticksOverhaul = BN.pow10(eFor(10)); s.time.played = 1000; I.dirty(s);
+  L.reset(s, 'overhaul');
+  ok(Math.abs(s.stats.awBestE - 120) < 1e-9, 'the Ticks record is read before the wipe (' + s.stats.awBestE + ')');
+  ok(Math.abs(s.stats.bpBestPart - 1) < 1e-9, 'bpBestPart = log10 of the best payout (' + s.stats.bpBestPart + ')');
+  ok(s.stats.ohLog.length === 1 && s.stats.ohLog[0][0] === 1000 && Math.abs(s.stats.ohLog[0][1] - 1) < 1e-9, 'ohLog: [played, log10 payout]');
+  s.res.ticks = BN.pow10(80); s.tot.ticksOverhaul = BN.pow10(eFor(3)); s.time.played = 1100; L.reset(s, 'overhaul');
+  ok(Math.abs(s.stats.bpBestPart - 1) < 1e-9 && Math.abs(s.stats.awBestE - 120) < 1e-9, 'records only go up');
+  for (let k = 0; k < 30; k++) { s.tot.ticksOverhaul = BN.pow10(eFor(2)); s.time.played = 2000 + k; L.reset(s, 'overhaul'); }
+  eq(s.stats.ohLog.length, B.OH_LOG_MAX, 'ohLog keeps ' + B.OH_LOG_MAX);
+  eq(s.stats.ohLog[s.stats.ohLog.length - 1][0], 2029, 'newest last');
+  // a Journey start or leave, and a Rewind, are not payouts
+  const n = s.stats.ohLog.length, best = s.stats.bpBestPart;
+  s.tot.ticksOverhaul = BN.pow10(eFor(1e5)); L.reset(s, 'overhaul', { noGain: true }); L.reset(s, 'rewind');
+  ok(s.stats.ohLog.length === n && s.stats.bpBestPart === best, 'noGain resets and Rewinds leave the ledger alone');
+  // every Awaken-tier reset starts a new Awakening's records; only a real Awaken ends the Dream chain
+  s.stats.bpSpentPart = BN.from(500); s.warp.best = 5; s.dreams.aw = 3; I.dirty(s);
+  L.reset(s, 'awaken', { noGain: true });
+  ok(s.stats.bpBestPart === 0 && s.stats.awBestE === 0 && s.stats.bpSpentPart.isZero() && s.warp.best === 0 && s.stats.ohLog.length === 0, 'a Dream entry / exit zeroes bpBestPart, awBestE, bpSpentPart, warp.best (and the ledger)');
+  eq(s.dreams.aw, 3, '... but not the Dream chain');
+  s.stats.awBestE = 100; s.warp.best = 4; s.built = 7; s.res.ticks = BN.pow10(B.CAP_E); s.tot.ticksAwaken = BN.pow10(B.CAP_E); I.dirty(s);
+  L.reset(s, 'awaken');
+  ok(s.dreams.aw === 0 && s.warp.best === 0 && s.stats.awBestE === 0, 'a real Awaken zeroes dreams.aw too');
+  s.stats.bpBestPart = 5; s.stats.awBestE = 50; s.stats.ohRuns = [1, 2, 3]; I.dirty(s);
+  L.reset(s, 'overhaul');
+  eq(s.stats.ohRuns.length, 3, 'the auto run lengths survive resets (a habit, not a run)');
+
+  // bpPace: the last 10 minutes, or the last 5 Overhauls
+  s = fresh(); s.built = 3; s.res.blueprints = BN.from(100); s.time.played = 2000; s.time.awaken = 2000; s.stats.bpSpentPart = BN.from(9e4);
+  s.stats.ohLog = [[1500, 2], [1700, 2], [1900, 3]]; I.dirty(s);
+  let p = L.bpPace(s);
+  ok(p.part === B.PARTS[3].name && p.mode === 'time' && p.n === 3 && p.earned.eq(1200) && p.span === 600 && p.short.eq(B.PARTS[3].cost - 100) && p.since === B.PARTS[2].name, 'pace: three Overhauls in the last 10 minutes');
+  ok(Math.abs(p.eta - (B.PARTS[3].cost - 100) / 1200 * 600) < 1e-6, 'pace: eta = what is missing / earned x span');
+  ok(p.spent.eq(9e4), 'pace: spent on body trains since the last part');
+  s.stats.ohLog = [[100, 2], [200, 2], [300, 2], [1950, 3]]; p = L.bpPace(s);
+  ok(p.mode === 'last' && p.n === 4 && p.earned.eq(1300) && p.span === 2000, 'pace: fewer than 2 in 10 minutes: the last 5, over the Awakening so far');
+  ok(Math.abs(p.eta - (B.PARTS[3].cost - 100) / 1300 * 2000) < 1e-6, 'pace: eta over that span');
+  s.stats.ohLog = []; for (let k = 0; k < 9; k++) s.stats.ohLog.push([100 * (k + 1), 2]); p = L.bpPace(s);
+  ok(p.mode === 'last' && p.n === 5 && p.earned.eq(500) && p.span === 2000 - 400, 'pace: the last 5 of 9, over the time since just before them (' + p.span + ')');
+  s.stats.ohLog = []; p = L.bpPace(s);
+  ok(p.n === 0 && p.earned.isZero() && p.eta === null && p.short.eq(B.PARTS[3].cost - 100), 'pace: no Overhauls yet: no forecast, still the shortfall');
+  s.stats.ohLog = [[1500, 2], [1700, 2]]; s.res.blueprints = BN.from(1e6); p = L.bpPace(s);
+  ok(p.short.isZero() && p.eta === 0, 'pace: already enough: eta 0');
+  s.built = 7; p = L.bpPace(s);
+  ok(p.part === null && p.short === null && p.eta === null, 'pace: nothing left to build');
+  s.built = 0; p = L.bpPace(s); ok(p.since === null, 'pace: before any part there is no "since"');
+}
+
+/* ====================================================================== */
+section('auto-Overhaul never stalls while saving for a part (the shipped rule against the old one)');
+{
+  /* 06-body is loaded here, last, because earlier sections stub the build action; nothing follows. */
+  require(src('06-body.js'));
+  const reachBpPow = B.REACH_BP_POW; B.REACH_BP_POW = 0;
+  /* A stand-in economy: the real sim steps (automation, hooks, resets) with a flat 1e45 Ticks/s credited each step, so a run reaches
+     1e40 at once and Blueprints pay as the 30th root of the run. The player holds 1000 Blueprints saving for the Legs (2e5) and spends
+     none: auto-Trains and auto-Parts are not fitted. */
+  const income = (st, dt) => I.sim.addRes(st, 'ticks', BN.pow10(45).mul(dt));
+  const drive = (mode, value, hours) => {
+    const s = fresh(); s.built = 4; s.res.reach = BN.from('1e12'); s.res.blueprints = BN.from(1000); s.warp.best = B.WARP_MAX;
+    I.act(s, { k: 'setAuto', key: 'overhaul', patch: { on: true, mode, value } });
+    I.dirty(s);
+    I.hooks.step.push(income);
+    const at = [];
+    const off = I.on('reset', e => { if (e.tier === 'overhaul') at.push(s.time.played); });
+    try { for (let k = 0; k < hours * 3600; k++) I.sim.step(s, 1); } finally { off(); I.hooks.step.splice(I.hooks.step.indexOf(income), 1); }
+    let gap = at.length ? at[0] : hours * 3600;
+    for (let k = 1; k < at.length; k++) gap = Math.max(gap, at[k] - at[k - 1]);
+    gap = Math.max(gap, hours * 3600 - (at.length ? at[at.length - 1] : 0));
+    return { n: s.counts.overhauls, gap, held: s.res.blueprints, s };
+  };
+  const goal = drive('goal', 2, 3), old = drive('gain', 2, 3);
+  ok(goal.n >= 40, 'goal mode: auto-Overhauls keep happening for three hours while saving for a part (' + goal.n + ')');
+  ok(goal.gap <= 300, 'goal mode: the longest gap is under 5 minutes (' + Math.round(goal.gap) + ' s)');
+  ok(goal.held.gt(1000), 'goal mode: the Blueprints it pays pile up toward the part (' + goal.held + ')');
+  eq(old.n, 0, 'the old gain x2 rule on the same economy never fires (it needs +2000 on 1000 held): the stall');
+  ok(old.gap >= 3 * 3600 - 1, 'and the gap is the whole run');
+  const t = drive('time', 300, 3);
+  ok(t.n >= 30 && t.n <= 36, 'time mode every 300 s: about 36 Overhauls (' + t.n + ')');
+  B.REACH_BP_POW = reachBpPow;
+
+  /* the v1 migration's Governor note (seen['note:gov03']): told once when the Governor acts at the first live step, else spent silently */
+  const drainF = f => I.body.warpDrain(f);
+  const lungs = (st, r) => {
+    st.trains.lungs.forEach((g, k) => { g.lvl = k === 0 ? 1 : 0; }); st.trains.lungs[0].mult = BN.ONE; I.dirty(st);
+    const r1 = I.sim.rate(st, 'lungs').toNumber(); st.trains.lungs[0].mult = BN.from(r / r1); I.dirty(st);
+  };
+  const GOVN = 'The Governor now holds time warp at what your Lungs sustain. Switch it off in the Lungs.';
+  let sg = fresh(); sg.built = 4; sg.res.reach = BN.pow10(B.REACH_AT[2]).mul(2); sg.res.steam = BN.from(1e12); lungs(sg, drainF(3) * 1.5);
+  sg.warp.on = false; sg.warp.best = -1; sg.seen['note:gov03'] = 1; I.dirty(sg);
+  let msgs = events(['toast'], () => { for (let k = 0; k < 3; k++) I.sim.step(sg, B.STEP); }).map(e => e[1].msg);
+  ok(sg.warp.on && sg.warp.factor === 3 && sg.seen['note:gov03'] === true && msgs.filter(m => m === GOVN).length === 1, 'v1 warp off + Governor: the note once, as warp goes on at x3: ' + JSON.stringify(msgs));
+  msgs = events(['toast'], () => { for (let k = 0; k < 5; k++) I.sim.step(sg, B.STEP); }).map(e => e[1].msg);
+  ok(!msgs.includes(GOVN), '... never again');
+  sg = fresh(); sg.built = 2; sg.res.steam = BN.from(1e12); lungs(sg, drainF(3) * 1.5); sg.warp.best = -1; sg.seen['note:gov03'] = 1; I.dirty(sg);
+  msgs = events(['toast'], () => { for (let k = 0; k < 3; k++) I.sim.step(sg, B.STEP); }).map(e => e[1].msg);
+  ok(sg.seen['note:gov03'] === true && !msgs.includes(GOVN) && !sg.warp.on, 'no Governor yet: spent silently, warp stays off');
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

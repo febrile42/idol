@@ -1176,14 +1176,16 @@
       '<div class="mg-req" data-k="ticks"><span class="mg-tick"></span><span class="mg-req-t"></span><span class="mg-req-v num"></span></div></div>' +
       '<div class="mg-meter"><div class="progress"><i></i></div><div class="mg-meter-l"><span>Orders of magnitude toward the limit</span><b class="num"></b></div></div>' +
       '<div class="mg-stats"><div class="mg-stat"><span>Sparks owned</span><b class="res-sparks"><span class="mg-ico">' + icon('sparks') + '</span><em class="num"></em></b></div>' +
-      '<div class="mg-stat mg-gain"><span>Awaken now</span><b class="res-sparks"><span class="mg-ico">' + icon('sparks') + '</span><em class="num"></em></b></div></div>' +
+      '<div class="mg-stat mg-gain"><span>Awaken now</span><b class="res-sparks"><span class="mg-ico">' + icon('sparks') + '</span><em class="num"></em></b></div>' +
+      '<div class="mg-stat mg-limit" hidden><span>At the limit</span><b class="res-sparks"><span class="mg-ico">' + icon('sparks') + '</span><em class="num"></em></b>' +
+      '<small class="mg-stat-s">Each Dream you clear doubles the Sparks of every later Awaken.</small></div></div>' +
       '<p class="mg-note" hidden></p>' +
       '<button type="button" class="btn primary mg-awaken-btn"><span>Awaken</span></button>' +
       '<p class="mg-why"></p>';
     var q = function (s) { return c.querySelector(s); };
     var A = P.aw = {
       card: c, reqHead: q('[data-k=head]'), reqTicks: q('[data-k=ticks]'), bar: q('.progress > i'), pct: q('.mg-meter-l b'),
-      owned: q('.mg-stat:not(.mg-gain) em'), gain: q('.mg-gain em'), note: q('.mg-note'), btn: q('.mg-awaken-btn'), why: q('.mg-why')
+      owned: q('.mg-stat:not(.mg-gain):not(.mg-limit) em'), gain: q('.mg-gain em'), limitBox: q('.mg-limit'), limit: q('.mg-limit em'), note: q('.mg-note'), btn: q('.mg-awaken-btn'), why: q('.mg-why')
     };
     A.headV = A.reqHead.querySelector('.mg-req-v'); A.ticksT = A.reqTicks.querySelector('.mg-req-t'); A.ticksV = A.reqTicks.querySelector('.mg-req-v');
     A.reqHead.querySelector('.mg-tick').innerHTML = icon('check') + icon('lock');
@@ -1246,7 +1248,7 @@
     var bb = ui.buyButton ? ui.buyButton({
       action: function () { return { k: 'creature', id: def.id }; },
       title: 'Wake the ' + def.name,
-      desc: function (s) { return 'You hold ' + fmt(s.res.sparks, { int: true }) + ' Sparks'; },
+      desc: function (s) { return 'You hold ' + fmt(s.res.sparks, { int: true }) + (s.res.sparks.eq(1) ? ' Spark' : ' Sparks'); },
       showPct: true
     }) : null;
     cs.buy = bb;
@@ -1273,7 +1275,17 @@
     P.sealed = sealed;
     wrap.appendChild(sealed); wrap.appendChild(lucid);
     var list = el('div', 'mg-dlist');
+    P.tiers = [];
+    var lastNeed = -1;
     P.dreamCards = (B.DREAMS || []).map(function (def, k) {
+      var need = def.needDone | 0;
+      if (need !== lastNeed) {        /* the menu is in tier order: a header opens each tier */
+        lastNeed = need;
+        var th = el('h4', 'mg-tier', need > 0 ? 'Open at ' + need + ' Dreams cleared' : 'Open after your first Awaken');
+        th.setAttribute('data-need', String(need));
+        list.appendChild(th);
+        P.tiers.push({ node: th, need: need });
+      }
       var d = el('article', 'mg-dream is-blocked');
       d.setAttribute('data-id', def.id);
       d.innerHTML =
@@ -1289,7 +1301,7 @@
       o.why = d.querySelector('.mg-dwhy'); o.start = d.querySelector('.mg-start'); o.leave = d.querySelector('.mg-leave');
       o.name.textContent = def.name; o.rule.textContent = def.rule;
       o.goal.textContent = expStr(def.goalE) + ' Ticks';
-      o.reward.textContent = def.reward + ' · Sparks ×' + B.DREAM_SPARK_MULT;
+      o.reward.textContent = def.reward + ' · every later Awaken: Sparks ×' + B.DREAM_SPARK_MULT;
       o.start.addEventListener('click', function () { onStartDream(o); });
       o.leave.addEventListener('click', function () { onLeave(); });
       list.appendChild(d);
@@ -1307,8 +1319,8 @@
     if (!ok) { toast(why || 'Not yet.', 'warn'); emitUi('deny'); haptic('tap'); return; }
     ask(def.name + '?', [
       { text: def.rule, cls: 'mg-ask-rule' },
-      'Starting forces an Awaken-style reset with no Sparks in return. The rule binds you until you reach ' + expStr(def.goalE) + ' Ticks, or leave.',
-      { text: 'Reward: ' + def.reward + ', and Sparks ×' + B.DREAM_SPARK_MULT + '.', cls: 'mg-ask-keep' }
+      'Starting resets like an Awaken and strikes no Sparks now. The rule binds you until you reach ' + expStr(def.goalE) + ' Ticks, or leave.',
+      { text: 'Reward: ' + def.reward + '. Each Dream you clear doubles the Sparks of every later Awaken (\u00d7' + B.DREAM_SPARK_MULT + ' each, kept forever). After a clear you may start another Dream at once.', cls: 'mg-ask-keep' }
     ], 'Enter the Dream', false, function () {
       if (!I.act(I.S, { k: 'dream', id: def.id })) toast('Not yet.', 'warn');
     });
@@ -1377,6 +1389,13 @@
     var gain = sparkGain(s), zero = gain.isZero();
     setText(A.gain, zero ? '+0' : '+' + fmt(gain, { int: true }));
     setCls(A.gain.parentNode.parentNode, 'is-zero', zero);
+    /* what the next Awaken pays if you wait for the limit (and, in a Dream, if you clear it): the Spark preview, before Lucid takes over */
+    var inDream = false;
+    try { var ac = I.challenge && I.challenge.active ? I.challenge.active(s) : null; inDream = !!(ac && ac.kind === 'dream'); } catch (e2) { errOnce('active', e2); }
+    var pv = null;
+    try { pv = !s.lucid && I.layers && I.layers.sparkPreview ? I.layers.sparkPreview(s, inDream) : null; } catch (e3) { errOnce('preview', e3); }
+    setHidden(A.limitBox, !pv);
+    if (pv) setText(A.limit, '+' + fmt(pv, { int: true }));
     var info = awakenInfo(s), can = !!(info.n > 0 && !info.locked);
     setCls(A.btn, 'is-disabled', !can); setCls(A.btn, 'afford', can); setAttr(A.btn, 'aria-disabled', can ? 'false' : 'true');
     setCls(A.card, 'is-ready', can);
@@ -1426,7 +1445,7 @@
       if (o.state !== st) {
         o.state = st;
         ['done', 'active', 'open', 'blocked'].forEach(function (k) { o.node.classList.toggle('is-' + k, k === st); });
-        setText(o.stateN, st === 'done' ? 'Cleared' : st === 'active' ? 'Underway' : st === 'open' ? 'Waiting' : 'Sealed');
+        setText(o.stateN, st === 'done' ? 'Cleared' : st === 'active' ? 'Underway' : st === 'open' ? 'Open' : 'Sealed');
       }
       if (st === 'active') {
         var p = 0;
@@ -1438,6 +1457,7 @@
       setText(o.why, st === 'blocked' ? d.why : '');
       setCls(o.start, 'is-disabled', st === 'blocked'); setAttr(o.start, 'aria-disabled', st === 'blocked' ? 'true' : 'false');
     });
+    P.tiers.forEach(function (tr) { setCls(tr.node, 'is-locked', done < tr.need); });
     var L = P.lucid, total = P.dreamCards.length;
     for (var i = 0; i < L.segs.length; i++) {
       setCls(L.segs[i], 'is-on', i < total && !!(s.dreams.done && s.dreams.done[B.DREAMS[i].id]));
@@ -1448,11 +1468,11 @@
     if (s.lucid) {
       setText(L.kick, 'Lucid');
       setText(L.h, 'The cap is gone.');
-      setText(L.sub, 'Ticks climb without limit now, and every Dream you cleared still strikes Sparks ×' + mult + '.');
+      setText(L.sub, 'Ticks climb without limit now, and every Dream you cleared still doubles the Sparks of every later Awaken.');
     } else {
       setText(L.kick, 'The way to Lucid');
       setText(L.h, done ? done + ' of ' + total + ' Dreams cleared' : total + ' Dreams wait');
-      setText(L.sub, 'Clear all of them and the Tick cap lifts for good. Each clear strikes Sparks ×' + mult + (done ? ' (×' + fmt(Math.pow(mult, done), { int: true }) + ' now).' : '.'));
+      setText(L.sub, 'Clear all of them and the Tick cap lifts for good. Each clear doubles the Sparks of every later Awaken' + (done ? ' (×' + fmt(Math.pow(mult, done), { int: true }) + ' now).' : '.'));
     }
   }
 

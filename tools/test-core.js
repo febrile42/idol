@@ -182,7 +182,7 @@ section('BN JSON round trip and poison resistance');
 section('state, bus, registries, clone');
 {
   const s = I.newState(1234);
-  ok(s.v === 1 && s.time.created === 1234, 'newState basics');
+  ok(s.v === 2 && s.time.created === 1234, 'newState basics');
   ok(s.trains.main.length === B.GEARS.length && s.trains.main[0].lvl === 1 && s.trains.main[1].lvl === 0, 'main train');
   Object.keys(B.TRAINS).forEach(id => ok(s.trains[id].length === B.TRAINS[id].length && s.trains[id][0].lvl === 0, 'train ' + id));
   ok(s.res.ticks.isZero() && s.trains.main[0].mult.eq(1), 'resources and mult');
@@ -443,6 +443,72 @@ section('gear purchases: cost, geometric sums, cap, unlocks');
     I.act(s, { k: 'gear', t: 'main', i: 0, n: 2 });
     ok(buys.length === 1 && buys[0].k === 'gear' && buys[0].t === 'main' && buys[0].i === 0 && buys[0].n === 2, 'buy event payload');
     off(); off2();
+  }
+
+  /* A. a gear's unlock sticks: Temper / star rank no longer re-lock the next gear (v0.3) */
+  {
+    const gi = { k: 'gear', t: 'main', i: 3, n: 1 };
+    const mk = () => { const s = I.newState(0); rich(s, 'ticks', '1e60'); for (let i = 0; i < 3; i++) s.trains.main[i].lvl = B.UNLOCK_LVL + 5; I.dirty(s); return s; };
+    // fresh run: gear 3 needs gear 2 at UNLOCK_LVL; gear 2 at 9 is not enough
+    let s = mk(); s.trains.main[2].lvl = B.UNLOCK_LVL - 1; I.dirty(s);
+    ok(!I.sim.unlocked(s, 'main', 3), 'a fresh run still needs level ' + B.UNLOCK_LVL + ' on the previous gear');
+    ok(/^Needs Third Wheel at level 10$/.test(I.info(s, gi).locked || ''), 'the teaser reason names the previous gear and level: ' + I.info(s, gi).locked);
+    ok(!I.can(s, gi) && !I.act(s, gi), 'gear 3 cannot be bought');
+    s.trains.main[2].lvl = B.UNLOCK_LVL; I.dirty(s);
+    ok(I.sim.unlocked(s, 'main', 3) && I.info(s, gi).locked === null, 'level ' + B.UNLOCK_LVL + ' opens gear 3');
+    // a Temper drops gear 2 to TEMPER_DROP: gear 3 (not owned) stays open
+    s = mk(); const g2 = s.trains.main[2];
+    g2.lvl = I.sim.cap(s, 2); I.dirty(s);
+    ok(I.act(s, { k: 'temper', i: 2 }) && g2.lvl === B.TEMPER_DROP && g2.temper === 1, 'Temper gear 2');
+    ok(I.sim.unlocked(s, 'main', 3) && I.info(s, gi).locked === null, 'gear 3 stays unlocked after gear 2 is Tempered to ' + g2.lvl);
+    ok(I.can(s, gi) && I.act(s, gi) && s.trains.main[3].lvl === 1, 'and can be bought');
+    // gear 4 (beyond) is still shut: gear 3 is owned but at level 1 and never Tempered
+    ok(!I.sim.unlocked(s, 'main', 4), 'the Temper clause opens only the next gear');
+    // rebuying gear 2 to level 10 is not an unlock: no event
+    s = mk(); s.trains.main[2].lvl = I.sim.cap(s, 2); I.dirty(s); I.act(s, { k: 'temper', i: 2 });
+    const ev = []; const off = I.on('gearUnlock', e => ev.push(e.t + ':' + e.i));
+    I.act(s, { k: 'gear', t: 'main', i: 2, n: B.UNLOCK_LVL - s.trains.main[2].lvl });
+    ok(s.trains.main[2].lvl === B.UNLOCK_LVL && ev.length === 0, 'rebuying gear 2 to ' + B.UNLOCK_LVL + ' emits no gearUnlock (was already open): ' + ev.join());
+    // a star rank counts like a Temper
+    s = mk(); s.trains.main[2].temper = B.MAX_TEMPER; s.built = 1; s.trains.main[2].lvl = I.sim.cap(s, 2); I.dirty(s);
+    ok(I.act(s, { k: 'temper', i: 2 }) && s.trains.main[2].star === 1 && s.trains.main[2].lvl === B.TEMPER_DROP, 'star rank');
+    ok(I.sim.unlocked(s, 'main', 3), 'a star rank keeps the next gear open');
+    // a level-0 gear whose Temper survived (keepTemper Rewind) opens nothing
+    s = mk(); s.trains.main[2].lvl = 0; s.trains.main[2].temper = 2; I.dirty(s);
+    ok(!I.sim.unlocked(s, 'main', 3), 'a level-0 Tempered gear does not open its successor');
+    ok(I.sim.unlocked(s, 'main', 2) === true, '... but gear 2 itself is open (gear 1 is high)');
+    // gear 0 and owned gears
+    s = I.newState(0);
+    ok(I.sim.unlocked(s, 'main', 0) && !I.sim.unlocked(s, 'main', 1), 'gear 0 open, gear 1 shut on a fresh state');
+    s.trains.main[5].lvl = 2; I.dirty(s);
+    ok(I.sim.unlocked(s, 'main', 5), 'an owned gear is unlocked whatever its neighbour');
+    ok(!I.sim.unlocked(s, 'main', 99) && !I.sim.unlocked(s, 'nope', 1), 'out of range is never unlocked');
+    // the first threshold crossing still emits exactly once
+    s = I.newState(0); rich(s, 'ticks', '1e50'); ev.length = 0;
+    I.act(s, { k: 'gear', t: 'main', i: 0, n: B.UNLOCK_LVL - 1 });
+    ok(ev.join() === 'main:1', 'crossing the threshold emits for the next gear: ' + ev.join());
+    off();
+    // body trains: their rule is unchanged, and an owned train gear never re-locks
+    s = I.newState(0); s.built = 3; rich(s, 'blueprints', '1e12');
+    ok(!I.sim.unlocked(s, 'heart', 1), 'train gear 1 shut at the start');
+    s.trains.heart[0].lvl = B.TRAIN_UNLOCK_LVL; I.dirty(s);
+    ok(I.sim.unlocked(s, 'heart', 1), 'train gear 1 opens at level ' + B.TRAIN_UNLOCK_LVL);
+    ok(I.act(s, { k: 'gear', t: 'heart', i: 1, n: 1 }), 'buy train gear 1');
+    s.trains.heart[0].lvl = 1; I.dirty(s);
+    ok(I.sim.unlocked(s, 'heart', 1) && I.can(s, { k: 'gear', t: 'heart', i: 1, n: 1 }), 'an owned train gear stays unlocked when the inner one drops');
+    ok(!I.sim.unlocked(s, 'heart', 2), 'but gear 2 is shut');
+  }
+
+  /* body-train spending is counted for the goal strip */
+  {
+    const s = I.newState(0); s.built = 3; rich(s, 'blueprints', '1e6'); rich(s, 'ticks', '1e30');
+    const spent0 = s.stats.bpSpentPart;
+    ok(spent0.isZero(), 'bpSpentPart starts at 0');
+    const c = I.costOf(s, { k: 'gear', t: 'heart', i: 0, n: 1 });
+    ok(I.act(s, { k: 'gear', t: 'heart', i: 0, n: 1 }), 'buy a Heart-train level');
+    ok(s.stats.bpSpentPart.eq(c.amt), 'bpSpentPart counts the Blueprints a body-train gear cost');
+    I.act(s, { k: 'gear', t: 'main', i: 0, n: 1 });
+    ok(s.stats.bpSpentPart.eq(c.amt), 'a main gear (Ticks) is not counted');
   }
 
   /* cap and Temper */

@@ -40,7 +40,7 @@
   /* ---------- merge over the template ---------- */
   /* Objects whose keys are data (ids), not schema: handled by rules, not by walking the template. */
   var DICT_PATHS = { 'workshop': 1, 'mind': 1, 'creatures': 1, 'journeys.done': 1, 'dreams.done': 1, 'seen': 1 };
-  var FREE_ARRAYS = { 'stats.graph': 1, 'buffs': 1 };
+  var FREE_ARRAYS = { 'stats.graph': 1, 'buffs': 1, 'stats.ohLog': 1, 'stats.ohRuns': 1 };
 
   function mergeNode(tpl, src, path) {
     if (BN.isBN(tpl)) {
@@ -100,6 +100,7 @@
         g.lvl = int0(g.lvl, 1e6);
         g.temper = t === 'main' ? int0(g.temper, B.MAX_TEMPER) : 0;
         g.star = (t === 'main' && g.temper >= B.MAX_TEMPER) ? int0(g.star, 1e6) : 0;     // star ranks exist only on Star-Iron main gears
+        g.tr = (t === 'main' && g.lvl > 0 && (g.temper > 0 || g.star > 0) && g.tr) ? 1 : 0;   // Tempered this run: only an owned, Tempered main gear
         g.phase = isNum(g.phase) ? g.phase - Math.floor(g.phase) : 0;
         if (g.mult.isZero()) g.mult = BN.ONE;
       }
@@ -117,6 +118,9 @@
     s.overwind.active = nonNeg(s.overwind.active, 0);
 
     s.warp.factor = clamp(Math.round(s.warp.factor), B.WARP_MIN, B.WARP_MAX);
+    s.warp.best = clamp(Math.floor(isNum(s.warp.best) ? s.warp.best : 0), -1, B.WARP_MAX);       // -1 = "read it silently on the first live step" (migration)
+    s.dreams.aw = int0(s.dreams.aw, 1e6);
+    s.dreams.at = int0(s.dreams.at, B.PARTS.length);
 
     for (k in s.counts) s.counts[k] = int0(s.counts[k]);
 
@@ -150,9 +154,10 @@
     ['gears', 'globals', 'trains'].forEach(function (a) { s.auto[a].t = nonNeg(s.auto[a].t, 0); });
     ['rewind', 'overhaul'].forEach(function (a) {
       var o = s.auto[a];
-      if (o.mode !== 'gain' && o.mode !== 'time') o.mode = 'gain';
+      if (a === 'overhaul' ? (o.mode !== 'goal' && o.mode !== 'gain' && o.mode !== 'time') : (o.mode !== 'gain' && o.mode !== 'time')) o.mode = fresh.auto[a].mode;
       if (!(o.value > 0)) o.value = fresh.auto[a].value;
       o.value = Math.min(o.value, 1e12);
+      if (a === 'overhaul' && o.mode === 'time' && o.value < B.AUTO_OH_TIME_MIN) o.value = B.AUTO_OH_TIME_MIN;   // a seconds value, only floored in time mode
     });
 
     if (s.buyMode !== 1 && s.buyMode !== 10 && s.buyMode !== 'max') s.buyMode = 1;
@@ -169,7 +174,10 @@
     var st = s.stats;
     st.graph = st.graph.filter(function (p) { return Array.isArray(p) && isNum(p[0]) && isNum(p[1]); })
       .slice(-240).map(function (p) { return [p[0], p[1]]; });
-    ['bestRateE', 'fastRewind', 'fastOverhaul', 'fastAwaken', 'maxTicksE', 'bpPeak'].forEach(function (f) { st[f] = nonNeg(st[f], 0); });
+    ['bestRateE', 'fastRewind', 'fastOverhaul', 'fastAwaken', 'maxTicksE', 'bpPeak', 'bpBestPart', 'awBestE'].forEach(function (f) { st[f] = nonNeg(st[f], 0); });
+    st.ohLog = st.ohLog.filter(function (p) { return Array.isArray(p) && isNum(p[0]) && isNum(p[1]) && p[0] >= 0 && p[1] >= 0; })
+      .slice(-B.OH_LOG_MAX).map(function (p) { return [p[0], p[1]]; });
+    st.ohRuns = st.ohRuns.filter(function (x) { return isNum(x) && x >= 0; }).slice(-B.AUTO_OH_RUNS);
 
     /* settings */
     var se = s.settings;
@@ -184,6 +192,21 @@
     if (!isObj(obj)) throw new Error('That is not a saved mechanism.');
     var fresh = I.newState(0);
     var s = sanitise(mergeNode(fresh, obj, ''), I.newState(0));
+    /* v1 -> v2 (the save did not say it was v2 or later; read from the raw object, sanitise has stamped the new version). The old
+       default Overhaul rule 'gain x2' is what stalled a run saving for a part, so it becomes 'goal' (and the player is told once);
+       every other setting is kept. The time floor is the sanitiser's. The warp record is read silently on the first live step. */
+    if (!(obj.v >= 2)) {
+      var oa = isObj(obj.auto) && isObj(obj.auto.overhaul) ? obj.auto.overhaul : null;
+      /* the note only for a player whose rule was switched on: everyone else gets the new default silently */
+      if (oa && oa.mode === 'gain' && +oa.value === 2) { s.auto.overhaul.mode = 'goal'; if (oa.on === true) s.seen['note:oh03'] = 1; }
+      s.warp.best = -1;
+      /* the v1 player who had warp off: if the Governor is already theirs, it will switch warp on at the first live step. Say so once
+         (05-layers firstAvailable tells it only if the Governor is active then). */
+      if (isObj(obj.warp) && obj.warp.on === false) s.seen['note:gov03'] = 1;
+      /* v1 had no per-run Temper flag: an owned main gear that carries a Temper was Tempered in this run (or kept it through a
+         keepTemper Rewind and was bought again). Keep its successor open, as v0.2's level rule did not, the owner's bug A. */
+      s.trains.main.forEach(function (g) { if (g.lvl > 0 && (g.temper > 0 || g.star > 0)) g.tr = 1; });
+    }
     /* Saves from before per-item auto-buyers: the Hand and the Apprentice used to switch on one auto-buyer for every
        gear / every global, so owning them installs all of those, and their old master switches become the new ones. */
     if (!isObj(obj.autoOwn)) {

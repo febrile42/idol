@@ -296,6 +296,12 @@
 .ws-arow.is-off .ws-arow-title { color: var(--ivory-2); }
 .ws-actl { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(217, 164, 65, 0.16); transition: opacity 160ms; }
 .ws-arow.is-off .ws-actl { opacity: 0.55; }
+.ws-step[hidden], .ws-chips[hidden], .ws-alive[hidden], .ws-al[hidden] { display: none; }
+/* what the auto-Overhaul is waiting for: plain lines, one amber warning */
+.ws-alive { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(90, 169, 255, 0.07); border: 1px solid rgba(90, 169, 255, 0.2); }
+.ws-al { margin: 0; font-size: 12px; line-height: 1.4; color: var(--ivory-2); overflow-wrap: anywhere; }
+.ws-al + .ws-al { margin-top: 2px; color: var(--ivory-3); }
+.ws-al-warn { color: #f0b25a !important; font-weight: 600; }
 .ws-seg { display: flex; width: 100%; }
 .ws-step { display: grid; grid-template-columns: 52px 1fr 52px; gap: 8px; align-items: center; }
 .ws-step-b {

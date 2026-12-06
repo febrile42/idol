@@ -1,5 +1,77 @@
 # Changelog
 
+## v0.3 — 2026-12-06
+
+Automation that keeps going, a goal line that tells the truth, warp that holds itself, and Dreams you can read. And the bug where a
+gear you had already opened locked again.
+
+### Fixed
+
+- **A gear you had opened could lock again.** Tempering a gear (or taking a star rank) drops it to level 5. If you had not bought the
+  next gear yet, it went back to "Unlocks when Third Wheel reaches level 10", although the Third Wheel had been well past 10. Once a
+  gear is open in a run, it now stays open. A reset still closes it, and a Temper kept through a Rewind (the Vertebra) counts only
+  once the gear reaches level 10 again in the new run.
+- **Auto-Overhaul could stop for hours.** Its default rule waited for an Overhaul to double the Blueprints you hold, which never
+  happens while you save for a part.
+
+### New
+
+- **Auto-Overhaul "goal" rule**, the new default. It fires when an Overhaul finishes the next part, doubles the Blueprints you hold,
+  or, after 2 minutes, when Blueprints/min falls below 80% of the run's best. The Workshop and the Overhaul card say live what it is
+  waiting for, and warn in amber when the last Overhaul was far longer ago than usual. Timed Overhauls are at least 5 minutes apart.
+- **The Governor**, a fourth Right Arm stage at 999 Reach. It holds time warp at what your Lungs sustain, lets you burst above that
+  on Steam, and falls back when the tank runs dry. Switch it in the Lungs.
+- **A warp chip** in the top bar (tap it to open the Lungs), a notice each time your Lungs sustain a faster warp, and the next notch
+  on the Lungs screen.
+- **The goal line** has one line of facts, a lighter bar for what this Overhaul would pay, and marks on the Blueprint scale (each
+  third ×10). A part goal shows your best payout since the last part. The Overhaul card shows what the last 10 minutes of Overhauls
+  paid and, when it is under a day, about how long the next part takes at that pace.
+- **Dream tiers.** Two Dreams open after the first Awaken, four more at 2 cleared, the last two at 6 cleared. The menu is in that
+  order.
+- **Dream text says what it pays.** Each Dream you clear doubles the Sparks of every later Awaken. The Awaken card shows what an
+  Awaken at the limit strikes. Right after a clear, the goal line points at the next Dream until you build a part.
+
+### Changed
+
+- The Right Arm's stages: Auto-Temper at 9 Reach, Auto-Rewind at 99, the Governor at 999, Auto-Overhaul at 9,999 (unchanged).
+- **Balance.** The Spine costs 1.5e8 Blueprints (was 1e8). The Mind's Clarity costs 2e40 Thought (was 1e39). Dream goals: One Hand
+  1e205 Ticks (was 1e170), Silence 1e77 (1e75), Stillness 1e104 (1e100), Lead 1e230 (1e215), Rust 1e215 (1e210).
+- Small text: "You hold 1 Spark", an open Dream reads "Open" instead of "Waiting".
+
+### Pacing
+
+- **Attentive player** (simulated, three seeds): first Rewind about 8 minutes, first Overhaul 47–50 minutes, Lungs 1:16–1:19,
+  Right Arm 2:19–2:29, Legs 3:55–4:00, Spine 6:08–6:14, Head 9:05–9:11, first Awaken 12:16–12:49. Lucid 30:46–31:41 with one Dream
+  per Awakening, 27:41–28:32 when it starts two more Dreams after each clear.
+- **Automated player** (every automation on at its default, one seed): first Rewind 14 minutes, first Overhaul 2:07, Right Arm
+  5:27, Legs 9:40, Spine 15:42, Head 22:14, first Awaken 34:29. It does not reach Lucid in 80 hours. In v0.2 it never Awakened in
+  35–50 hours.
+- **Casual player** (one seed): Head 25:46, first Awaken 31:59.
+- A player who leaves warp at ×2 now Awakens within about 3% of the attentive player, thanks to the Governor (v0.2: 27 hours
+  against 12½).
+
+### Known issues
+
+- Starting more Dreams right after each clear reaches Lucid at about 28 hours, under the 30–45 hour target.
+- The automated player never reaches Lucid: the menu and the goal line send it to the Dream of One Hand first, where all automation
+  is off, and it does not clear it.
+- For a casual or automated player, auto-Overhauls after the Right Arm can be 30–37 minutes apart while the run's pace is still
+  rising. It is not a stall, but it is longer than the 15 minutes aimed for.
+- The "at that pace" estimate is a straight line over a growing income, so it runs long; it is hidden past a day.
+- A part's bar covers only the last three orders of magnitude of its price, so it is empty for the first part of each gap.
+- Above 1e36 the suffix notation runs out, so one sentence can mix notations ("1.00e40 Ticks (now 2.26Sx)").
+- The Lungs' "Burns" tile cuts off long numbers. Performance has only been measured in a headless browser, not on a phone.
+
+### Saves
+
+Saves from v0.2 load with nothing lost.
+
+- **Auto-Overhaul:** a "gain ×2" setting (the old default) becomes the new goal rule, switched on or off as it was. If it was on
+  and you have Auto-Overhaul, the game tells you once. Other settings are kept; a timed Overhaul under 5 minutes becomes 5 minutes.
+- **The Governor** starts switched on. If you had warp off and already have the Governor, it switches warp on at what your Lungs
+  sustain and tells you once. Switch it off in the Lungs.
+- A gear you have Tempered in the current run keeps the next gear open.
+
 ## v0.2 — 2026-12-04
 
 The biggest retune so far. An audit against a full simulated playthrough found that several things the
