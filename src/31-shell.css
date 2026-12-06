@@ -760,3 +760,13 @@ body.reduced-motion .hint[data-k] { animation: none; }
 .goal-bar > u:nth-of-type(2) { left: 66.666%; }
 .goal.is-notch .goal-bar > u { display: block; }
 .goal:active { opacity: 0.8; }
+
+/* ---------- the header holds still ----------
+   Automation resets the run every few seconds; the goal strip keeps one fixed height whatever it says, so the stage
+   and the list below never move. */
+.goal { height: 50px; min-height: 50px; align-content: flex-start; overflow: hidden; }
+.goal-sub { min-height: 14px; }
+/* the Ticks total keeps one line box at every font size: its size steps down for long numbers, and a line height in em
+   moved everything below it by a few pixels each time the number crossed a length */
+.hero, .hero[data-len] { line-height: 48px; height: 48px; }
+@media (max-height: 640px) { .hero, .hero[data-len] { line-height: 40px; height: 40px; } }

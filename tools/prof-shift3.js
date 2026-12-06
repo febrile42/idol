@@ -1,0 +1,11 @@
+const path=require('path');const {chromium}=require('playwright');const W=+(process.argv[2]||390);
+(async()=>{const b=await chromium.launch();const c=await b.newContext({viewport:{width:W,height:844},deviceScaleFactor:2,hasTouch:true,isMobile:true});const p=await c.newPage();
+await p.goto('file://'+path.resolve('dist/idol.html'));await p.waitForTimeout(600);
+await p.evaluate(()=>{const I=IDOL,s=I.S;s.pawl=true;s.counts.rewinds=40;s.counts.overhauls=30;s.built=5;I.sim.addRes(s,'reach',I.BN.from(1e7));I.sim.addRes(s,'grip',I.BN.from(1e6));I.sim.addRes(s,'cogs',I.BN.from(1e12));I.sim.addRes(s,'ticks',I.BN.from(1e6));
+ for(let i=0;i<8;i++)s.autoOwn.gears[i]=true;['bell','ratchet','oil','esc'].forEach(id=>s.autoOwn.globals[id]=true);s.workshop={mainspring:25,fineoil:15,jewels:12,finecut:10,hand:1,apprentice:1,wound:6};
+ s.auto.rewind.on=true;s.auto.rewind.mode='gain';s.auto.rewind.value=2;s.golden.next=9999;I.dirty(s);I.ui.go('mech');});
+await p.waitForTimeout(1500);
+const r=await p.evaluate(async()=>{const I=IDOL,s=I.S;const log=[];let last='';for(let i=0;i<150;i++){await new Promise(r=>setTimeout(r,100));const rows=[...document.querySelectorAll('.mech-row')].slice(5);
+  const cur=rows.map(r=>{const parts=[...r.children].map(ch=>ch.offsetParent===null?0:Math.round(ch.getBoundingClientRect().height));return r.getAttribute('data-st')[0]+Math.round(r.getBoundingClientRect().height)+'['+parts.join(',')+']lv'+s.trains.main[+r.getAttribute('data-i')].lvl+(s.seen['mech:g'+r.getAttribute('data-i')]?'s':'-');}).join('  ');
+  if(cur.replace(/lv\d+/g,'')!==last){last=cur.replace(/lv\d+/g,'');log.push(cur);}}return log.slice(0,14);});
+console.log(r.join('\n'));await b.close();})();

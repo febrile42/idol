@@ -360,6 +360,10 @@
     R.trend = hero.querySelector('.ws-trend');
     R.peak = hero.querySelector('.ws-peak');
     R.timing = hero.querySelector('.ws-timing');
+    var swap = document.createElement('div');
+    swap.className = 'ws-swap';
+    R.req.parentNode.insertBefore(swap, R.req);
+    swap.appendChild(R.req); swap.appendChild(R.timing);
     R.gainTile = hero.querySelector('.ws-tile-gain');
     bindPlain(R.rw, onRewind);
     return hero;
@@ -426,8 +430,11 @@
     setText(R.gain, canR ? '+' + fmt(gain, { int: true }) : '+0');
     setCls(R.gainTile, 'is-ready', canR);
     setCls(R.hero, 'is-ready', canR);
-    setHidden(R.req, canR);
-    setHidden(R.timing, !canR);
+    /* the requirement bar and the timing tiles share one cell (see .ws-swap): the card keeps its height across Rewinds */
+    if (R.req.hidden) R.req.hidden = false;
+    if (R.timing.hidden) R.timing.hidden = false;
+    setCls(R.req, 'is-off', canR);
+    setCls(R.timing, 'is-off', !canR);
     if (!canR) {
       var T = s.tot.ticksRewind, need = B.REWIND_AT, f = 0;
       if (!T.isZero() && T.log10() > 0) f = clamp01(T.log10() / Math.log10(need));
@@ -897,7 +904,7 @@
     if (r.live) {
       var rd = on ? ohReadout(s) : { l1: '', l2: '', warn: '' };
       setText(r.al1, rd.l1); setHidden(r.al1, !rd.l1);
-      setText(r.al2, rd.l2); setHidden(r.al2, !rd.l2);
+      setText(r.al2, rd.l2); setHidden(r.al2, !(rd.l1 || rd.l2));   // the second line keeps its place while the readout shows, so it does not come and go each run
       setText(r.alw, rd.warn); setHidden(r.alw, !rd.warn);
       setHidden(r.live, !(rd.l1 || rd.l2 || rd.warn));
     }

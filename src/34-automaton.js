@@ -551,7 +551,11 @@
     setText(O.next, next);
     /* pace of this run, so "Overhaul now or push on" can be judged, and how far the next part is at this pace */
     var showPace = can && L && L.bpRate && gain.m !== 0;
-    setHidden(O.pace, !showPace);
+    /* once Overhauls have begun the pace lines keep their place between runs (blank, not removed): the card must
+       not change height every time a run starts over */
+    var held = !showPace && s.counts && s.counts.overhauls > 0;
+    setHidden(O.pace, !showPace && !held);
+    setCls(O.pace, 'is-off', held);
     if (showPace) {
       var rate = L.bpRate(s), peak = L.bpPeak(s);
       setText(O.rate, fmt(rate) + ' Blueprints/min this run · best ' + fmt(peak.gt(rate) ? peak : rate) + '/min');
@@ -575,7 +579,7 @@
     setHidden(O.ledger, !(l1 || l2));
     var rd = ui.ohReadout ? ui.ohReadout(s) : null;
     setText(O.a1, rd ? rd.l1 : ''); setText(O.a2, rd ? rd.l2 : ''); setText(O.aw, rd ? rd.warn : '');
-    setHidden(O.a1, !(rd && rd.l1)); setHidden(O.a2, !(rd && rd.l2)); setHidden(O.aw, !(rd && rd.warn));
+    setHidden(O.a1, !rd); setHidden(O.a2, !rd); setHidden(O.aw, !(rd && rd.warn));   // both lines keep their place while the readout is on
     setHidden(O.auto, !(rd && (rd.l1 || rd.l2 || rd.warn)));
     setCls(O.btn, 'is-disabled', !can);
     setCls(O.btn, 'primary', false);

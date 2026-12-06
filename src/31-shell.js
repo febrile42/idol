@@ -748,7 +748,7 @@
     setText(D.goalName, g.name);
     setText(D.goalV, g.v || '');
     setText(D.goalSub, g.sub || '');
-    setHidden(D.goalSub, !g.sub);
+    if (D.goalSub.hidden) D.goalSub.hidden = false;   // the line keeps its place when it has nothing to say: the header must not change height
     setCls(box, 'is-ready', g.ready);
     setCls(box, 'is-bp', g.kind === 'part');
     setCls(box, 'is-notch', g.notches);

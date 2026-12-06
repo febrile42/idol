@@ -229,9 +229,15 @@
      the first gear past the last shown one is the teaser. Gears past M.gearLimit show as sealed. */
   function layoutOf(s, M) {
     var gs = s.trains.main, n = gs.length, lim = M.gearLimit == null ? n : M.gearLimit, last = 0, i, out = [];
-    for (i = 0; i < n; i++) if (gs[i].lvl > 0 || I.sim.unlocked(s, 'main', i)) last = i;
+    /* A row that has once been shown keeps its place for good (s.seen['mech:gN']). Resets used to take the rows
+       away and automation brought them back seconds later, which moved the whole list under the player's finger. */
+    var seen = s.seen || (s.seen = {});
     for (i = 0; i < n; i++) {
-      var st = 'hidden', own = gs[i].lvl > 0 || I.sim.unlocked(s, 'main', i);
+      if (gs[i].lvl > 0 || I.sim.unlocked(s, 'main', i)) { last = i; if (!seen['mech:g' + i]) seen['mech:g' + i] = true; }
+      else if (seen['mech:g' + i]) last = i;
+    }
+    for (i = 0; i < n; i++) {
+      var st = 'hidden', own = gs[i].lvl > 0 || I.sim.unlocked(s, 'main', i) || !!seen['mech:g' + i];
       if (i >= lim) {
         if (i <= last || (i === last + 1 && i === lim)) st = 'sealed';
       } else if (own) st = 'active';
@@ -562,7 +568,11 @@
     });
     tp.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     r._temper = tp;
-    r._buyslot.parentNode.appendChild(tp);
+    /* the Level-up button and the Temper plate share one cell, so swapping them never changes the row's height */
+    var slots = el('div', 'mech-slots');
+    r._buyslot.parentNode.insertBefore(slots, r._buyslot);
+    slots.appendChild(r._buyslot);
+    slots.appendChild(tp);
 
     r._st = 'hidden'; r._slot = ''; r._metal = -1; r._mode = '';
     r._tpAt = 0; r._tpRev = -1; r._tpPct = null;
@@ -655,29 +665,37 @@
     var slot = atCap ? 'temper' : 'buy';          // a Star-Iron gear at its cap Tempers again (star ranks); before the Heart that button explains why it cannot
     if (r._slot !== slot) {
       r._slot = slot;
-      setHidden(r._buyslot, slot !== 'buy');
-      setHidden(r._temper, slot !== 'temper');
+      if (r._buyslot.hidden) r._buyslot.hidden = false;
+      if (r._temper.hidden) r._temper.hidden = false;
+      setCls(r._buyslot, 'is-off', slot !== 'buy');
+      setCls(r._temper, 'is-off', slot !== 'temper');
+      setAttr(r._buyslot, 'aria-hidden', slot !== 'buy' ? 'true' : 'false');
+      setAttr(r._temper, 'aria-hidden', slot !== 'temper' ? 'true' : 'false');
     }
-    if (slot === 'buy') r._buy.update(s);
-    else updateTemper(r, s, i, g);
+    if (slot === 'buy') {
+      r._buy.update(s);
+      /* fill the hidden Temper plate's text once per metal, so the shared cell has its full height from the start */
+      var pk = temper + '|' + (star > 0 ? 1 : 0);
+      if (r._tpPrime !== pk) { r._tpPrime = pk; updateTemper(r, s, i, g, true); }
+    } else updateTemper(r, s, i, g);
   }
 
-  function updateTemper(r, s, i, g) {
+  function updateTemper(r, s, i, g, prime) {
     var tp = r._temper, isStar = (g.temper || 0) >= maxTemper(), next = Math.min(maxTemper(), (g.temper || 0) + 1), star = g.star | 0;
     var nextName = isStar ? metalName(maxTemper()) + ' ' + starText(star + 1) : metalName(next);
     var lock = null;
     if (isStar) { try { lock = I.info(s, { k: 'temper', i: i }).locked || null; } catch (e0) { errOnce('info', e0); } if (lock && !(g.lvl >= I.sim.cap(s, i))) lock = null; }
     var gain = isStar ? (B.STAR_GAIN != null ? B.STAR_GAIN : B.TEMPER_GAIN) : B.TEMPER_GAIN;
     var mul = isStar ? (B.STAR_COST_MUL != null ? B.STAR_COST_MUL : B.TEMPER_COST_MUL) : B.TEMPER_COST_MUL;
-    setText(tp._next, '→ ' + nextName);
+    setText(tp._next, '→ ' + (isStar ? starText(star + 1) : nextName));   // a star rank changes no metal: the short form keeps this line on one row at every width
     setCls(tp, 'is-locked', !!lock);
     setAttr(tp, 'aria-disabled', lock ? 'true' : 'false');
     if (lock) setText(tp._l2, lock);
-    else setText(tp._l2, 'Level → ' + B.TEMPER_DROP + ' · Cap +' + B.TEMPER_CAP_ADD + ' · Gain ×' + fmt(gain) + (isStar ? '' : ' → ' + metalName(next)));
+    else setText(tp._l2, 'Level → ' + B.TEMPER_DROP + ' · Cap +' + B.TEMPER_CAP_ADD + ' · Gain ×' + fmt(gain));   // the same length for every metal: the title already names it, and a longer line wrapped at 360 px for some metals only
     setText(tp._l3, lock ? 'The Heart is the first part the Automaton builds.' : 'Every level then costs ×' + fmt(mul, { int: true }));
     setAttr(tp, 'data-n', String(next));
     var t = nowMs();
-    if (!lock && (r._tpRev !== s._rev || t - r._tpAt > 250)) {
+    if (!lock && !prime && (r._tpRev !== s._rev || t - r._tpAt > 250)) {
       r._tpRev = s._rev; r._tpAt = t;
       var p = null, u = 'Ticks/s';
       try {
@@ -768,7 +786,8 @@
     return c;
   }
   function updateRewind(s) {
-    var c = P.rw, T = s.tot.ticksRewind, show = !!T && T.gte(1e7);
+    /* once Rewinding has begun the card stays: hiding it after every Rewind changed the list's length each time */
+    var c = P.rw, T = s.tot.ticksRewind, show = (!!T && T.gte(1e7)) || (s.counts && s.counts.rewinds > 0);
     setHidden(c, !show);
     if (!show) return;
     var at = B.REWIND_AT || 1e10, hi = Math.log10(at), lo = hi - 4;

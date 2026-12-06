@@ -394,3 +394,10 @@
 /* a non-Ticks/s preview ("+500% BP") sits on its own line above the price, so neither is clipped */
 .am-chip.is-next .am-chip-cost { flex-wrap: wrap; justify-content: flex-end; row-gap: 1px; }
 .am-chip-pct.is-tag { flex: 1 0 100%; margin: 0; text-align: right; }
+
+/* the Overhaul card holds still between runs */
+.am-oh-pace.is-off { visibility: hidden; }
+.am-oh-pace { min-height: 38px; }
+.am-oh-a1, .am-oh-a2 { display: block; min-height: 17px; }
+.am-oh-a1[hidden], .am-oh-a2[hidden] { display: none; }
+.am-oh-next { min-height: 32px; }

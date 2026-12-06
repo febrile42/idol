@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.3.1 — 2026-12-06
+
+### Fixed
+
+- **The list no longer moves under your finger while automation runs.** With auto-Temper and auto-Rewind on, gear rows
+  were disappearing and coming back every few seconds, and rows changed height as a gear swapped between its Level-up
+  button and its Temper plate. Now:
+  - a gear row that has once been shown keeps its place for good, including right after a Rewind, when it shows as
+    not yet rebuilt;
+  - the Level-up button and the Temper plate share one fixed space, and the metal tag always sits on its own line under
+    the gear's name;
+  - the Rewind cards on the Mechanism and Workshop tabs, the Movement rows and the Overhaul card keep their height
+    between runs;
+  - the header keeps one height: the Ticks total and the "Next" line no longer nudge the stage and the list by a few
+    pixels as their text changes.
+- The Temper plate for a star rank reads "Temper → ★3" (the metal does not change), and its trade line no longer
+  repeats the metal's name.
+
+Measured with automation cycling (about 600 Tempers and 14 Rewinds in 15 seconds): no element of the Mechanism, Workshop
+or Automaton tab changes height, at 360, 390 and 430 px wide. No gameplay or balance change.
+
 ## v0.3 — 2026-12-06
 
 Automation that keeps going, a goal line that tells the truth, warp that holds itself, and Dreams you can read. And the bug where a
