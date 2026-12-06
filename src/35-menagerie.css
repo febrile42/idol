@@ -288,6 +288,14 @@
   box-shadow: 0 8px 18px -8px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(205, 191, 255, 0.1);
 }
 .mg-dream.is-blocked { filter: saturate(0.7); }
+/* a tier header opens each group of the Dream menu */
+.mg-tier { margin: 8px 2px 0; font-size: 10.5px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #cdbfff; }
+.mg-tier:first-child { margin-top: 0; }
+.mg-tier.is-locked { color: var(--ivory-3); }
+.mg-limit { grid-column: 1 / -1; }
+.mg-limit[hidden] { display: none; }
+.mg-limit em { color: var(--c-sparks); }
+.mg-stat-s { display: block; margin-top: 4px; font-size: 11.5px; line-height: 1.35; color: var(--ivory-3); }
 .mg-dream.is-open { border-color: rgba(244, 210, 122, 0.45); }
 .mg-dream.is-active { border-color: rgba(127, 227, 210, 0.7); box-shadow: 0 8px 18px -8px rgba(0, 0, 0, 0.8), 0 0 26px -8px rgba(127, 227, 210, 0.6); }
 .mg-dream.is-done { border-color: rgba(205, 191, 255, 0.55); box-shadow: 0 8px 18px -8px rgba(0, 0, 0, 0.8), 0 0 24px -10px rgba(205, 191, 255, 0.55); }

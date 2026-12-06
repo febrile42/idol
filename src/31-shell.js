@@ -724,14 +724,17 @@
     }
   }
 
+  /* The standing warp chip (I.body.warpChip): from the Lungs on, the factor and what backs it. Tapping it opens the Lungs. */
   function updateWarp(s) {
-    var m = s._m || {};
-    var on = !!(s.warp && s.warp.on) && !m.noWarp;
-    setHidden(D.warp, !on);
-    if (on) {
-      setText(D.warpF, '×' + s.warp.factor);
-      setText(D.warpS, fmt(s.res.steam, { int: true }));
-    }
+    var c = null;
+    try { c = I.body && I.body.warpChip ? I.body.warpChip(s) : null; } catch (e) { errOnce('warpChip', e); }
+    setHidden(D.warp, !c);
+    if (!c) return;
+    setText(D.warpF, c.f);
+    setText(D.warpS, c.sub);
+    if (D.warp._k !== c.cls) { D.warp._k = c.cls; D.warp.setAttribute('data-k', c.cls); }
+    var lab = 'Time warp: ' + c.f + ', ' + c.sub + '. Tap to open the Lungs.';
+    if (D.warp._lab !== lab) { D.warp._lab = lab; D.warp.setAttribute('aria-label', lab); D.warp.title = lab; }
   }
 
   /* the standing goal: what the player is working toward, on every tab */
@@ -742,19 +745,19 @@
     try { g = I.layers && I.layers.nextGoal ? I.layers.nextGoal(s) : null; } catch (e) { errOnce('goal', e); }
     if (!g) { setHidden(box, true); return; }
     setHidden(box, false);
-    var ready = g.frac >= 1, v, extra = '';
-    if (g.kind === 'part') {
-      v = ready ? 'Ready to build' : fmt(g.have) + ' / ' + fmt(g.need) + ' Blueprints';
-      if (!ready && g.gain && g.gain.m !== 0) extra = '+' + fmt(g.gain) + ' on Overhaul';
-    } else v = ready ? 'Ready' : 'at ' + fmt(g.need) + ' Ticks';
-    setText(D.goalG, extra);
     setText(D.goalName, g.name);
-    setText(D.goalV, v);
-    setCls(box, 'is-ready', ready);
+    setText(D.goalV, g.v || '');
+    setText(D.goalSub, g.sub || '');
+    setHidden(D.goalSub, !g.sub);
+    setCls(box, 'is-ready', g.ready);
     setCls(box, 'is-bp', g.kind === 'part');
-    box._to = g.kind === 'awaken' ? 'menagerie' : 'automaton';
-    var f = Math.round(g.frac * 200) / 200;
-    if (D.goalBar._f !== f) { D.goalBar._f = f; D.goalBar.style.transform = 'scaleX(' + f + ')'; }
+    setCls(box, 'is-notch', g.notches);
+    var tip = g.notches ? 'Log scale: each third ×10' : '';
+    if (D.goalBarBox._tip !== tip) { D.goalBarBox._tip = tip; if (tip) D.goalBarBox.title = tip; else D.goalBarBox.removeAttribute('title'); }
+    box._to = g.to && g.to.length ? g.to : ['automaton'];
+    var f = Math.round(g.frac * 200) / 200, gh = Math.round(Math.max(g.frac, g.ghost == null ? g.frac : g.ghost) * 200) / 200;
+    if (D.goalFill._f !== f) { D.goalFill._f = f; D.goalFill.style.transform = 'scaleX(' + f + ')'; }
+    if (D.goalGhost._f !== gh) { D.goalGhost._f = gh; D.goalGhost.style.transform = 'scaleX(' + gh + ')'; }
   }
 
   function updateChallenge(s) {
@@ -788,6 +791,11 @@
     setText(box._pct, Math.floor(p * 100) + '%');
   }
 
+  /* the Second Wheel is open to buy: the engine's rule (it sticks once earned), never a copy of it */
+  function secondOpen(s) {
+    try { return !!(I.sim && I.sim.unlocked && I.sim.unlocked(s, 'main', 1)); } catch (e) { errOnce('unlocked', e); return false; }
+  }
+
   function updateHint(s) {
     var text = '', cls = '', prog = 0, m = s._m || {}, ow = s.overwind || {};
     var main = !I.view || !I.view.train || I.view.train === 'main';
@@ -807,7 +815,7 @@
       }
       /* the first minutes: point at the next thing to do until the Second Wheel is turning */
       else if (early && g[1].lvl === 0 && g[0].lvl < 2) { text = 'Level up the Heart Gear below'; cls = 'guide'; }
-      else if (early && g[1].lvl === 0 && g[0].lvl < ul) {
+      else if (early && g[1].lvl === 0 && !secondOpen(s)) {
         text = 'Level ' + g[0].lvl + '/' + ul + ' unlocks the Second Wheel'; cls = 'guide';
         prog = Math.min(1, g[0].lvl / ul);
       }
@@ -863,8 +871,9 @@
     D.chips = byId('chips'); D.cur = byId('currencies'); D.chal = byId('challenge');
     D.goal = byId('goal');
     if (D.goal) {
-      D.goalName = D.goal.querySelector('.goal-name'); D.goalV = D.goal.querySelector('.goal-v'); D.goalG = D.goal.querySelector('.goal-g'); D.goalBar = D.goal.querySelector('.goal-bar > i');
-      D.goal.addEventListener('click', function () { ui.go(D.goal._to || 'automaton'); });
+      D.goalName = D.goal.querySelector('.goal-name'); D.goalV = D.goal.querySelector('.goal-v'); D.goalSub = D.goal.querySelector('.goal-sub');
+      D.goalBarBox = D.goal.querySelector('.goal-bar'); D.goalFill = D.goal.querySelector('.goal-bar > .fl'); D.goalGhost = D.goal.querySelector('.goal-bar > .gh');
+      D.goal.addEventListener('click', function () { var to = D.goal._to || ['automaton']; ui.go.apply(ui, to); });
     }
     D.hint = byId('hint'); D.hintText = D.hint.querySelector('.hint-text'); D.hintFill = D.hint.querySelector('.hint-fill');
     D.toasts = byId('toasts'); D.modals = byId('modals');
@@ -884,8 +893,12 @@
     D.warp.hidden = true;
     D.warp.innerHTML = icon('steam') + '<span class="warp-f num"></span><span class="warp-s num"></span>';
     D.warpF = D.warp.querySelector('.warp-f'); D.warpS = D.warp.querySelector('.warp-s');
-    D.warp.title = 'Time warp is on. Tap to stop.';
-    D.warp.addEventListener('click', function () { if (I.act) I.act(curState(), { k: 'warp', on: false }); });
+    D.warp.addEventListener('click', function () { haptic('tap'); ui.go('automaton', 'lungs'); });
+    /* a new sustainable factor (the engine's own toast tells it): the chip glows for a moment so the eye finds it */
+    if (I.on) I.on('warpNotch', function () {
+      D.warp.classList.remove('is-notch'); void D.warp.offsetWidth; D.warp.classList.add('is-notch');
+      setTimeout(function () { D.warp.classList.remove('is-notch'); }, 2600);
+    });
     D.chips.appendChild(D.warp);
 
     /* tabs */
@@ -960,7 +973,16 @@
       if (!e || e.type !== 'done') return;
       var defs = (e.kind === 'dream' ? BAL.DREAMS : BAL.JOURNEYS) || [], nm = e.id;
       for (var i = 0; i < defs.length; i++) if (defs[i].id === e.id) nm = defs[i].name;
-      ui.toast((e.kind === 'dream' ? 'Dream' : 'Journey') + ' complete: ' + nm, 'gold');
+      var msg = (e.kind === 'dream' ? 'Dream' : 'Journey') + ' complete: ' + nm + (e.kind === 'dream' ? '.' : '');
+      if (e.kind === 'dream') {
+        /* what the clear is worth: the next Awaken's Sparks (before Lucid, when the Ticks take over), and whether another Dream can start now */
+        var s1 = curState(), L = I.layers, n = null, open = 0;
+        try { if (s1 && !s1.lucid && L && L.sparkPreview) n = L.sparkPreview(s1, false); } catch (e1) { errOnce('clear.sparks', e1); }
+        try { open = s1 && I.challenge && I.challenge.open ? I.challenge.open(s1, 'dream') : 0; } catch (e2) { errOnce('clear.open', e2); }
+        if (n) msg += ' Your next Awaken strikes ' + fmt(n, { int: true }) + (num(n) === 1 ? ' Spark.' : ' Sparks.');
+        if (open > 0) msg += ' Another Dream can begin now.';
+      }
+      ui.toast(msg, 'gold');
     });
     on('lucid', function () { ui.toast('You are Lucid. The cap is gone.', 'gold'); });
 

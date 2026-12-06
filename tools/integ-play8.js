@@ -27,7 +27,7 @@ const { loadPW, open, shot } = require('./integ-lib');
   await p.waitForTimeout(400);
   await shot(p, '95-heart-train-multi');
   // auto-Rewind controls: grant Reach for autoRewind
-  await ev(() => { IDOL.sim.addRes(IDOL.S, 'reach', IDOL.BN.pow10(IDOL.BAL.REACH_AT[2] + 0.5)); IDOL.dirty(IDOL.S); });
+  await ev(() => { IDOL.sim.addRes(IDOL.S, 'reach', IDOL.BN.pow10(IDOL.BAL.REACH_AT[3] + 0.5)); IDOL.dirty(IDOL.S); });
   await p.waitForTimeout(400);
   await ev(() => IDOL.ui.go('workshop', 'automation')); await p.waitForTimeout(900);
   const row = '[data-auto="rewind"]';

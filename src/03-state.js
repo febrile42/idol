@@ -109,7 +109,7 @@
 
   /* ---------- fresh state ---------- */
   function newGear(lvl) {
-    return { lvl: lvl, teeth: BN.ZERO, mult: BN.ONE, revs: BN.ZERO, phase: 0, temper: 0, star: 0 };
+    return { lvl: lvl, teeth: BN.ZERO, mult: BN.ONE, revs: BN.ZERO, phase: 0, temper: 0, star: 0, tr: 0 };   // tr: Tempered / star-ranked this run (keeps the next gear open)
   }
   function newTrain(n, firstLvl) {
     var t = [];
@@ -130,7 +130,7 @@
     var trains = { main: newTrain(B.GEARS.length, 1) };
     for (var id in B.TRAINS) trains[id] = newTrain(B.TRAINS[id].length, 0);
     return {
-      v: 1,
+      v: 2,
       time: { created: nowMs, lastSave: nowMs, lastSeen: nowMs, played: 0, rewind: 0, overhaul: 0, awaken: 0 },
       res: { ticks: BN.ZERO, cogs: BN.ZERO, blueprints: BN.ZERO, sparks: BN.ZERO, pulse: BN.ZERO, steam: BN.ZERO,
              grip: BN.ZERO, reach: BN.ZERO, miles: BN.ZERO, thought: BN.ZERO },
@@ -145,10 +145,10 @@
       autoOwn: I.newAutoOwn(),
       built: 0,
       chambers: [0, 0, 0, 0],
-      warp: { on: false, factor: 2 },
+      warp: { on: false, factor: 2, best: 0 },          // best: highest warp factor the Lungs have sustained this Awakening (-1: not yet read, see 10-save migration)
       mind: {},
       journeys: { done: {}, active: null },
-      dreams: { done: {}, active: null },
+      dreams: { done: {}, active: null, aw: 0, at: 0 },   // aw: Dreams cleared since the last real Awaken; at: parts built at the last clear
       creatures: {},
       lucid: false,
       counts: { rewinds: 0, overhauls: 0, awakens: 0, golden: 0, overwinds: 0, tempers: 0 },
@@ -156,12 +156,14 @@
         gearOn: B.GEARS.map(function () { return true; }),            // the player's per-item switches: never reset
         globalOn: { bell: true, ratchet: true, oil: true, esc: true },
         gears: { on: true, t: 0 }, globals: { on: true, t: 0 }, temper: { on: true }, trains: { on: true, t: 0 }, parts: { on: true },
-        rewind: { on: false, mode: 'gain', value: 2 }, overhaul: { on: false, mode: 'gain', value: 2 }
+        rewind: { on: false, mode: 'gain', value: 2 }, overhaul: { on: false, mode: 'goal', value: 2 },
+        warp: { on: true }                                            // the Governor's switch (needs M.autoWarp)
       },
       buyMode: 1,
       golden: { next: 150, life: 0 },
       buffs: [],
-      stats: { graph: [], bestRateE: 0, fastRewind: 0, fastOverhaul: 0, fastAwaken: 0, maxTicksE: 0, bpPeak: 0, heartRevs: BN.ZERO },
+      stats: { graph: [], bestRateE: 0, fastRewind: 0, fastOverhaul: 0, fastAwaken: 0, maxTicksE: 0, bpPeak: 0, heartRevs: BN.ZERO,
+               bpBestPart: 0, awBestE: 0, bpSpentPart: BN.ZERO, ohLog: [], ohRuns: [] },
       settings: { sound: true, volume: 0.7, haptics: true, notation: 'suffix', reducedMotion: false },
       seen: {},
       dev: { speed: 1 }

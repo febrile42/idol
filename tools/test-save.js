@@ -59,7 +59,9 @@ function midGame() {
   s.workshop = { mainspring: 14, hand: 1, jewels: 3 };
   s.autoOwn.gears[0] = true; s.autoOwn.gears[3] = true; s.autoOwn.globals.oil = true;
   s.auto.gearOn[2] = false; s.auto.globalOn.esc = false;
-  s.built = 5; s.chambers = [2, 1, 0, 0]; s.warp = { on: true, factor: 4 };
+  s.built = 5; s.chambers = [2, 1, 0, 0]; s.warp = { on: true, factor: 4, best: 3 };
+  s.dreams.aw = 2; s.auto.warp.on = false; s.auto.overhaul = { on: true, mode: 'goal', value: 2 };
+  s.stats.bpBestPart = 7.25; s.stats.awBestE = 261.5; s.stats.bpSpentPart = BN.from('9e4'); s.stats.ohLog = [[100, 3.5], [220.5, 4.25]]; s.stats.ohRuns = [120, 95.5, 300];
   s.mind = { m1: true, m2: true };
   s.journeys.done = { j1: true, j2: true }; s.journeys.active = 'j3';
   s.creatures = { moth: true };
@@ -502,6 +504,98 @@ section('star ranks and Masterworks in the save');
   back = I.save.parse(JSON.stringify(w));
   ok(back.workshop.hand === 1 && back.workshop.mainspring === B.WORKSHOP[0].max, 'capped Workshop items still clamp to max');
   ok(back.workshop.drafting === undefined && back.workshop.lathe === 2 && back.workshop.starspring === 1e6 && back.workshop.nonsense === undefined, 'Masterworks: negatives drop, fractions floor, absurd levels clamp, unknown ids go');
+}
+
+/* ---------------------------------------------------------------- */
+section('v0.3: save version 2, the Overhaul rule migration, new fields');
+{
+  const old = (patch) => {                                  // a v1 save: what a v0.2 game wrote (no new fields, v: 1)
+    const x = JSON.parse(I.save.serialize(I.newState(0)));
+    x.v = 1;
+    delete x.warp.best; delete x.dreams.aw; delete x.auto.warp;
+    ['bpBestPart', 'awBestE', 'bpSpentPart', 'ohLog', 'ohRuns'].forEach(k => delete x.stats[k]);
+    x.auto.overhaul = { on: false, mode: 'gain', value: 2 };
+    if (patch) patch(x);
+    return x;
+  };
+  const load = x => I.save.parse(JSON.stringify(x));
+  const fresh2 = I.newState(0);
+  eq(fresh2.v, 2, 'new state is v2');
+  eq(fresh2.auto.overhaul.mode, 'goal', 'the Overhaul rule defaults to goal'); eq(fresh2.auto.overhaul.value, 2, 'goal keeps value 2 for the gain chip');
+  ok(fresh2.auto.warp.on === true && fresh2.warp.best === 0 && fresh2.dreams.aw === 0, 'new defaults: Governor on, warp.best 0, dreams.aw 0');
+  ok(fresh2.stats.bpBestPart === 0 && fresh2.stats.awBestE === 0 && fresh2.stats.bpSpentPart.isZero() && Array.isArray(fresh2.stats.ohLog) && fresh2.stats.ohLog.length === 0 && fresh2.stats.ohRuns.length === 0, 'new stats defaults');
+
+  // gain 2 (on or off) -> goal, once, with the note flag; everything else kept
+  let r = load(old());
+  eq(r.v, 2, 'a v1 save loads as v2');
+  eq(r.auto.overhaul.mode, 'goal', 'v1 gain x2 (off) becomes goal'); eq(r.seen['note:oh03'], undefined, '... silently (no note for a rule that was off)');
+  eq(r.auto.overhaul.on, false, 'off stays off');
+  r = load(old(x => { x.auto.overhaul.on = true; }));
+  ok(r.auto.overhaul.mode === 'goal' && r.auto.overhaul.on === true && r.seen['note:oh03'] === 1, 'v1 gain x2 (on) becomes goal and stays on');
+  // the v1 save's Tempered, owned gear keeps its successor open (the Temper flag is inferred)
+  r = load(old(x => { x.trains.main[2].lvl = 5; x.trains.main[2].temper = 1; delete x.trains.main[2].tr; x.trains.main[1].lvl = 12; }));
+  ok(r.trains.main[2].tr === 1 && I.sim.unlocked(r, 'main', 3), 'v1: a Tempered gear at level 5 keeps the next gear open after loading');
+  r = load(old(x => { x.trains.main[2].lvl = 0; x.trains.main[2].temper = 1; }));
+  ok(r.trains.main[2].tr === 0 && !I.sim.unlocked(r, 'main', 3), 'v1: a level-0 Tempered gear opens nothing');
+  // a v2 save: tr is kept as written, only on an owned Tempered main gear
+  const sv2 = JSON.parse(I.save.serialize(I.newState(0))); sv2.trains.main[2].lvl = 5; sv2.trains.main[2].temper = 1; sv2.trains.main[2].tr = 1; sv2.trains.main[4].tr = 1;
+  r = load(sv2); ok(r.trains.main[2].tr === 1 && r.trains.main[4].tr === 0, 'v2: tr kept on an owned Tempered gear, dropped elsewhere');
+  // warp off in v1: the Governor note is queued; on: not
+  r = load(old(x => { x.warp.on = false; })); eq(r.seen['note:gov03'], 1, 'v1 warp off: the Governor note is pending');
+  r = load(old(x => { x.warp.on = true; })); eq(r.seen['note:gov03'], undefined, 'v1 warp on: no Governor note');
+  r = load(old(x => { x.auto.overhaul = { on: true, mode: 'gain', value: 3 }; }));
+  ok(r.auto.overhaul.mode === 'gain' && r.auto.overhaul.value === 3 && r.seen['note:oh03'] === undefined, 'v1 gain x3 is the player\'s own: kept, no note');
+  r = load(old(x => { x.auto.overhaul = { on: true, mode: 'gain', value: 1 }; }));
+  ok(r.auto.overhaul.mode === 'gain' && r.auto.overhaul.value === 1, 'v1 gain x1 kept');
+  r = load(old(x => { x.auto.overhaul = { on: true, mode: 'time', value: 60 }; }));
+  ok(r.auto.overhaul.mode === 'time' && r.auto.overhaul.value === B.AUTO_OH_TIME_MIN && r.seen['note:oh03'] === undefined, 'v1 time 60 s is raised to the floor');
+  r = load(old(x => { x.auto.overhaul = { on: true, mode: 'time', value: 900 }; }));
+  ok(r.auto.overhaul.mode === 'time' && r.auto.overhaul.value === 900, 'v1 time 900 s kept');
+  r = load(old(x => { x.auto.rewind = { on: true, mode: 'gain', value: 2 }; }));
+  ok(r.auto.rewind.mode === 'gain' && r.auto.rewind.value === 2 && r.auto.rewind.on === true, 'auto-Rewind gain x2 is not touched');
+  r = load(old(x => { delete x.auto.overhaul; }));
+  ok(r.auto.overhaul.mode === 'goal' && r.seen['note:oh03'] === undefined, 'a save with no Overhaul setting at all gets the default and no note');
+  eq(load(old()).warp.best, -1, 'v1: warp.best is -1 (read silently on the first live step)');
+  // a v2 save is never migrated
+  const v2 = JSON.parse(I.save.serialize(I.newState(0)));
+  v2.auto.overhaul = { on: true, mode: 'gain', value: 2 }; v2.warp.best = 4;
+  r = load(v2);
+  ok(r.auto.overhaul.mode === 'gain' && r.auto.overhaul.value === 2 && r.seen['note:oh03'] === undefined && r.warp.best === 4, 'v2: gain x2 is a choice; nothing migrated');
+  // a save with no version at all is old
+  const nov = old(x => { delete x.v; });
+  eq(load(nov).auto.overhaul.mode, 'goal', 'a save with no version migrates as v1');
+
+  // sanitiser
+  const bad = (patch) => load(Object.assign(JSON.parse(I.save.serialize(I.newState(0))), patch));
+  eq(bad({ auto: { overhaul: { on: true, mode: 'sometimes', value: 5 } } }).auto.overhaul.mode, 'goal', 'Overhaul: unknown mode falls back to goal');
+  eq(bad({ auto: { overhaul: { on: true, mode: 'goal', value: 5 } } }).auto.overhaul.mode, 'goal', 'Overhaul: goal is a mode');
+  eq(bad({ auto: { rewind: { on: true, mode: 'goal', value: 5 } } }).auto.rewind.mode, 'gain', 'Rewind has no goal mode: falls back to gain');
+  eq(bad({ auto: { overhaul: { on: true, mode: 'time', value: 5 } } }).auto.overhaul.value, B.AUTO_OH_TIME_MIN, 'Overhaul time is floored at ' + B.AUTO_OH_TIME_MIN);
+  eq(bad({ auto: { overhaul: { on: true, mode: 'gain', value: 5 } } }).auto.overhaul.value, 5, 'a gain multiplier is not a time: not floored');
+  eq(bad({ auto: { overhaul: { on: true, mode: 'time', value: 7200 } } }).auto.overhaul.value, 7200, 'a longer time is kept');
+  eq(bad({ auto: { warp: { on: 'yes' } } }).auto.warp.on, true, 'Governor switch: junk -> default on');
+  eq(bad({ auto: { warp: { on: false } } }).auto.warp.on, false, 'Governor switch off kept');
+  eq(bad({ warp: { on: false, factor: 3, best: 99 } }).warp.best, B.WARP_MAX, 'warp.best clamps to the fastest warp');
+  eq(bad({ warp: { on: false, factor: 3, best: -7 } }).warp.best, -1, 'warp.best floors at -1');
+  eq(bad({ warp: { on: false, factor: 3, best: 'x' } }).warp.best, 0, 'warp.best junk -> 0');
+  eq(bad({ dreams: { done: {}, active: null, aw: -3 } }).dreams.aw, 0, 'dreams.aw negative -> 0');
+  eq(bad({ dreams: { done: {}, active: null, aw: 2.7 } }).dreams.aw, 2, 'dreams.aw floors');
+  const st = bad({ stats: Object.assign(JSON.parse(I.save.serialize(I.newState(0))).stats, {
+    bpBestPart: -4, awBestE: 'x', bpSpentPart: 'junk',
+    ohLog: [[1, 2], 'x', [NaN, 1], [5], [9, 3.5], [-4, 1]].concat(Array.from({ length: 40 }, (_, k) => [1000 + k, 2])),
+    ohRuns: [10, 'x', -3, NaN].concat(Array.from({ length: 30 }, (_, k) => 100 + k))
+  }) }).stats;
+  ok(st.bpBestPart === 0 && st.awBestE === 0 && st.bpSpentPart.isZero(), 'record stats: junk -> 0');
+  ok(st.ohLog.length === B.OH_LOG_MAX && st.ohLog.every(p => p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1])), 'ohLog: bad entries dropped, at most ' + B.OH_LOG_MAX + ' kept (' + st.ohLog.length + ')');
+  eq(st.ohLog[st.ohLog.length - 1][0], 1039, 'ohLog keeps the newest');
+  ok(st.ohRuns.length === B.AUTO_OH_RUNS && st.ohRuns.every(x => Number.isFinite(x) && x >= 0), 'ohRuns: junk dropped, at most ' + B.AUTO_OH_RUNS + ' kept');
+  eq(st.ohRuns[st.ohRuns.length - 1], 129, 'ohRuns keeps the newest');
+  ok(!Array.isArray(bad({ stats: { ohLog: 'nope', ohRuns: 5 } }).stats.ohLog) === false && bad({ stats: { ohLog: 'nope', ohRuns: 5 } }).stats.ohRuns.length === 0, 'non-array ledgers become empty arrays');
+  // the new fields survive export / import
+  const mid = midGame();
+  const back = I.save.importString(I.save.exportString(mid));
+  ok(back.stats.ohLog.length === 2 && back.stats.ohRuns.join() === '120,95.5,300' && back.stats.bpSpentPart.eq(9e4) && back.dreams.aw === 2 && back.auto.warp.on === false && back.warp.best === 3, 'export / import keeps the v0.3 fields');
+  eq(back.auto.overhaul.mode, 'goal', '... and the goal mode');
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const src = n => path.join(__dirname, '..', 'src', n);
-['00-bignum.js', '02-balance.js', '03-state.js', '04-sim.js'].forEach(f => require(src(f)));
+['00-bignum.js', '01-format.js', '02-balance.js', '03-state.js', '04-sim.js'].forEach(f => require(src(f)));
 const I = globalThis.IDOL;
 const BN = I.BN, B = I.BAL;
 
@@ -56,6 +56,12 @@ function stepFor(s, secs) { I.sim.advance(s, secs, 2000); }
 const jDef = id => B.JOURNEYS.find(j => j.id === id);
 const onScreen = s => s.golden.life > B.GOLDEN.life - 2 && s.golden.life <= B.GOLDEN.life;
 const dDef = id => B.DREAMS.find(d => d.id === id);
+/* mark enough other Dreams cleared (never One Hand: its x1.5 game speed would colour the speed checks) for `id`'s tier lock to be open */
+const seedFor = (s, id) => {
+  B.DREAMS.map(d => d.id).filter(x => x !== id && x !== 'd3').slice(0, dDef(id).needDone | 0).forEach(x => { s.dreams.done[x] = true; });
+  I.dirty(s);
+  return s;
+};
 
 /* ====================================================================== */
 section('registries exist');
@@ -125,8 +131,8 @@ section('starting a journey: rules appear in I.mods, reset is forced without gai
   ok(!I.act(s, { k: 'journey', id: 'j1' }), 'second journey refused');
   eq(s.journeys.active, 'j3', 'still on j3');
   s.counts.awakens = 1;
-  ok(!I.can(s, { k: 'dream', id: 'd1' }), 'cannot start a dream during a journey');
-  eq(I.info(s, { k: 'dream', id: 'd1' }).locked, 'Finish your current Journey first', 'dream-during-journey reason');
+  ok(!I.can(s, { k: 'dream', id: 'd3' }), 'cannot start a dream during a journey');
+  eq(I.info(s, { k: 'dream', id: 'd3' }).locked, 'Finish your current Journey first', 'dream-during-journey reason');
 }
 {
   // every journey rule really reaches the mods
@@ -230,8 +236,16 @@ section('dream gating, start, rules, completion');
   ok(!I.challenge.unlocked(s, 'dream', 'd1'), 'dream not unlocked');
   ok(!I.act(s, { k: 'dream', id: 'd1' }), 'dream refused');
   s.counts.awakens = 1; I.dirty(s);
-  ok(I.challenge.unlocked(s, 'dream', 'd1') && I.can(s, { k: 'dream', id: 'd1' }), 'dream unlocked after one Awaken');
+  /* tiers: Rust is the last tier (6 Dreams cleared first); the first two Dreams open with the first Awaken */
+  ok(I.challenge.unlocked(s, 'dream', 'd3') && I.can(s, { k: 'dream', id: 'd3' }), 'the first tier is unlocked after one Awaken');
+  ok(!I.challenge.unlocked(s, 'dream', 'd1'), 'Rust is not unlocked yet');
+  eq(I.info(s, { k: 'dream', id: 'd1' }).locked, 'Requires 6 Dreams cleared', 'Rust is sealed until 6 Dreams are cleared');
+  ['d3', 'd7', 'd5', 'd4', 'd6'].forEach(id => { s.dreams.done[id] = true; }); I.dirty(s);
+  ok(!I.can(s, { k: 'dream', id: 'd1' }), 'five cleared is still short of Rust');
+  s.dreams.done.d2 = true; I.dirty(s);
+  ok(I.challenge.unlocked(s, 'dream', 'd1') && I.can(s, { k: 'dream', id: 'd1' }), 'dream unlocked after six cleared');
   eq(I.info(s, { k: 'dream', id: 'd1' }).locked, null, 'no locked reason');
+  delete s.dreams.done.d2; s.dreams.done.d8 = true; I.dirty(s);          // six cleared (d8 stands in for d2): d2 stays startable for the second-dream test below
   s.res.ticks = BN.from(1e9); s.tot.ticksAwaken = BN.from(1e9); s.built = 3;
   log = []; resetCalls.length = 0;
   ok(I.act(s, { k: 'dream', id: 'd1' }), 'start d1');
@@ -248,6 +262,7 @@ section('dream gating, start, rules, completion');
   eq(I.info(s, { k: 'journey', id: 'j1' }).locked, 'Finish your current Dream first', 'journey-during-dream reason');
   eq(I.info(s, { k: 'dream', id: 'd2' }).locked, 'Finish your current Dream first', 'second dream reason');
   ok(!I.act(s, { k: 'dream', id: 'd2' }), 'second dream refused');
+  eq(s.dreams.aw | 0, 0, 'no Dream cleared yet since the last Awaken');
   // dream goal is measured on tot.ticksAwaken, not the Overhaul total
   s.tot.ticksOverhaul = BN.pow10(310); s.tot.ticksAwaken = BN.pow10(100);
   stepFor(s, 0.1);
@@ -258,6 +273,7 @@ section('dream gating, start, rules, completion');
   stepFor(s, 0.1);
   eq(s.dreams.active, null, 'dream cleared');
   ok(s.dreams.done.d1, 'dream marked done');
+  eq(s.dreams.aw, 1, 'a clear counts toward the chain since the last real Awaken');
   eq(evs('challenge', 'done').length, 1, 'done event');
   eq(evs('challenge', 'done')[0][1].kind, 'dream', 'done kind');
   eq(I.mods(s).tickPow, 1, 'dream rule lifted');
@@ -271,17 +287,17 @@ section('dream gating, start, rules, completion');
   // every dream's rules reach the mods
   const expect = { d2: ['noGlobals', 1], d3: ['noAuto', 1], d4: ['noChambers', 1], d5: ['trainGearLimit', 3], d6: ['costPow', 2], d7: ['noWarp', 1] };
   for (const id of Object.keys(expect)) {
-    const s = fresh(); s.counts.awakens = 1;
+    const s = fresh(); s.counts.awakens = 1; seedFor(s, id);
     ok(I.act(s, { k: 'dream', id }), 'start ' + id);
     eq(I.mods(s)[expect[id][0]], expect[id][1], `${id} rule in mods`);
   }
-  const s = fresh(); s.counts.awakens = 1; I.act(s, { k: 'dream', id: 'd8' });
+  const s = fresh(); s.counts.awakens = 1; seedFor(s, 'd8'); I.act(s, { k: 'dream', id: 'd8' });
   ok(I.mods(s).tickPow === 0.75 && I.mods(s).costPow === 2 && I.mods(s).noMenagerie === 1 && I.mods(s).noJourneyRewards === 1, 'd8 combines four rules');
   // d5: body trains limited to 3 gears
-  const t = fresh(); t.counts.awakens = 1; t.built = 2; I.act(t, { k: 'dream', id: 'd5' }); t.built = 2; I.dirty(t);
+  const t = fresh(); t.counts.awakens = 1; seedFor(t, 'd5'); t.built = 2; I.act(t, { k: 'dream', id: 'd5' }); t.built = 2; I.dirty(t);
   ok(I.sim.usable(t, 'heart', 2) && !I.sim.usable(t, 'heart', 3), 'd5: body train gear 4 sealed');
   // d4/d2 with noMenagerie: creature effects are off during d8
-  const u = fresh(); u.counts.awakens = 1; u.creatures.hare = true; I.dirty(u);
+  const u = fresh(); u.counts.awakens = 1; u.creatures.hare = true; seedFor(u, 'd8'); I.dirty(u);
   eq(I.mods(u).gameSpeed, 3, 'hare effect normally');
   I.act(u, { k: 'dream', id: 'd8' });
   eq(I.mods(u).gameSpeed, 1, 'd8: no Menagerie');
@@ -540,6 +556,7 @@ section('a Dream\'s own rules never strip the keeps its entry reset applies');
 if (realLayers) {
   for (const id of ['d1', 'd8']) {
     const s = fresh();
+    ['d3', 'd2', 'd7', 'd5', 'd4', 'd6'].forEach(k => { s.dreams.done[k] = true; });      // the last tier needs six cleared
     s.counts.awakens = 3; s.counts.overhauls = 40; s.built = 7;
     s.creatures = { owl: true, fox: true }; s.chambers = [5, 4, 3, 2];
     B.MIND.forEach(d => { s.mind[d.id] = true; });
@@ -593,6 +610,120 @@ section('Windfall text tells the real seconds; Fox; Whale preview');
   ok(e2.unit === 'Blueprints per Overhaul' && Math.abs(e2.pct - 9) < 1e-9, 'Beetle: x10 Blueprints per Overhaul ' + JSON.stringify(e2));
   const e3 = I.econ.effect(s, { k: 'creature', id: 'hare' });
   ok(e3.unit === 'Ticks/s' && Math.abs(e3.pct - 2) < 1e-9, 'Hare: Ticks/s (x3 whole mechanism) ' + JSON.stringify(e3));
+}
+
+/* ====================================================================== */
+section('Dream tiers: menu order, truthful locks, a Dream always startable');
+{
+  const ids = B.DREAMS.map(d => d.id);
+  eq(ids.join(), 'd3,d2,d7,d5,d4,d6,d1,d8', 'the menu is in tier order');
+  eq(B.DREAMS.map(d => d.needDone).join(), '0,0,2,2,2,2,6,6', 'needDone per Dream: 0, 0, 2, 2, 2, 2, 6, 6');
+  // the tiers leave the rewards alone; the goals are the v0.3 pacing retune for chained Dreams (PACING.md "v0.3")
+  eq(B.DREAMS.map(d => d.goalE).join(), '205,77,104,90,67,230,215,150', 'goals as tuned in v0.3');
+  let s = fresh();
+  ids.forEach(id => eq(I.info(s, { k: 'dream', id }).locked, 'Awaken once first', id + ': the Awaken check comes first'));
+  s.counts.awakens = 1; I.dirty(s);
+  eq(I.info(s, { k: 'dream', id: 'd3' }).locked, null, 'tier 1 (One Hand) open after the first Awaken');
+  eq(I.info(s, { k: 'dream', id: 'd2' }).locked, null, 'tier 1 (Silence) open');
+  ['d7', 'd5', 'd4', 'd6'].forEach(id => eq(I.info(s, { k: 'dream', id }).locked, 'Requires 2 Dreams cleared', id + ' needs 2'));
+  ['d1', 'd8'].forEach(id => eq(I.info(s, { k: 'dream', id }).locked, 'Requires 6 Dreams cleared', id + ' needs 6'));
+  ok(!I.can(s, { k: 'dream', id: 'd7' }) && !I.act(s, { k: 'dream', id: 'd7' }), 'a sealed Dream cannot be started');
+  eq(I.challenge.open(s, 'dream'), 2, 'two Dreams open at the start');
+  s.dreams.done.d3 = true; I.dirty(s);
+  eq(I.info(s, { k: 'dream', id: 'd7' }).locked, 'Requires 2 Dreams cleared', 'one cleared is not two');
+  eq(I.challenge.open(s, 'dream'), 1, 'one open');
+  s.dreams.done.d2 = true; I.dirty(s);
+  ['d7', 'd5', 'd4', 'd6'].forEach(id => eq(I.info(s, { k: 'dream', id }).locked, null, id + ' open at 2 cleared'));
+  eq(I.info(s, { k: 'dream', id: 'd1' }).locked, 'Requires 6 Dreams cleared', 'Rust still sealed at 2');
+  eq(I.challenge.open(s, 'dream'), 4, 'four open');
+  ['d7', 'd5', 'd4', 'd6'].forEach(id => { s.dreams.done[id] = true; }); I.dirty(s);
+  ['d1', 'd8'].forEach(id => eq(I.info(s, { k: 'dream', id }).locked, null, id + ' open at 6 cleared'));
+  eq(I.challenge.open(s, 'dream'), 2, 'the last two open');
+  // a Dream already underway runs on when its tier would no longer be open (locks apply at the start only)
+  s = fresh(); s.counts.awakens = 1; s.dreams.done.d3 = true; s.dreams.done.d2 = true; I.dirty(s);
+  ok(I.act(s, { k: 'dream', id: 'd7' }), 'start Stillness at 2 cleared');
+  delete s.dreams.done.d3; delete s.dreams.done.d2; I.dirty(s);
+  ok(s.dreams.active === 'd7' && I.challenge.active(s).def.id === 'd7' && I.mods(s).noWarp === 1, 'the Dream keeps running when the count drops under its lock');
+  eq(I.challenge.open(s, 'dream'), 0, 'nothing is open while a Dream is underway');
+  // the journey tier is unchanged
+  eq(I.info(fresh(), { k: 'journey', id: 'j1' }).locked, 'Build the Legs first', 'Journeys keep their own locks');
+
+  // all 255 not-all-done subsets leave a Dream startable
+  let bad = 0;
+  for (let mask = 0; mask < 255; mask++) {
+    const t = fresh(); t.counts.awakens = 1;
+    ids.forEach((id, k) => { if (mask & (1 << k)) t.dreams.done[id] = true; });
+    I.dirty(t);
+    const open = ids.filter(id => I.can(t, { k: 'dream', id }));
+    if (open.length < 1 || I.challenge.open(t, 'dream') !== open.length) bad++;
+  }
+  eq(bad, 0, 'every one of the 255 not-all-done subsets leaves a Dream startable');
+  // ... and following the menu top to bottom clears them all in order
+  s = fresh(); s.counts.awakens = 1;
+  const order = [];
+  for (let k = 0; k < 8; k++) {
+    const next = ids.find(id => I.can(s, { k: 'dream', id }));
+    order.push(next); s.dreams.done[next] = true; I.dirty(s);
+  }
+  eq(order.join(), ids.join(), 'the first startable Dream is always the next one on the menu');
+}
+
+section('completing a Dream: the chain counter, the Spark facts, the goal strip points at Dreams');
+{
+  const F = x => I.fmt(x);
+  let s = fresh(); s.counts.awakens = 1; s.counts.rewinds = 3; s.counts.overhauls = 4; I.dirty(s);
+  eq(s.dreams.aw, 0, 'no Dreams cleared since the last Awaken');
+  // right after an Awaken, nothing built: "A Dream"
+  let g = I.layers.nextGoal(s);
+  ok(g.kind === 'dreams' && g.name === 'A Dream' && g.v === '2 open' && g.frac === 1 && g.ghost === 1 && g.ready && g.to.join() === 'menagerie', 'goal: "A Dream", 2 open, full bar, ready, to the Menagerie');
+  eq(g.sub, 'Or Awaken at the limit: +1 Spark', 'goal sub: what Awaken pays at the limit');
+  ok(g.have instanceof BN.BN && g.need instanceof BN.BN && g.gain instanceof BN.BN && g.notches === false && g.log === false, 'goal fields are well-formed');
+  // building a part ends the "start of an Awakening" window
+  s.built = 1; s.res.blueprints = BN.from(0); I.dirty(s);
+  g = I.layers.nextGoal(s);
+  ok(g.kind === 'part' && g.sub === 'Next Awaken strikes 1 Spark · 2 Dreams open', 'with a part built (and no Dream cleared) the climb comes back, with the facts: "' + g.sub + '"');
+  // a clear: another Dream, whatever is built
+  s.dreams.active = 'd3'; I.dirty(s);
+  g = I.layers.nextGoal(s);
+  ok(g.kind === 'part' && g.sub === 'Clear it: next Awaken strikes 2 Sparks', 'inside a Dream the strip shows the climb and what clearing it gives');
+  s.counts.awakens = 1; s.tot.ticksAwaken = BN.pow10(dDef('d3').goalE + 1); s.built = 3;
+  stepFor(s, 0.1);
+  ok(s.dreams.done.d3 && s.dreams.active === null && s.dreams.aw === 1, 'the clear counts');
+  eq(s.dreams.at, 3, 'the clear records the parts built at that moment');
+  g = I.layers.nextGoal(s);
+  ok(g.kind === 'dreams' && g.name === 'Another Dream' && g.v === '1 open' && g.sub === 'Or Awaken at the limit: +2 Sparks', 'after a clear: "Another Dream", 1 open (Silence), the limit pays +2');
+  eq(I.layers.sparkPreview(s, false).toNumber(), 2, 'the preview agrees');
+  s.dreams.done.d2 = true; s.dreams.aw = 2; I.dirty(s);
+  g = I.layers.nextGoal(s); ok(g.v === '4 open' && g.sub === 'Or Awaken at the limit: +4 Sparks', 'two cleared: 4 open, +4');
+  // the real Awaken ends the chain; a Dream entry does not
+  s.dreams.active = null; s.built = 7; s.res.ticks = BN.pow10(B.CAP_E); s.tot.ticksAwaken = BN.pow10(B.CAP_E); I.dirty(s);
+  const sp = s.res.sparks;
+  I.layers.reset(s, 'awaken');
+  ok(s.res.sparks.sub(sp).eq(4) && s.dreams.aw === 0, 'the Awaken pays what the strip said (+4) and ends the chain');
+  I.act(s, { k: 'dream', id: 'd7' }); s.dreams.aw = 1; I.dirty(s);
+  I.act(s, { k: 'leave' });
+  eq(s.dreams.aw, 1, 'a Dream entry and exit keep the chain');
+  // Lucid, Journey, every Dream done: no Dreams goal
+  s = fresh(); s.counts.awakens = 1; s.counts.rewinds = 3; s.counts.overhauls = 4; s.lucid = true; B.DREAMS.forEach(d => { s.dreams.done[d.id] = true; }); s.dreams.aw = 1; I.dirty(s);
+  g = I.layers.nextGoal(s); ok(!g || g.kind !== 'dreams', 'Lucid: no Dreams goal');
+  s = fresh(); s.counts.awakens = 1; s.counts.rewinds = 3; s.counts.overhauls = 4; s.journeys.active = 'j1'; I.dirty(s);
+  eq(I.layers.nextGoal(s), null, 'a Journey hides the strip');
+  s = fresh(); s.counts.awakens = 1; s.counts.rewinds = 3; s.counts.overhauls = 4; s.built = 7; s.res.ticks = BN.pow10(150); s.dreams.done.d3 = true; I.dirty(s);
+  g = I.layers.nextGoal(s);
+  ok(g.kind === 'awaken' && g.sub === 'Next Awaken strikes 2 Sparks · 1 Dream open', 'the Awaken goal with the facts: "' + g.sub + '"');
+  s.dreams.aw = 1; s.dreams.at = 7; I.dirty(s); g = I.layers.nextGoal(s);
+  ok(g.kind === 'dreams', 'right after a clear (no part built since), another Dream outranks the Awaken climb');
+  s.dreams.at = 5; I.dirty(s); g = I.layers.nextGoal(s);
+  ok(g.kind === 'awaken' && /Dream open/.test(g.sub), 'once a part is built after the clear, the climb is back and the open Dream stays in its facts: "' + g.sub + '"');
+  s.dreams.at = 7; s.res.ticks = BN.pow10(B.CAP_E); s.tot.ticksAwaken = BN.pow10(B.CAP_E); I.dirty(s); g = I.layers.nextGoal(s);
+  ok(I.layers.canAwaken(s) && g.kind === 'awaken' && g.ready, 'Awaken ready wins over another Dream');
+  // an Awaken-tier reset (a Dream entry) clears the clear's part count
+  s.dreams.at = 5; I.dirty(s); I.layers.reset(s, 'awaken', { noGain: true });
+  eq(s.dreams.at, 0, 'an Awaken-tier reset zeroes dreams.at');
+  // whale and the preview
+  s = fresh(); s.counts.awakens = 1; s.creatures.whale = true; s.dreams.done.d3 = true; s.dreams.done.d2 = true; I.dirty(s);
+  ok(I.layers.sparkPreview(s, false).eq(20) && I.mods(s).sparks.floor().eq(20), 'whale and two Dreams: x5 x2 x2 = 20, in the preview and the mods');
+  ok(I.layers.sparkPreview(s, true).eq(20), 'no Dream underway: withActive adds nothing');
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

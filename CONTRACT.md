@@ -73,7 +73,7 @@ All resource values are BN. Plain JSON-able apart from BN (serialised via `toJSO
 
 ```js
 {
-  v: 1,
+  v: 2,                                              // save version; 1 -> 2 is migrated on load (section 6, Save API)
   time: { created, lastSave, lastSeen,            // ms epoch
           played, rewind, overhaul, awaken },     // seconds of game time: total, since last reset of each tier
   res:  { ticks, cogs, blueprints, sparks, pulse, steam, grip, reach, miles, thought },
@@ -93,22 +93,29 @@ All resource values are BN. Plain JSON-able apart from BN (serialised via `toJSO
      // installed per-item auto-buyers (bought with Cogs); part of the Workshop layer: cleared whenever the Workshop is
   built: 0,                                         // number of body parts built, in BAL.PARTS order (0..7)
   chambers: [0, 0, 0, 0],
-  warp: { on: false, factor: 2 },
+  warp: { on: false, factor: 2, best: 0 },          // best: the fastest warp the Lungs have sustained this Awakening (-1: read silently on the next live step); every Awaken-tier reset zeroes it
   mind: { /* id: true */ },
   journeys: { done: {}, active: null },
-  dreams:   { done: {}, active: null },
+  dreams:   { done: {}, active: null, aw: 0 },     // aw: Dreams cleared since the last REAL Awaken (a Dream's entry or exit keeps it)
   creatures: { /* id: true */ },
   lucid: false,
   counts: { rewinds: 0, overhauls: 0, awakens: 0, golden: 0, overwinds: 0, tempers: 0 },
   auto: { gearOn: [true x8], globalOn: { bell: true, ratchet: true, oil: true, esc: true },   // the player's per-item switches; never reset
           gears: {on: true, t: 0}, globals: {on: true, t: 0}, temper: {on: true}, trains: {on: true, t: 0}, parts: {on: true},
           rewind:   { on: false, mode: 'gain', value: 2 },     // 'gain': rewind when Cog gain >= value x current Cogs (min 1); 'time': every value seconds
-          overhaul: { on: false, mode: 'gain', value: 2 } },   // same, for Blueprints
+          overhaul: { on: false, mode: 'goal', value: 2 },     // Blueprints: 'goal' (default, value unused), 'gain' (as Rewind) or 'time' (value >= AUTO_OH_TIME_MIN s); see "Auto-Overhaul"
+          warp:     { on: true } },                            // the Governor's switch (it acts only with M.autoWarp, section 6 "Steam and time warp")
   buyMode: 1,                                       // 1 | 10 | 'max'
   golden: { next: 150, life: 0 },                   // secs until next spawn; life > 0 while one is on screen
   buffs: [ /* { id, t } t = secs remaining */ ],
   stats: { graph: [ /* [playedSecs, log10(ticks/s)] <= 240 points */ ], bestRateE: 0,
-           fastRewind: 0, fastOverhaul: 0, fastAwaken: 0, maxTicksE: 0, heartRevs: BN },
+           fastRewind: 0, fastOverhaul: 0, fastAwaken: 0, maxTicksE: 0, heartRevs: BN,
+           bpPeak: 0,          // best Blueprints/min of this Overhaul run, stored as log10(1 + rate * 1000)
+           bpBestPart: 0,      // best log10 Overhaul payout since the last part was built (the goal strip's record); zeroed by `build` and every Awaken-tier reset
+           awBestE: 0,         // best log10 Ticks of any run this Awakening (read before every wipe); zeroed by every Awaken-tier reset
+           bpSpentPart: BN0,   // Blueprints spent on body-train gears since the last part was built; zeroed like bpBestPart
+           ohLog: [],          // [[played secs, log10 payout]] of the last <= BAL.OH_LOG_MAX real Overhauls this Awakening (cleared by Awaken-tier resets)
+           ohRuns: [] },       // the last <= BAL.AUTO_OH_RUNS run lengths (secs) at which auto-Overhaul fired (never reset)
   settings: { sound: true, volume: 0.7, haptics: true, notation: 'suffix', reducedMotion: false },
   seen: { /* string flags for one-time UI, e.g. tutorial steps */ },
   dev: { speed: 1 }
@@ -133,9 +140,9 @@ Fold order (each `eff` is `[key, fn(n, s)]`, each `rules` entry is `[key, value]
 6. `BAL.JOURNEYS` in `s.journeys.done` — skipped when `noJourneyRewards`.
 7. `BAL.DREAMS` in `s.dreams.done`: its eff, plus `sparks x BAL.DREAM_SPARK_MULT` each.
 8. `BAL.CREATURES` owned — skipped when `noMenagerie`.
-9. `BAL.DERIVED` whose `when(s)` is true. Besides the Steam/offline/auto-buyer/Reach-threshold entries: `gripTeeth` (Left Arm built):
+9. `BAL.DERIVED` whose `when(s)` is true. Besides the Steam/offline/auto-buyer/Reach-threshold entries (four Reach stages at `BAL.REACH_AT`: `autoTemper`, `autoRewind`, `autoWarp` (the Governor), `autoOverhaul`; `noAuto` zeroes every `auto*` flag, so all four): `gripTeeth` (Left Arm built):
    `teeth x (1 + log10(1 + Grip))^GRIP_TEETH_POW`; `reachBlueprints` (Right Arm built): `blueprints x (1 + log10(1 + Reach))^REACH_BP_POW`;
-   `milesMomentum` (Legs built): `speed x (1 + log10(1 + Miles))^MILES_SPEED_POW`. `gripSpeed` / `gripBulk` and the three Reach thresholds are unchanged.
+   `milesMomentum` (Legs built): `speed x (1 + log10(1 + Miles))^MILES_SPEED_POW`. `gripSpeed` / `gripBulk` and the four Reach thresholds are unchanged.
 10. `BAL.BUFFS` listed in `s.buffs` with `t > 0` and an `eff`.
 Finally, when `M.noAuto`, every `auto*` flag is forced to 0.
 
@@ -144,7 +151,14 @@ Finally, when `M.noAuto`, every `auto*` flag is forced to 0.
 Train ids: `main` plus the six part ids with a train (`heart lungs larm rarm legs head`). A train is
 active when it is `main` or its part is built (`BAL.PARTS` index < `s.built`). Gear `i` of train `t` is
 *usable* when `i < limit` (`M.gearLimit` for main, `M.trainGearLimit` for body trains), and *unlocked*
-when `i == 0` or gear `i-1` has `lvl >= UNLOCK_LVL` (main) / `TRAIN_UNLOCK_LVL` (body). Owned = `lvl > 0`.
+(`I.sim.unlocked(s, t, i)`) when any holds: `i == 0`; gear `i` is already owned (`lvl > 0`), on every train; main: gear `i-1` has
+`lvl >= UNLOCK_LVL`, **or `lvl > 0` and it was Tempered or star-ranked in this run (`gear.tr`)**; body trains: gear `i-1` has `lvl >= TRAIN_UNLOCK_LVL`.
+So an unlock sticks once earned in a run: a Temper (or star rank) drops the previous gear to `TEMPER_DROP`, and a not-yet-owned next gear
+stays open. `gear.tr` (0/1) is set by the `temper` action and cleared by every reset that zeroes the gear (`zeroGear`): a Temper kept
+through a `keepTemper` Rewind was earned last run, so in the new run the successor waits for `UNLOCK_LVL` again, as its "Needs X at level 10"
+says. The sanitiser keeps `tr` only on an owned main gear with a Temper tier or star rank; a v1 save infers it from exactly that.
+A reset relocks it, and a fresh run still needs level `UNLOCK_LVL`.
+Owned = `lvl > 0`.
 
 ```
 speed(t,i)  [rev/s, BN] = def.baseSpeed * lvl * (1 + teeth)^TEETH_EXP * S_t
@@ -239,10 +253,10 @@ Each module registers handlers: `I.actions[k] = fn(s, a)`, `I.costs[k]`, `I.cans
 | `rewind` / `overhaul` / `awaken` | | layers | perform the reset if available |
 | `workshop` | `id, n?` | layers | buy Workshop levels (1 by default, a count, or `'max'`); `id` from `BAL.WORKSHOP` or `BAL.MASTERWORKS` |
 | `autobuy` | `kind:'gear', i` or `kind:'global', id` | layers | buy one per-item auto-buyer with Cogs (sets `s.autoOwn`) |
-| `setAuto` | `key, patch` · or `key:'gearOn', i, on` · or `key:'globalOn', id, on` | layers | shallow-merge patch into `s.auto[key]` (`on`, `mode`, `value` only); the `gearOn`/`globalOn` forms flip one auto-buyer's switch (`on` omitted toggles) |
+| `setAuto` | `key, patch` · or `key:'gearOn', i, on` · or `key:'globalOn', id, on` | layers | shallow-merge patch into `s.auto[key]` (`on`, `mode`, `value` only); `mode` is `'gain'`/`'time'` for `rewind` and also `'goal'` for `overhaul`; Overhaul time is floored at `AUTO_OH_TIME_MIN` s (also when switching to `'time'`); `key:'warp'` with no patch toggles the Governor's switch; the `gearOn`/`globalOn` forms flip one auto-buyer's switch (`on` omitted toggles) |
 | `build` | | body | build the next body part (`BAL.PARTS[s.built]`) |
 | `chamber` | `i` | body | buy one Chamber level with Pulse |
-| `warp` | `on?, factor?` | body | toggle/set time warp |
+| `warp` | `on?, factor?` | body | toggle/set time warp. While the Governor holds (below) it refuses "off" and any factor under what the Lungs sustain (`I.info.locked`: "The Governor holds warp. Switch it off first.") |
 | `mind` | `id` | body | buy a Mind node with Thought |
 | `journey` / `dream` | `id` | endgame | start that challenge (forces the reset, no reward) |
 | `leave` | | endgame | abandon the active Journey/Dream (forces the reset) |
@@ -300,9 +314,25 @@ usable under `M.gearLimit`; a global is never locked otherwise. `n` is 1 when it
 install anything: each is `autoInt ×0.5` ("auto-buyers work twice as fast"). `M.autoGears` / `M.autoGlobals` (the Vertebrae) mean
 *every gear / every global auto-buyer is installed for free*.
 
-Layers API (05): `I.layers.cogGain(s)`, `bpGain(s)`, `sparkGain(s)` -> BN gain if reset now;
+Layers API (05): `I.layers.cogGain(s)`, `bpGain(s)`, `sparkGain(s)` -> BN gain if reset now; `I.layers.sparkPreview(s, withActive)` -> BN: the Sparks the next
+Awaken strikes before the Lucid Ticks term, closed form (`floor(prod over cleared Dreams of DREAM_SPARK_MULT x its sparks reward x prod over owned creatures of their sparks)`; no `I.mods`, no challenge rules; `withActive`
+counts the Dream underway as cleared); outside a challenge it equals `floor(I.mods(s).sparks)`;
 `I.layers.canRewind(s)`, `canOverhaul(s)`, `canAwaken(s)`; `I.layers.reset(s, tier, opts)` with tier
 `'rewind'|'overhaul'|'awaken'` and `opts.noGain` for challenge starts/exits; `I.layers.workshopCost(s, id)` (either list).
+**Goal strip**: `I.layers.nextGoal(s)` is the strip's only source; it returns null (before the Pawl, in a Journey, once Lucid with the body complete) or
+`{ kind: 'rewind'|'overhaul'|'part'|'awaken'|'dreams', name, v, sub, frac, ghost, notches, ready, to, res, have: BN, need: BN, gain: BN, log }`:
+`v` the figure line, `sub` one line of " · "-joined facts (any clause that would take it past `BAL.GOAL_SUB_MAX` characters is dropped), `frac` the bar 0..1
+and `ghost` (frac..1) the lighter bar, `notches` the bar is the part's log scale (marks at 1/3 and 2/3, each third x10), `ready`, `to` = the arguments for
+`ui.go` (`['mech','rewind']`, `['automaton']`, `['menagerie']`). Kinds, in order of precedence:
+`'rewind'` (Pawl fitted, nothing reset yet: v "at 1e10 Ticks", frac log10(1 + Ticks)/10); `'dreams'` (no challenge, `awakens >= 1`, not Lucid, a Dream is startable,
+Awaken not ready, and (`built == 0`, or `dreams.aw >= 1` and no part built since the last clear: `built <= dreams.at`)): name "Another Dream" / "A Dream", v "N open", full bar, ready, sub "Or Awaken at the limit: +N Sparks"); `'overhaul'` (as before:
+log bar to 1e40 before the first Overhaul); `'part'` (v "have / need Blueprints"; `frac = clamp((log10 held - log10 need + BAL.GOAL_BAR_ORDERS) / BAL.GOAL_BAR_ORDERS)`, empty below
+price/1000, `ghost` the same on held + gain; sub: "Ready to build" (or the Spark facts) when held >= price (no record, `shortBy` null), "This Overhaul finishes the Legs" when the ghost reaches the price, else the Spark facts, else "+X on Overhaul · best since the Right Arm: Y (×N short)" from
+`stats.bpBestPart` (the record wins when both do not fit), else, with no gain and no record, "Overhaul pays from 1e40 Ticks this run"); `'awaken'` (`frac` this run's Ticks over the cap, `ghost` the Awakening's record `awBestE`; sub: the Spark facts, else "46 orders to go · best this Awakening 1e262").
+Spark facts (`awakens >= 1`, not Lucid): in a Dream "Clear it: next Awaken strikes N Sparks" (`withActive`), else "Next Awaken strikes N Sparks · 3 Dreams open". In a Dream the strip shows the climb.
+`I.layers.bpPace(s)` -> `{ part, mode: 'time'|'last', earned: BN, n, span, short: BN|null, eta, spent: BN, since }`: what the last `BAL.PACE_WINDOW_SECS` s of Overhauls paid (if at least 2; else the last
+`BAL.PACE_LAST_N` over the time since just before them) from `stats.ohLog`, the Blueprints still missing for the next part, `eta` = `short / (earned / span)` seconds (null with no pace yet or when over `BAL.PACE_ETA_MAX` (a day: a straight line over a growing income), 0 when
+enough), `spent` = `stats.bpSpentPart`, `since` = the last part built (null before any).
 Workshop lists: `I.layers.workshopDef(id)` -> the entry of `BAL.WORKSHOP` or `BAL.MASTERWORKS` (or null); `I.layers.isMasterwork(id)`;
 `I.layers.workshopLists()` -> `{ workshop, masterworks }`; `I.layers.masterworksOpen(s)` -> Tempered Mainspring level >= `BAL.MASTERWORKS_AT`.
 **Masterworks**: three repeatable, uncapped Workshop entries (`BAL.MASTERWORKS`: Drafting Table = Blueprints, Master Lathe = body train
@@ -329,7 +359,7 @@ Reset rules:
   with no keeps except startGears/startTicks, and also reset `res.cogs` (to `M.startCogs`), Workshop
   (unless `M.keepWorkshop` or `M.keepWorkshopAw`), `tot.ticksOverhaul`, `counts.rewinds` stays. Body parts, trains, Chambers,
   Mind, Journeys survive. Emits `vertebra {n}` for each newly crossed Vertebra when the Spine is built.
-- **Awaken** (needs `s.built >= 7` and `res.ticks >= 10^CAP_E`, or the active Dream's goal): gain Sparks;
+- **Awaken** (needs `s.built >= 7` and `res.ticks >= 10^CAP_E`; a Dream clear does not open it): gain Sparks;
   Overhaul-style reset plus `res.blueprints`, `built = 0`, all body trains, `res.pulse/steam/grip/reach/
   miles/thought`, Chambers (unless `M.keepChambers`), Mind (unless `M.keepMind`), `counts.overhauls = 0`
   (unless `M.keepSpine`), the Workshop with its Masterworks and installed auto-buyers (unless `M.keepWorkshopAw`, the Fox; the
@@ -343,13 +373,35 @@ Reset rules:
   `M.keepWorkshop` or `M.keepWorkshopAw`; kept on Awaken only when `M.keepWorkshopAw`). The player's switches (`auto.gearOn/globalOn`) are never reset.
 - Each reset emits `reset {tier, gain}`, zeroes that tier's `time.*` clock, updates `stats.fast*`,
   bumps `counts`, and calls `I.dirty`.
+- Records (goal strip): before any wipe `stats.awBestE` takes `log10(res.ticks)` if higher (the 1 Hz pace hook also samples it); a real Overhaul
+  (not `noGain`) raises `stats.bpBestPart` to `log10(gain)` and appends `[time.played, log10(gain)]` to `stats.ohLog` (kept to `BAL.OH_LOG_MAX`).
+  **Every Awaken-tier reset** (a real Awaken, and a Dream's entry and exit) zeroes `bpBestPart`, `awBestE`, `bpSpentPart`, `ohLog` and `warp.best`;
+  every one also zeroes `dreams.at`; only a real Awaken (not `noGain`) zeroes `dreams.aw`. `build` zeroes `bpBestPart` and `bpSpentPart`.
 Automation hook (05): every `AUTO_INTERVAL * M.autoInt` s (never faster than one step) one pass runs, in this fixed order:
-auto-Overhaul, auto-Rewind (by the player's `s.auto.rewind/overhaul` settings), auto-Temper (`M.autoTemper`), **gears** on
+auto-Overhaul (the rule below), auto-Rewind (by the player's `s.auto.rewind/overhaul` settings), auto-Temper (`M.autoTemper`), **gears** on
 main from the Heart outward (1 level per gear per pass, max when `M.autoBulk`) but only gears whose
 `autoGearActive(s, i)`; **globals** in `GLOBAL_ORDER`, only those with `autoGlobalActive(s, id)` (with `M.autoBulk` the budget is
 split across the *active* globals only); `M.autoTrains` buys body-train gears; `M.autoParts` builds parts.
 `s.auto.gears.on` / `s.auto.globals.on` are no longer master switches (their `t` still holds the timer). Under `M.noAuto`
 nothing auto-buys. Auto-Rewind/Overhaul never fire inside the first 0.5 s of a run.
+
+**Auto-Overhaul** (`s.auto.overhaul`, needs `M.autoOverhaul`): `L.ohRule(s)` is the one source of the rule, for the engine and the Workshop's
+live readout. Modes: `'goal'` (default; due on any of (a) the payout finishes the next part: `built < PARTS.length`, `held < partCost` and
+`held + gain >= partCost`; (b) it doubles the Blueprints held: `gain >= max(1, AUTO_OH_DOUBLE x held)`; (c) the pace has dropped: a best
+Blueprints/min is recorded (`bpPeak > 0`), the run is `AUTO_OH_PACE_MIN` s old and `bpRate < AUTO_OH_PACE_FRAC x bpPeak`), `'gain'` (as
+before: `gain >= max(1, value x held)`) and `'time'` (every `value` s, never under `AUTO_OH_TIME_MIN`). It never fires mid-Journey, in the first
+0.5 s, or below `1e40` Ticks this run, and now **holds at the limit in every mode** (`canAwaken && !lucid`: an unattended run pinned at 1.8e308 is
+not thrown away). Firing pushes the run length onto `stats.ohRuns` (kept to `AUTO_OH_RUNS`).
+`L.ohRule(s)` -> `{ mode, state, due, gain: BN, held: BN, value, firesAt: BN|null, firesWhy: 'part'|'double'|'gain'|null, partName, pace, paceIn,
+timeLeft, clock, usual, long }`: `state` is the first of `'off'` (switch off or no `M.autoOverhaul`), `'journey'`, `'early'` (clock < 0.5 s),
+`'locked'` (cannot Overhaul yet), `'cap'`, then `'due'` or `'wait'`; `firesAt` (goal) = the smaller of the part shortfall and `max(1, 2 x held)`,
+`firesWhy` names which; (gain) = `max(1, value x held)`; null in time mode; `partName` the next part's name (null once all are built);
+`pace` = this run's Blueprints/min over its best (null before a best exists), `paceIn` = seconds until the pace check starts (goal mode);
+`timeLeft` = seconds to the timed Overhaul (time mode); `usual` = median of `stats.ohRuns` (null under `AUTO_OH_USUAL_MIN`), `long` = `clock > AUTO_OH_LONG x usual`.
+The first live step after a v1 -> v2 migration that moved a switched-on gain-x2 rule to `'goal'` (`seen['note:oh03'] === 1`) emits one `toast`
+("Auto-Overhaul now fires when an Overhaul finishes the next part, doubles your Blueprints, or its pace drops. Change it in the Workshop.") if `M.autoOverhaul`
+is granted (the flag waits until it is), then spends the flag. Likewise `seen['note:gov03'] === 1` (a v1 save with warp off): one toast "The Governor now holds time warp at what
+your Lungs sustain. Switch it off in the Lungs." if the Governor is active and the Lungs sustain at least x2 then, else spent silently.
 At most `MAX_PASSES` (20) passes per step; a reset ends its pass and the next pass buys. The first-time
 `unlock {what:'rewind'|'overhaul'|'awaken'}` is not consumed during offline catch-up: it fires on the first live step.
 
@@ -373,13 +425,27 @@ Steam and time warp (06):
 - `I.body.warpLocked(s)` -> reason string or null (no Lungs, `noWarp`, or exactly 0 Steam); `clampWarpFactor(f)`.
 - Each step, after the trains, the warp hook: while `warp.on`, switches warp off when the Lungs are gone or `noWarp`
   holds; otherwise burns `warpDrain(factor) * dt` and, when the Steam (with this step's breathing) is short of that,
-  zeroes it and switches warp off (emit `toast`, not during offline catch-up). Then it clamps Steam to `steamCap`.
+  zeroes it and switches warp off (emit `toast`, not during offline catch-up; with the Governor holding it drops a burst to `sus` instead, below). Then it clamps Steam to `steamCap`.
+- **The Governor** (Right Arm, the 3rd Reach stage `BAL.REACH_AT[2]`, mod `autoWarp`; zeroed by `noAuto`): active when `M.autoWarp && s.auto.warp.on && Lungs && !noWarp`
+  (`I.body.governor(s)` -> `{ granted, on, active, sus, holding }`, `holding` = active and `sus >= 2`). With `sus = warpSustain(s)` (cached per mods refresh) the hook, each step, sets warp that is
+  off or below `sus` to `sus` and switches it on; a factor above `sus` (a burst the player chose) is left alone; a dry tank drops it to `sus` (warp stays on; toast "Steam ran low. Warp is back
+  to ×N.", not offline). The `warp` action refuses "off" and any factor under `sus` while it holds. Switching `auto.warp.on` off hands warp back to the player.
+- **Notches**: `warp.best` is the fastest warp the Lungs have sustained this Awakening. On live steps only (never `_offline`, never under `noWarp`, Lungs built): `best < 0` is set to `sus` silently (a migrated save);
+  else `sus >= 2 && sus > best` sets `best = sus` and emits `warpNotch {factor, held, on, cur, msg}` (`held`: the Governor holds it; `on`/`cur`: warp state) and a `toast` with `msg`: the first x2
+  (`factor === 2` and not held): "The Lungs sustain ×2 time warp. Set it in the Lungs."; otherwise "Your Lungs now sustain ×N." + "The Governor holds ×N." / "Time warp is at ×F." / "Time warp is off.".
+  A jump over several notches is one event, for the highest.
+- `I.body.warpChip(s)` -> `{ f, sub, cls }` or null (no Lungs, or `noWarp`, or warp off with nothing sustained): `'off'` ("Warp off", "×N sustained"), `'below'` ("×F", "×N sustained"), `'at'` ("×F", "held" with the Governor or
+  "sustained"), `'burst'` ("×F", "2.1e5 Steam"). Tapping it opens the Lungs. `I.body.warpNext(s)` -> `{ factor, drain, rate: BN, frac }` for the next notch ("×5 sustained at 1e9 Steam/s (now 1e7.4)";
+  `frac = clamp(1 + (log10 rate - log10 drain) / log10 WARP_DRAIN_GROWTH)`), null at x10 or without Lungs. `I.body.reachStage(s)` -> 0..4.
   `addRes('steam')` clamps to the tank too (plus the step's pending burn) and adds only what fit to `tot.steam`.
 
 Endgame API (07): `I.challenge.active(s)` -> `{kind:'journey'|'dream', def}`|null;
-`I.challenge.unlocked(s, kind, id)`; `I.challenge.progress(s)` -> 0..1 (log scale to goal). Starting a
+`I.challenge.unlocked(s, kind, id)`; `I.challenge.open(s, kind)` -> how many of that kind could be started right now; `I.challenge.progress(s)` -> 0..1 (log scale to goal).
+**Dream tiers**: `BAL.DREAMS` is in menu order (d3 One Hand, d2 Silence, d7 Stillness, d5 Small, d4 Fog, d6 Lead, d1 Rust, d8 Waking) and each has `needDone` (0, 0, 2, 2, 2, 2, 6, 6). After the
+`awakens >= 1` check ("Awaken once first"), `I.challenge.reason`/`I.info(dream).locked` is "Requires N Dreams cleared" while fewer than `needDone` Dreams are done. Locks apply only at the start:
+a Dream underway runs on. Every not-all-done subset of cleared Dreams leaves one startable. Clearing a Dream increments `dreams.aw` and sets `dreams.at = built`. Starting a
 Journey = Overhaul reset with `noGain`; a Dream = Awaken reset with `noGain` (Dreams need
-`counts.awakens >= 1`). Every Journey and Dream has its own `goalE` in BAL (Dreams 67–215, not the cap); after a
+`counts.awakens >= 1`). Every Journey and Dream has its own `goalE` in BAL (Dreams 67–230, not the cap); after a
 Dream clears, the run continues to the cap for its Awaken. Whale: Ticks × `(1 + tot.sparks)^WHALE_POW`. Reaching `10^goalE` Ticks (`tot.ticksOverhaul` for Journeys, `tot.ticksAwaken`
 for Dreams) completes it: mark done, clear active, emit `challenge {type:'done', kind, id}`, and the run
 simply continues. When all 8 Dreams are done: `s.lucid = true`, emit `lucid`. Golden Cog: `golden.next`
@@ -405,6 +471,10 @@ with a fractional exponent by folding the fraction into the mantissa (`BN.from` 
 localStorage key `idol.save.v1`, plus a rolling `idol.save.bak`.
 Star ranks and Masterworks: `star` is sanitised per gear (a non-negative integer, at most 1e6, 0 for body gears and for any gear that is not
 Star-Iron; an old save has none and gets 0). `workshop` accepts the ids of both lists; Masterwork levels are floored, non-negatives, clamped to 1e6.
+v2 (this release): `s.v` is 2. A raw save whose `v` is not >= 2 is migrated after the template merge: an Overhaul setting of `gain` x2 (on or off) becomes `'goal'`, and if it was on sets `seen['note:oh03'] = 1` (the
+one-time toast, see "Auto-Overhaul"); raw `warp.on === false` sets `seen['note:gov03'] = 1`; each owned main gear with a Temper tier or star rank gets `tr = 1`; an Overhaul `time` under `AUTO_OH_TIME_MIN` is raised to it; everything else is kept; `warp.best` is set to -1. The sanitiser keeps the Overhaul mode in goal/gain/time (else goal),
+Rewind in gain/time (else gain), Overhaul time >= `AUTO_OH_TIME_MIN` (the floor applies only in time mode), `warp.best` in -1..`WARP_MAX`, `dreams.aw` a non-negative integer, `dreams.at` in 0..PARTS, the new stats numbers >= 0, and
+`stats.ohLog` / `ohRuns` to well-formed entries (the newest `OH_LOG_MAX` / `AUTO_OH_RUNS`); both are free-length arrays in the merge.
 Save migration: a save without `autoOwn` (made before per-item auto-buyers) that has `workshop.hand >= 1` gets every gear
 auto-buyer installed, `workshop.apprentice >= 1` every global one; an old master switch (`auto.gears.on` / `auto.globals.on`)
 that was off becomes all-off per-item switches whether or not the Hand / Apprentice is owned (it also governed
@@ -413,7 +483,7 @@ the template merge: arrays keep length 8, unknown ids are dropped, non-booleans 
 
 ## 7. Events (`I.emit`) — audio, fx and UI subscribe; logic never calls them directly
 
-`buy {k, t?, i?, id?, n}` · `pawl` · `gearUnlock {t, i}` · `temper {i, tier, star}` (`tier` is the metal 1..MAX_TEMPER, `star` the rank, 0 until Star-Iron is full) ·
+`buy {k, t?, i?, id?, n}` · `pawl` · `gearUnlock {t, i}` (gear `i` of train `t` went from locked to unlocked by a purchase; never when an already-open gear is re-bought) · `warpNotch {factor, held, on, cur, msg}` (the Lungs sustain a faster warp than this Awakening has seen; logic also sends `msg` as a `toast`) · `temper {i, tier, star}` (`tier` is the metal 1..MAX_TEMPER, `star` the rank, 0 until Star-Iron is full) ·
 `heartRev {n, payout}` (once per step in which the Heart completed >= 1 whole revolution; n = count as
 Number, payout = BN per rev) · `overwind {on}` · `reset {tier, gain}` · `build {part}` ·
 `vertebra {n}` · `challenge {type:'start'|'done'|'exit', kind, id}` · `golden {type, buff?}` ·

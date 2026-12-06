@@ -94,6 +94,24 @@
   B.AUTO_GEAR_COST = [1, 4, 15, 50, 150, 1e3, 1e4, 1e5];             // Cogs, index = main gear
   B.AUTO_GLOBAL_COST = { bell: 25, ratchet: 50, oil: 100, esc: 200 }; // Cogs, by global id
   B.AUTO_INTERVAL = 0.25;     // seconds between auto-buyer passes before Grip (x M.autoInt), floor = one sim step
+  /* auto-Overhaul rule (CONTRACT section 6, "Auto-Overhaul"): the default 'goal' mode fires when the gain finishes the next part,
+     doubles the Blueprints held (AUTO_OH_DOUBLE x), or, once the run is AUTO_OH_PACE_MIN s old, Blueprints/min has fallen below
+     AUTO_OH_PACE_FRAC of this run's best. Time mode never goes under AUTO_OH_TIME_MIN s. The readout calls a wait "long" past
+     AUTO_OH_LONG x the median of the last AUTO_OH_RUNS auto-Overhaul run lengths (needs AUTO_OH_USUAL_MIN of them). */
+  B.AUTO_OH_DOUBLE = 2;
+  B.AUTO_OH_PACE_MIN = 120;
+  B.AUTO_OH_PACE_FRAC = 0.8;
+  B.AUTO_OH_TIME_MIN = 300;
+  B.AUTO_OH_LONG = 4;
+  B.AUTO_OH_RUNS = 10;
+  B.AUTO_OH_USUAL_MIN = 3;
+  /* the standing goal strip and the Overhaul pace line (L.nextGoal, L.bpPace) */
+  B.GOAL_BAR_ORDERS = 3;      // a Blueprint part bar spans the last 3 orders of magnitude below the price (each third is x10)
+  B.GOAL_SUB_MAX = 56;        // the strip's sub line drops any clause that would pass this many characters
+  B.PACE_WINDOW_SECS = 600;   // Blueprint pace is read over the last 10 minutes of play (if at least 2 Overhauls) ...
+  B.PACE_LAST_N = 5;          // ... or else over the last 5 Overhauls
+  B.OH_LOG_MAX = 20;          // Overhaul payouts remembered (stats.ohLog)
+  B.PACE_ETA_MAX = 86400;    // the pace line gives no ETA past a day (a straight line over a growing income: it would read as a promise)
 
   /* ---------- layer 2: Overhaul -> Blueprints -> body parts ---------- */
   B.OVERHAUL_AT_E = 40;       // log10 ticks earned this Overhaul. blueprints = floor( 10^((log10(T)-40)/BP_DIV) * M.blueprints )
@@ -105,7 +123,7 @@
     { id: 'larm',  name: 'Left Arm',  cost: 40,  res: 'grip',    resName: 'Grip',    blurb: 'A steadier Grip works the auto-buyers faster and bites more cascade teeth.' },
     { id: 'rarm',  name: 'Right Arm', cost: 600, res: 'reach',   resName: 'Reach',   blurb: 'Reach far enough and it Tempers, Rewinds and Overhauls for you, and draws more Blueprints.' },
     { id: 'legs',  name: 'Legs',      cost: 2e5, res: 'miles',   resName: 'Miles',   blurb: 'Walk the Miles to six Journeys; every Mile adds momentum to the gears.' },
-    { id: 'spine', name: 'Spine',     cost: 1e8, res: null,      resName: null,      blurb: 'Twenty-four Vertebrae that remember through every reset.' },
+    { id: 'spine', name: 'Spine',     cost: 1.5e8, res: null,      resName: null,      blurb: 'Twenty-four Vertebrae that remember through every reset.' },
     { id: 'head',  name: 'Head',      cost: 6e10, res: 'thought', resName: 'Thought', blurb: 'Tiny, frantic gears that think. Feed the Mind.' }
   ];
   function train(names, speed0, speedStep, cost0, costStep, growth) {
@@ -152,7 +170,8 @@
     { id: 'gripBulk',  when: function (s) { return s.built >= 3 && s.res.grip.l1p() >= 3; }, eff: [['autoBulk', function () { return 1; }]] },
     { id: 'reachTemper',   when: function (s) { return s.built >= 4 && s.res.reach.l1p() >= B.REACH_AT[0]; }, eff: [['autoTemper', function () { return 1; }]] },
     { id: 'reachRewind',   when: function (s) { return s.built >= 4 && s.res.reach.l1p() >= B.REACH_AT[1]; }, eff: [['autoRewind', function () { return 1; }]] },
-    { id: 'reachOverhaul', when: function (s) { return s.built >= 4 && s.res.reach.l1p() >= B.REACH_AT[2]; }, eff: [['autoOverhaul', function () { return 1; }]] },
+    { id: 'reachWarp',     when: function (s) { return s.built >= 4 && s.res.reach.l1p() >= B.REACH_AT[2]; }, eff: [['autoWarp', function () { return 1; }]] },
+    { id: 'reachOverhaul', when: function (s) { return s.built >= 4 && s.res.reach.l1p() >= B.REACH_AT[3]; }, eff: [['autoOverhaul', function () { return 1; }]] },
     { id: 'gripTeeth', when: function (s) { return s.built >= 3; }, eff: [['teeth', function (n, s) { return p(1 + s.res.grip.l1p(), B.GRIP_TEETH_POW); }]] },
     { id: 'reachBlueprints', when: function (s) { return s.built >= 4; }, eff: [['blueprints', function (n, s) { return p(1 + s.res.reach.l1p(), B.REACH_BP_POW); }]] },
     { id: 'milesMomentum', when: function (s) { return s.built >= 5; }, eff: [['speed', function (n, s) { return p(1 + s.res.miles.l1p(), B.MILES_SPEED_POW); }]] }
@@ -160,8 +179,8 @@
   B.GRIP_TEETH_POW = 1;       // Left Arm: cascade teeth x (1 + log10(1 + Grip))^GRIP_TEETH_POW
   B.REACH_BP_POW = 1;         // Right Arm: Blueprints x (1 + log10(1 + Reach))^REACH_BP_POW
   B.MILES_SPEED_POW = 1.5;    // Legs: gear speed x (1 + log10(1 + Miles))^MILES_SPEED_POW
-  B.REACH_AT = [1, 2, 4];     // log10 Reach needed for auto-Temper, auto-Rewind, auto-Overhaul (early: the Right Arm is the casual player's relief)
-  B.REACH_NAMES = ['Auto-Temper', 'Auto-Rewind', 'Auto-Overhaul'];
+  B.REACH_AT = [1, 2, 3, 4];  // log10(1 + Reach) needed for auto-Temper, auto-Rewind, the Governor (holds time warp), auto-Overhaul (early: the Right Arm is the casual player's relief)
+  B.REACH_NAMES = ['Auto-Temper', 'Auto-Rewind', 'Governor', 'Auto-Overhaul'];
 
   /* Legs: Journeys. atE = log10 Miles to unlock. goalE = log10 Ticks to reach inside the run. rules = mod overrides while active. */
   B.JOURNEYS = [
@@ -212,7 +231,7 @@
     { id: 'm7',  name: 'Breath',      desc: 'Steam ×10 and 8 more hours of offline time', cost: 1e31,  req: ['m4'],         x: 0, y: 3, eff: [['steam', function () { return 10; }], ['offlineHrs', function () { return 8; }]] },
     { id: 'm8',  name: 'Heartbeat',   desc: 'Pulse ×10',                                  cost: 1e33,  req: ['m4'],         x: 1, y: 3, eff: [['pulse', function () { return 10; }]] },
     { id: 'm9',  name: 'Obsession',   desc: 'Unspent Thought multiplies Ticks',           cost: 1e36, req: ['m5', 'm6'],   x: 2, y: 3, eff: [['tick', function (n, s) { return p(1 + s.res.thought.l1p(), 3); }]] },
-    { id: 'm10', name: 'Clarity',     desc: 'Body trains ×3 faster',                      cost: 1e39, req: ['m7', 'm8'],   x: 0, y: 4, eff: [['trainSpeed', function () { return 3; }]] },
+    { id: 'm10', name: 'Clarity',     desc: 'Body trains ×3 faster',                      cost: 2e40, req: ['m7', 'm8'],   x: 0, y: 4, eff: [['trainSpeed', function () { return 3; }]] },
     { id: 'm11', name: 'Genius',      desc: 'Multiplier gain ×1000; gear caps +10',       cost: 1e41, req: ['m9', 'm10'],  x: 1, y: 4, eff: [['gain', function () { return 1e3; }], ['capAdd', function () { return 10; }]] },
     { id: 'm12', name: 'Self',        desc: 'Ticks ×1e30. The last thought before waking.', cost: 1e48, req: ['m11'],      x: 1, y: 5, eff: [['tick', function () { return 1e30; }]] }
   ];
@@ -229,18 +248,22 @@
     { id: 'hare',   name: 'Hare',   cost: 128, desc: 'Never still. The whole mechanism runs ×3 faster, forever.',                       eff: [['gameSpeed', function () { return 3; }]] },
     { id: 'whale',  name: 'Whale',  cost: 400, desc: 'Vast and slow. Sparks ×5, and every Spark you have ever struck multiplies Ticks.', eff: [['sparks', function () { return 5; }], ['tick', function (n, s) { return s.tot.sparks.add(1).pow(B.WHALE_POW); }]] }
   ];
-  /* Dreams: started from the Menagerie after the first Awaken. Clearing = reaching goalE Ticks inside the Dream. Each clear: Sparks ×2 plus eff. */
+  /* Dreams, in menu (tier) order: started from the Menagerie after the first Awaken. Clearing = reaching goalE Ticks inside the Dream. Each clear: every later Awaken pays Sparks ×2, plus eff.
+     goalE retuned in v0.3 for players who chain Dreams (PACING.md "v0.3"): One Hand 170 -> 205, Silence 75 -> 77, Stillness 100 -> 104,
+     Lead 215 -> 230, Rust 210 -> 215. Silence and Stillness are steep: a few more orders turn them into multi-hour plateaus. */
   B.DREAMS = [
-    { id: 'd1', name: 'Dream of Rust',      rule: 'Every payout is raised to the power 0.75.',          goalE: 210, rules: [['tickPow', 0.75]],                                     reward: 'Ticks ×1e10',             eff: [['tick', function () { return 1e10; }]] },
-    { id: 'd2', name: 'Dream of Silence',   rule: 'No Bell Cams, Ratchets, Oil or Escapements.',        goalE: 75, rules: [['noGlobals', 1]],                                      reward: 'Ticks ×1e6',              eff: [['tick', function () { return 1e6; }]] },
-    { id: 'd3', name: 'Dream of One Hand',  rule: 'No automation of any kind.',                         goalE: 170, rules: [['noAuto', 1]],                                         reward: 'The whole mechanism ×1.5 faster', eff: [['gameSpeed', function () { return 1.5; }]] },
-    { id: 'd4', name: 'Dream of Fog',       rule: 'No Workshop. No Chambers.',                          goalE: 67, rules: [['noWorkshop', 1], ['noChambers', 1]],                  reward: 'Cogs ×1e6',               eff: [['cogs', function () { return 1e6; }]] },
-    { id: 'd5', name: 'Dream of the Small', rule: 'Only 4 gears turn, and body trains have 3.',         goalE: 90, rules: [['gearLimit', 4], ['trainGearLimit', 3]],               reward: 'Gear caps +10',           eff: [['capAdd', function () { return 10; }]] },
-    { id: 'd6', name: 'Dream of Lead',      rule: 'Every gear cost is squared.',                        goalE: 215, rules: [['costPow', 2]],                                        reward: 'Blueprints ×100',         eff: [['blueprints', function () { return 100; }]] },
-    { id: 'd7', name: 'Dream of Stillness', rule: 'No cascade teeth. No Overwind. No time warp.',       goalE: 100, rules: [['noTeeth', 1], ['noOverwind', 1], ['noWarp', 1]],      reward: 'Cascade teeth ×1000',     eff: [['teeth', function () { return 1e3; }]] },
-    { id: 'd8', name: 'Dream of Waking',    rule: 'Rust and Lead together, with no Menagerie and no Journey rewards.', goalE: 150, rules: [['tickPow', 0.75], ['costPow', 2], ['noMenagerie', 1], ['noJourneyRewards', 1]], reward: 'Sparks ×10', eff: [['sparks', function () { return 10; }]] }
+    { id: 'd3', needDone: 0, name: 'Dream of One Hand',  rule: 'No automation of any kind.',                         goalE: 205, rules: [['noAuto', 1]],                                         reward: 'The whole mechanism ×1.5 faster', eff: [['gameSpeed', function () { return 1.5; }]] },
+    { id: 'd2', needDone: 0, name: 'Dream of Silence',   rule: 'No Bell Cams, Ratchets, Oil or Escapements.',        goalE: 77, rules: [['noGlobals', 1]],                                      reward: 'Ticks ×1e6',              eff: [['tick', function () { return 1e6; }]] },
+    { id: 'd7', needDone: 2, name: 'Dream of Stillness', rule: 'No cascade teeth. No Overwind. No time warp.',       goalE: 104, rules: [['noTeeth', 1], ['noOverwind', 1], ['noWarp', 1]],      reward: 'Cascade teeth ×1000',     eff: [['teeth', function () { return 1e3; }]] },
+    { id: 'd5', needDone: 2, name: 'Dream of the Small', rule: 'Only 4 gears turn, and body trains have 3.',         goalE: 90, rules: [['gearLimit', 4], ['trainGearLimit', 3]],               reward: 'Gear caps +10',           eff: [['capAdd', function () { return 10; }]] },
+    { id: 'd4', needDone: 2, name: 'Dream of Fog',       rule: 'No Workshop. No Chambers.',                          goalE: 67, rules: [['noWorkshop', 1], ['noChambers', 1]],                  reward: 'Cogs ×1e6',               eff: [['cogs', function () { return 1e6; }]] },
+    { id: 'd6', needDone: 2, name: 'Dream of Lead',      rule: 'Every gear cost is squared.',                        goalE: 230, rules: [['costPow', 2]],                                        reward: 'Blueprints ×100',         eff: [['blueprints', function () { return 100; }]] },
+    { id: 'd1', needDone: 6, name: 'Dream of Rust',      rule: 'Every payout is raised to the power 0.75.',          goalE: 215, rules: [['tickPow', 0.75]],                                     reward: 'Ticks ×1e10',             eff: [['tick', function () { return 1e10; }]] },
+    { id: 'd8', needDone: 6, name: 'Dream of Waking',    rule: 'Rust and Lead together, with no Menagerie and no Journey rewards.', goalE: 150, rules: [['tickPow', 0.75], ['costPow', 2], ['noMenagerie', 1], ['noJourneyRewards', 1]], reward: 'Sparks ×10', eff: [['sparks', function () { return 10; }]] }
   ];
-  B.DREAM_SPARK_MULT = 2;     // per Dream cleared
+  B.DREAM_SPARK_MULT = 2;     // per Dream cleared: every LATER Awaken strikes this many times the Sparks (a clear strikes none itself)
+  /* Dream tiers: the menu is in tier order and a Dream's `needDone` is how many Dreams must be cleared before it can be started
+     (locks apply only at start). 0: open after the first Awaken, 2: open at 2 Dreams cleared, 6: open at 6 Dreams cleared. */
   B.TEASERS = [
     { id: 'clocktower', name: 'Clocktower', hint: 'Beyond Lucid, something far larger is keeping time.', req: 'Requires 1e1000 Ticks' },
     { id: 'orrery',     name: 'Orrery',     hint: 'The stars are gears too.',                             req: '???' }
@@ -274,7 +297,7 @@
     startTicks: ['max', 0], startCogs: ['max', 0], startGears: ['max', 0], keepLvl: ['max', 0],
     capAdd: ['add', 0], offlineHrs: ['add', 0], owDur: ['add', 0], oilBase: ['add', 0],
     owPow: ['nmul', 1], goldFreq: ['nmul', 1], goldDur: ['nmul', 1], steamCap: ['nmul', 1], autoInt: ['nmul', 1], gameSpeed: ['nmul', 1],
-    autoGears: ['flag', 0], autoGlobals: ['flag', 0], autoTemper: ['flag', 0], autoRewind: ['flag', 0], autoOverhaul: ['flag', 0],
+    autoGears: ['flag', 0], autoGlobals: ['flag', 0], autoTemper: ['flag', 0], autoRewind: ['flag', 0], autoWarp: ['flag', 0], autoOverhaul: ['flag', 0],
     autoTrains: ['flag', 0], autoParts: ['flag', 0], autoBulk: ['flag', 0],
     keepGlobals: ['flag', 0], keepTemper: ['flag', 0], keepWorkshop: ['flag', 0], keepMind: ['flag', 0], keepSpine: ['flag', 0], keepChambers: ['flag', 0], keepWorkshopAw: ['flag', 0],
     /* challenge rules */
