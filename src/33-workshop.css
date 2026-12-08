@@ -296,12 +296,43 @@
 .ws-arow.is-off .ws-arow-title { color: var(--ivory-2); }
 .ws-actl { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(217, 164, 65, 0.16); transition: opacity 160ms; }
 .ws-arow.is-off .ws-actl { opacity: 0.55; }
-.ws-step[hidden], .ws-chips[hidden], .ws-alive[hidden], .ws-al[hidden] { display: none; }
-/* what the auto-Overhaul is waiting for: plain lines, one amber warning */
-.ws-alive { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(90, 169, 255, 0.07); border: 1px solid rgba(90, 169, 255, 0.2); }
-.ws-al { margin: 0; font-size: 12px; line-height: 1.4; color: var(--ivory-2); overflow-wrap: anywhere; }
-.ws-al + .ws-al { margin-top: 2px; color: var(--ivory-3); }
-.ws-al-warn { color: #f0b25a !important; font-weight: 600; }
+.ws-actl-tail { border-top: 0; padding-top: 0; }
+/* the editor (stepper and chips) and the Pace note share one cell, so picking a mode never changes the row's height */
+.ws-edit { margin-top: 0; }
+.ws-edit > .ws-editor { display: flex; flex-direction: column; gap: 8px; }
+.ws-noedit {
+  display: flex; align-items: center; justify-content: center; padding: 0 12px; text-align: center; font-size: 12px; line-height: 1.4; color: var(--ivory-3);
+  border-radius: 11px; border: 1px dashed rgba(217, 164, 65, 0.22);
+}
+/* what each auto-Overhaul mode does: three lines, the chosen one lit. Static text, so its height only depends on the width. */
+.oh-modes { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.oh-mode { margin: 0; display: grid; grid-template-columns: 58px minmax(0, 1fr); column-gap: 8px; font-size: 12px; line-height: 1.4; color: var(--ivory-3); }   /* dimmer than the lit line, still >= 4.5:1 */
+.oh-mode b { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; color: var(--ivory-2); }
+.oh-mode span { min-width: 0; overflow-wrap: anywhere; }
+/* the Gain × line carries the player's number: on a narrow phone a large one (×1.00e9) wraps, so the line keeps two lines there */
+@media (max-width: 385px) { .oh-mode[data-m="gain"] { min-height: 2.8em; } }
+.oh-mode.is-on { color: var(--ivory); }
+.oh-mode.is-on b { color: var(--brass-100, #f2d487); }
+/* what the rule is waiting for, live. One fixed height in every mode, state and switch position: a status line, three checklist
+   slots of two lines, one amber warning slot. Shared with the Overhaul card on the Automaton tab. */
+.oh-box {
+  box-sizing: border-box; height: calc(12.6em + 30px); margin-top: 10px; padding: 8px 10px; overflow: hidden;
+  display: flex; flex-direction: column; gap: 3px; font-size: 12px; line-height: 1.4; color: var(--ivory-2);
+  border-radius: 10px; background: rgba(90, 169, 255, 0.07); border: 1px solid rgba(90, 169, 255, 0.2);
+}
+.oh-box.is-off { background: rgba(255, 255, 255, 0.03); border-color: rgba(217, 164, 65, 0.16); }
+.oh-head { margin: 0; flex: 0 0 auto; height: 2.8em; overflow-wrap: anywhere; }   /* two lines, always: no state's wording changes the box */
+.oh-items { list-style: none; margin: 0; padding: 0; flex: 0 0 auto; display: flex; flex-direction: column; gap: 3px; }
+.oh-item { display: flex; align-items: flex-start; gap: 7px; height: 2.8em; }
+.oh-item.is-empty { visibility: hidden; }
+.oh-mark { flex: 0 0 auto; position: relative; width: 13px; height: 13px; margin-top: 0.2em; border-radius: 50%; box-sizing: border-box; border: 1.5px solid rgba(243, 233, 210, 0.35); }
+.oh-item.is-met .oh-mark { border-color: #d9a441; background: #d9a441; }
+.oh-item.is-met .oh-mark::after { content: ''; position: absolute; left: 3.5px; top: 1px; width: 3px; height: 6px; border: solid #2a1906; border-width: 0 1.6px 1.6px 0; transform: rotate(40deg); }
+.oh-txt { margin: 0; flex: 1 1 auto; min-width: 0; height: 2.8em; overflow-wrap: anywhere; color: var(--ivory-3); }
+.oh-lab, .oh-val { display: contents; }   /* only a style carrier: the slot is the p, which never changes size */
+.oh-lab { font-weight: 600; color: var(--ivory-2); }
+.oh-item.is-met .oh-txt, .oh-item.is-met .oh-lab { color: var(--ivory); }
+.oh-warn { margin: 0; flex: 0 0 auto; height: 1.4em; color: #f0b25a; font-weight: 600; overflow-wrap: anywhere; }
 .ws-seg { display: flex; width: 100%; }
 .ws-step { display: grid; grid-template-columns: 52px 1fr 52px; gap: 8px; align-items: center; }
 .ws-step-b {
@@ -413,7 +444,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 
 /* the Rewind card holds still: its two alternating blocks occupy one cell */
 .ws-swap { display: grid; align-items: center; }
+.ws-swap.ws-edit { align-items: stretch; }
 .ws-swap > * { grid-area: 1 / 1; min-width: 0; }
 .ws-swap > .is-off { visibility: hidden; pointer-events: none; }
 .ws-rw-main, .ws-rw-sub { min-height: 21px; }
-.ws-al-2 { min-height: 17px; }

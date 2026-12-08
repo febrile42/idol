@@ -389,7 +389,7 @@ nothing auto-buys. Auto-Rewind/Overhaul never fire inside the first 0.5 s of a r
 
 **Auto-Overhaul** (`s.auto.overhaul`, needs `M.autoOverhaul`): `L.ohRule(s)` is the one source of the rule, for the engine and the Workshop's
 live readout. Modes: `'goal'` (default; due on any of (a) the payout finishes the next part: `built < PARTS.length`, `held < partCost` and
-`held + gain >= partCost`; (b) it doubles the Blueprints held: `gain >= max(1, AUTO_OH_DOUBLE x held)`; (c) the pace has dropped: a best
+`held + gain >= partCost`; (b) it pays twice the Blueprints held: `gain >= max(1, AUTO_OH_DOUBLE x held)`; (c) the pace has dropped: a best
 Blueprints/min is recorded (`bpPeak > 0`), the run is `AUTO_OH_PACE_MIN` s old and `bpRate < AUTO_OH_PACE_FRAC x bpPeak`), `'gain'` (as
 before: `gain >= max(1, value x held)`) and `'time'` (every `value` s, never under `AUTO_OH_TIME_MIN`). It never fires mid-Journey, in the first
 0.5 s, or below `1e40` Ticks this run, and now **holds at the limit in every mode** (`canAwaken && !lucid`: an unattended run pinned at 1.8e308 is
@@ -400,8 +400,19 @@ timeLeft, clock, usual, long }`: `state` is the first of `'off'` (switch off or 
 `firesWhy` names which; (gain) = `max(1, value x held)`; null in time mode; `partName` the next part's name (null once all are built);
 `pace` = this run's Blueprints/min over its best (null before a best exists), `paceIn` = seconds until the pace check starts (goal mode);
 `timeLeft` = seconds to the timed Overhaul (time mode); `usual` = median of `stats.ohRuns` (null under `AUTO_OH_USUAL_MIN`), `long` = `clock > AUTO_OH_LONG x usual`.
+`L.ohRule(s, opts)` (v0.3.4): `opts.asIf` (boolean) evaluates `state`, `due`, `firesAt`, `firesWhy`, `pace` ... as if the switch were on, so the Workshop can
+describe what the rule WOULD do while it is off; the Reach grant (`M.autoOverhaul`), Journey, `'early'`, `'locked'`, `'cap'` and `'overwind'` still apply
+(no grant -> still `'off'`). The engine never passes it, `ohRule(s)` is unchanged, and `asIf` never makes anything fire. The result also carries
+`conds`: `[]` outside goal mode, else exactly three entries in order: `{ id:'part', met, pays: BN (the payout now), needs: BN|null (the shortfall; null when the
+part is already affordable or no part is left), partName|null }`, `{ id:'double', met, needs: BN (max(1, AUTO_OH_DOUBLE x held)) }`,
+`{ id:'pace', met, armed (clock >= AUTO_OH_PACE_MIN), pace: Number|null (same as `pace`), frac: AUTO_OH_PACE_FRAC, min: AUTO_OH_PACE_MIN, clock }`.
+`due` in goal mode is exactly `part.met || double.met || pace.met`. `pace` is null until a best is recorded; `met` for pace needs a best, `armed` and `rate < frac x best`.
+`L.bpOutlook(s)` -> `{ can, gain: BN, rate: BN (Blueprints/min this run, ZERO in the first second), peak: BN (the recorded best, or `rate` if that is higher, so
+rate <= peak), pace: Number|null (rate / peak, null with no recorded best, as `ohRule`), past: boolean (the run is >= AUTO_OH_PACE_MIN old and rate < AUTO_OH_PACE_FRAC x peak: the
+pace trigger's own test, independent of the switch), stepK: Number (10^(BP_DIV x log10 1.1): the Tick multiple that raises the payout 10%), stepSecs: Number|null
+((stepK - 1) x ticksOverhaul / I.sim.rate(s,'main'); null at 24 h or more, with no income, or when `can` is false; instantaneous, so with auto-Rewind it swings by orders of magnitude within each Rewind cycle: the card does not show it) }`. A few BN operations: safe at 8 Hz.
 The first live step after a v1 -> v2 migration that moved a switched-on gain-x2 rule to `'goal'` (`seen['note:oh03'] === 1`) emits one `toast`
-("Auto-Overhaul now fires when an Overhaul finishes the next part, doubles your Blueprints, or its pace drops. Change it in the Workshop.") if `M.autoOverhaul`
+("Auto-Overhaul now fires when an Overhaul finishes the next part, pays twice what you hold, or its pace drops. Change it in the Workshop.") if `M.autoOverhaul`
 is granted (the flag waits until it is), then spends the flag. Likewise `seen['note:gov03'] === 1` (a v1 save with warp off): one toast "The Governor now holds time warp at what
 your Lungs sustain. Switch it off in the Lungs." if the Governor is active and the Lungs sustain at least x2 then, else spent silently.
 At most `MAX_PASSES` (20) passes per step; a reset ends its pass and the next pass buys. The first-time

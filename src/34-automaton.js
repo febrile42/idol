@@ -294,18 +294,24 @@
       '<div class="am-oh-top"><span class="am-oh-title">Overhaul</span><span class="am-oh-owned"><span class="am-oh-ico res-blueprints">' + icon('blueprints') + '</span><b class="num am-oh-bp">0</b><em>Blueprints</em></span></div>' +
       '<div class="am-oh-prog"><div class="progress"><i></i></div><div class="am-oh-prog-l"><span class="num am-oh-now">0</span><span class="am-oh-goal num">of 1e40 Ticks</span></div></div>' +
       '<div class="am-oh-next dim small"></div>' +
-      '<div class="am-oh-pace small" hidden><span class="am-oh-rate num"></span></div>' +
+      '<div class="am-oh-pace small" hidden><span class="am-oh-rate num"></span><span class="am-oh-past"></span></div>' +
+      '<div class="am-oh-grow dim small"></div>' +
       '<div class="am-oh-ledger small" hidden><span class="am-oh-led1"></span><span class="am-oh-led2"></span></div>' +
-      '<div class="am-oh-auto small" hidden><b class="am-oh-auto-h">Auto-Overhaul</b><span class="am-oh-a1"></span><span class="am-oh-a2"></span><span class="am-oh-aw"></span></div>' +
+      '<div class="am-oh-auto small" hidden><div class="am-oh-auto-top"><b class="am-oh-auto-h">Auto-Overhaul</b><span class="am-oh-auto-st"></span></div></div>' +
       '<button type="button" class="btn danger am-oh-btn is-disabled" aria-disabled="true"><span class="am-oh-btn-t">Overhaul</span></button>' +
       '<p class="am-oh-note dim small"></p>';
     H.oh = {
       root: oh, bp: oh.querySelector('.am-oh-bp'), bar: oh.querySelector('.progress > i'),
       now: oh.querySelector('.am-oh-now'), goal: oh.querySelector('.am-oh-goal'), next: oh.querySelector('.am-oh-next'), pace: oh.querySelector('.am-oh-pace'), rate: oh.querySelector('.am-oh-rate'),
+      past: oh.querySelector('.am-oh-past'), grow: oh.querySelector('.am-oh-grow'),
       ledger: oh.querySelector('.am-oh-ledger'), led1: oh.querySelector('.am-oh-led1'), led2: oh.querySelector('.am-oh-led2'),
-      auto: oh.querySelector('.am-oh-auto'), a1: oh.querySelector('.am-oh-a1'), a2: oh.querySelector('.am-oh-a2'), aw: oh.querySelector('.am-oh-aw'),
+      auto: oh.querySelector('.am-oh-auto'), autoSt: oh.querySelector('.am-oh-auto-st'),
       btn: oh.querySelector('.am-oh-btn'), btnT: oh.querySelector('.am-oh-btn-t'), note: oh.querySelector('.am-oh-note')
     };
+    if (ui.ohBox) {                                   // the same readout box as the Workshop's auto-Overhaul row
+      H.oh.box = ui.ohBox.build();
+      H.oh.auto.appendChild(H.oh.box.node);
+    }
     H.oh.btn.addEventListener('click', function () { doOverhaul(); });
 
 
@@ -538,27 +544,38 @@
     setVar(O.bar, '--p', (Math.round(p * 1000) / 10) + '%');
     setText(O.now, fmt(T));
     setText(O.goal, 'of ' + fmt(pow10(goalE)) + ' Ticks');
-    var next = '';
+    /* what a payout is, in four separately reserved lines (gain, rate, past-its-best, growth): none re-wraps into another's space */
+    var out = null;
+    try { out = L && L.bpOutlook ? L.bpOutlook(s) : null; } catch (e0) { errOnce('bpOutlook', e0); }
+    var next = '', grow = '';
     if (!can) next = 'Reach ' + fmt(pow10(goalE)) + ' Ticks in one run to earn Blueprints (log scale).';
     else {
       try {
-        var x = gain.add(1).div(M.blueprints).log10();
-        var te = Math.max(goalE, goalE + BAL.BP_DIV * x);
-        if (gain.log10() < 6) next = 'Gain now +' + fmt(gain) + ' Blueprint' + (gain.eq(1) ? '' : 's') + '. The next one comes at ' + fmt(pow10(te)) + ' Ticks.';
-        else next = 'Gain now +' + fmt(gain) + ' Blueprints. It grows ×10 each time Ticks rise ×' + fmt(pow10(BAL.BP_DIV), { notation: 'sci' }) + '.';   // one Blueprint more is below the precision of the Tick count
-      } catch (e) { next = ''; }
+        next = 'Overhaul now: +' + fmt(gain) + ' Blueprint' + (gain.eq(1) ? '' : 's') + ', paid at once.';
+        if (gain.log10() < 6) {
+          var x = gain.add(1).div(M.blueprints).log10();
+          grow = 'The next one comes at ' + fmt(pow10(Math.max(goalE, goalE + BAL.BP_DIV * x))) + ' Ticks.';
+        } else if (out) {     // one Blueprint more is below the precision of the Tick count: say what a 10% step costs instead
+          /* no time estimate: the only one to hand (out.stepSecs) uses the instantaneous Ticks/s, which auto-Rewind swings by orders of
+             magnitude every cycle, so "about 1m 19s" and "not within a day" were both false by far (v0.3.4 review) */
+          grow = 'The payout grows 10% each time this run\'s Ticks multiply by \u00d7' + fmt(out.stepK) + '.';
+        }
+      } catch (e) { next = ''; grow = ''; }
     }
     setText(O.next, next);
+    setCls(O.next, 'is-pay', can && !!next);
+    setText(O.grow, grow);
     /* pace of this run, so "Overhaul now or push on" can be judged, and how far the next part is at this pace */
-    var showPace = can && L && L.bpRate && gain.m !== 0;
+    var showPace = !!out && out.can && gain.m !== 0;
     /* once Overhauls have begun the pace lines keep their place between runs (blank, not removed): the card must
        not change height every time a run starts over */
     var held = !showPace && s.counts && s.counts.overhauls > 0;
     setHidden(O.pace, !showPace && !held);
+    setHidden(O.grow, !showPace && !held);
     setCls(O.pace, 'is-off', held);
     if (showPace) {
-      var rate = L.bpRate(s), peak = L.bpPeak(s);
-      setText(O.rate, fmt(rate) + ' Blueprints/min this run · best ' + fmt(peak.gt(rate) ? peak : rate) + '/min');
+      setText(O.rate, 'That is ' + fmt(out.rate) + ' per minute of this run \u00b7 best this run ' + (out.pace == null ? 'not yet measured' : fmt(out.peak) + '/min'));
+      setText(O.past, out.past && out.pace != null ? 'This run is past its best pace (' + (ui.pacePct ? ui.pacePct(out.pace) : Math.floor(out.pace * 100)) + '% of best).' : '');
     }
     /* the Blueprint ledger: what the recent Overhauls paid, how long the next part would take at that pace, and what the trains took */
     var pace = null;
@@ -575,12 +592,14 @@
       if (pace.since && pace.spent && pace.spent.m !== 0) l2 = 'Spent on body trains since the ' + pace.since + ': ' + fmt(pace.spent) + '.';
     }
     setText(O.led1, l1); setText(O.led2, l2);
-    setHidden(O.led1, !l1); setHidden(O.led2, !l2);
+    setHidden(O.led1, !l1); setHidden(O.led2, !(l1 || l2));   // the second ledger line keeps its place once the ledger shows: it used to add a line on the first auto-Overhaul
     setHidden(O.ledger, !(l1 || l2));
-    var rd = ui.ohReadout ? ui.ohReadout(s) : null;
-    setText(O.a1, rd ? rd.l1 : ''); setText(O.a2, rd ? rd.l2 : ''); setText(O.aw, rd ? rd.warn : '');
-    setHidden(O.a1, !rd); setHidden(O.a2, !rd); setHidden(O.aw, !(rd && rd.warn));   // both lines keep their place while the readout is on
-    setHidden(O.auto, !(rd && (rd.l1 || rd.l2 || rd.warn)));
+    var shown = !!(O.box && ui.ohBox && ui.ohBox.update(O.box, s));
+    setHidden(O.auto, !shown);
+    if (shown) {
+      var oc = s.auto && s.auto.overhaul;
+      setText(O.autoSt, (oc && oc.on === true ? 'On' : 'Off') + ' \u00b7 ' + (oc && oc.mode === 'time' ? 'Seconds' : oc && oc.mode === 'gain' ? 'Gain \u00d7' : 'Pace'));
+    }
     setCls(O.btn, 'is-disabled', !can);
     setCls(O.btn, 'primary', false);
     setAttr(O.btn, 'aria-disabled', can ? 'false' : 'true');

@@ -568,13 +568,19 @@
        state: 'off' (switch off, or no Governor-grade Reach yet) | 'journey' | 'overwind' (due, waiting for a running Overwind to end) | 'early' (run younger than 0.5 s) | 'locked' (cannot Overhaul
               yet) | 'cap' (Ticks at the limit and Awaken ready: auto-Overhaul holds, every mode) | 'wait' | 'due',
        due, gain: BN (this run's payout), held: BN, value: the gain multiplier / seconds as set,
-       firesAt: BN | null (the payout at which it fires: goal: the part shortfall or double the Blueprints held, whichever is less;
+       firesAt: BN | null (the payout at which it fires: goal: the part shortfall or twice the Blueprints held, whichever is less;
                 gain: value x held, at least 1; null in time mode), firesWhy: 'part'|'double'|'gain'|null, partName: the next part's name | null,
        pace: this run's Blueprints/min over its best (0..) | null, paceIn: seconds until the pace check starts | null (goal mode only),
        timeLeft: seconds to the timed Overhaul | null, clock: seconds this run, usual: median of the last auto-Overhaul run lengths | null
-       (needs AUTO_OH_USUAL_MIN), long: this run is longer than AUTO_OH_LONG x usual } */
-  L.ohRule = function (s) {
+       (needs AUTO_OH_USUAL_MIN), long: this run is longer than AUTO_OH_LONG x usual,
+       conds: goal mode only ([] otherwise), one entry per trigger, in the order they are checked:
+         { id: 'part', met, pays: BN (the payout now), needs: BN | null (the shortfall: null once the part is affordable or no part is left), partName | null },
+         { id: 'double', met, needs: BN (a payout of twice the Blueprints held) },
+         { id: 'pace', met, armed (the run is AUTO_OH_PACE_MIN old), pace (as above), frac, min, clock } }
+     opts.asIf: evaluate as if the switch were on (the Reach grant, Journey, locked, cap and Overwind states still apply); the default call is unchanged. */
+  L.ohRule = function (s, opts) {
     var cfg = s.auto.overhaul, M = I.mods(s), St = s.stats;
+    var asIf = !!(opts && opts.asIf);
     var mode = (cfg.mode === 'time' || cfg.mode === 'gain') ? cfg.mode : 'goal';
     var value = num(cfg.value, 0);
     var clock = s.time.overhaul, held = s.res.blueprints;
@@ -583,7 +589,7 @@
     var short = (cost && held.lt(cost)) ? snap(cost.sub(held)) : null;
     var dbl = held.mul(B.AUTO_OH_DOUBLE).max(1);
     var r = { mode: mode, state: 'wait', due: false, gain: gain, held: held, value: value, firesAt: null, firesWhy: null,
-              partName: cost ? B.PARTS[s.built].name : null, pace: null, paceIn: null, timeLeft: null, clock: clock, usual: null, long: false };
+              partName: cost ? B.PARTS[s.built].name : null, pace: null, paceIn: null, timeLeft: null, clock: clock, usual: null, long: false, conds: [] };
     var runs = St.ohRuns || [];
     if (runs.length >= B.AUTO_OH_USUAL_MIN) {
       r.usual = median(runs);
@@ -598,17 +604,22 @@
       r.firesWhy = 'gain';
       due = gain.gte(r.firesAt);
     } else {
-      /* goal: (a) the gain finishes the next part, (b) it doubles what is held, (c) the pace has dropped */
+      /* goal: (a) the gain finishes the next part, (b) it pays twice what is held, (c) the pace has dropped */
       var peak = L.bpPeak(s), rate = (clock > 1 && can) ? gain.mul(60 / clock) : ZERO;
       var havePeak = peak.m !== 0;
       r.pace = havePeak ? rate.div(peak).toNumber() : null;
       r.paceIn = clock < B.AUTO_OH_PACE_MIN ? B.AUTO_OH_PACE_MIN - clock : 0;
       if (short && short.lte(dbl)) { r.firesAt = short; r.firesWhy = 'part'; } else { r.firesAt = dbl; r.firesWhy = 'double'; }
-      due = (!!cost && !!short && held.add(gain).gte(cost)) ||
-            gain.gte(dbl) ||
-            (havePeak && clock >= B.AUTO_OH_PACE_MIN && rate.lt(peak.mul(B.AUTO_OH_PACE_FRAC)));
+      var cPart = !!cost && !!short && held.add(gain).gte(cost), cDbl = gain.gte(dbl),
+          cPace = havePeak && clock >= B.AUTO_OH_PACE_MIN && rate.lt(peak.mul(B.AUTO_OH_PACE_FRAC));
+      due = cPart || cDbl || cPace;
+      r.conds = [
+        { id: 'part', met: cPart, pays: gain, needs: short, partName: r.partName },
+        { id: 'double', met: cDbl, needs: dbl },
+        { id: 'pace', met: cPace, armed: clock >= B.AUTO_OH_PACE_MIN, pace: r.pace, frac: B.AUTO_OH_PACE_FRAC, min: B.AUTO_OH_PACE_MIN, clock: clock }
+      ];
     }
-    if (!cfg.on || !M.autoOverhaul) r.state = 'off';
+    if (!(cfg.on || asIf) || !M.autoOverhaul) r.state = 'off';
     else if (s.journeys.active) r.state = 'journey';
     else if (clock < MIN_RUN) r.state = 'early';
     else if (!can) r.state = 'locked';
@@ -677,7 +688,7 @@
   }
 
   var GOV_NOTE = 'The Governor now holds time warp at what your Lungs sustain. Switch it off in the Lungs.';
-  var OH_NOTE = 'Auto-Overhaul now fires when an Overhaul finishes the next part, doubles your Blueprints, or its pace drops. Change it in the Workshop.';
+  var OH_NOTE = 'Auto-Overhaul now fires when an Overhaul finishes the next part, pays twice what you hold, or its pace drops. Change it in the Workshop.';
   function firstAvailable(s) {
     if (s._offline) return;                            // announce on the first live step, so the celebration is not lost
     var seen = s.seen || (s.seen = {}), C = s.counts;
@@ -713,6 +724,27 @@
   L.bpPeak = function (s) {
     var v = s.stats && s.stats.bpPeak > 0 ? s.stats.bpPeak : 0;
     return v > 0 ? BN.pow10(v).sub(1).div(1000) : ZERO;
+  };
+  /* The Overhaul card's outlook (8 Hz safe: a handful of BN operations). { can, gain, rate: Blueprints/min this run, peak: best Blueprints/min
+     this run (the recorded best, or the current rate when that is higher), pace: rate / peak | null before a best is recorded (as ohRule),
+     past: the run is AUTO_OH_PACE_MIN old and rate < AUTO_OH_PACE_FRAC x peak (the pace trigger's own test),
+     stepK: the Ticks multiple that raises the payout 10% (10^(BP_DIV x log10 1.1)), stepSecs: seconds to multiply this run's Ticks
+     by stepK at the current main-train rate, (K - 1) x Ticks / (Ticks per second), or null when that is a day or more or there is no income.
+     stepSecs is instantaneous: under auto-Rewind the main-train rate swings by orders of magnitude within each Rewind cycle, so the card does not show it. } */
+  L.bpOutlook = function (s) {
+    var can = L.canOverhaul(s), gain = can ? L.bpGain(s) : ZERO;
+    var rate = can ? L.bpRate(s) : ZERO, peak = L.bpPeak(s);
+    var havePeak = peak.m !== 0;                                   // a recorded best, as ohRule reads it: pace is null without one, on the card and in the readout alike
+    if (rate.gt(peak)) peak = rate;
+    var pace = havePeak ? rate.div(peak).toNumber() : null;
+    var past = can && havePeak && s.time.overhaul >= B.AUTO_OH_PACE_MIN && rate.lt(peak.mul(B.AUTO_OH_PACE_FRAC));
+    var stepK = Math.pow(10, B.BP_DIV * Math.log10(1.1)), stepSecs = null;
+    var tps = I.sim && I.sim.rate ? I.sim.rate(s, 'main') : ZERO;
+    if (can && tps.m !== 0) {
+      var secs = s.tot.ticksOverhaul.mul(stepK - 1).div(tps);
+      if (secs.lt(86400)) stepSecs = secs.toNumber();
+    }
+    return { can: can, gain: gain, rate: rate, peak: peak, pace: pace, past: past, stepK: stepK, stepSecs: stepSecs };
   };
   function paceStep(s, dt) {
     var clock = s.time.overhaul;
