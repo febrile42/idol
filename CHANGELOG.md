@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.3.3 — 2026-12-07
+
+### Fixed
+
+- **An automatic Rewind or Overhaul no longer cuts an Overwind short.** An Overwind's burst of speed is often what pushes
+  the gain over an automatic reset's trigger, and any reset ends the Overwind, so it looked as though finishing an
+  Overwind reset the mechanism, and sometimes most of the Overwind was thrown away (in one test, 13.8 of its 15 seconds).
+  Automatic resets now wait while an Overwind is running and fire the moment it ends, if their condition still holds.
+  The auto-Overhaul readout says "Ready to Overhaul. Waiting for the Overwind to finish."
+- The best Blueprints-per-minute of a run, which the auto-Overhaul pace rule compares against, is no longer set during an
+  Overwind.
+
+A Rewind or Overhaul you make by hand still goes through at any time. Pacing is unchanged for the attentive player
+(first Awaken 12:35 on the reference seed, as before).
+
 ## v0.3.2 — 2026-12-07
 
 ### Changed

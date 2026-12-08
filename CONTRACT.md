@@ -385,7 +385,7 @@ main from the Heart outward (1 level per gear per pass, max when `M.autoBulk`) b
 `autoGearActive(s, i)`; **globals** in `GLOBAL_ORDER`, only those with `autoGlobalActive(s, id)` (with `M.autoBulk` the budget is
 split across the *active* globals only); `M.autoTrains` buys body-train gears; `M.autoParts` builds parts.
 `s.auto.gears.on` / `s.auto.globals.on` are no longer master switches (their `t` still holds the timer). Under `M.noAuto`
-nothing auto-buys. Auto-Rewind/Overhaul never fire inside the first 0.5 s of a run.
+nothing auto-buys. Auto-Rewind/Overhaul never fire inside the first 0.5 s of a run, and never while an Overwind is active (they wait for it to end; `ohRule().state` is then `'overwind'`).
 
 **Auto-Overhaul** (`s.auto.overhaul`, needs `M.autoOverhaul`): `L.ohRule(s)` is the one source of the rule, for the engine and the Workshop's
 live readout. Modes: `'goal'` (default; due on any of (a) the payout finishes the next part: `built < PARTS.length`, `held < partCost` and

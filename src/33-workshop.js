@@ -290,6 +290,7 @@
       return out;
     }
     if (r.state === 'cap') { out.l1 = 'Holding: the Ticks are at the limit. Awaken is ready.'; return out; }
+    if (r.state === 'overwind') { out.l1 = 'Ready to Overhaul. Waiting for the Overwind to finish.'; return out; }
     var mine = 'This run +' + fmt(r.gain);
     if (r.mode === 'goal') {
       out.l1 = mine + ' \u00b7 fires at +' + fmt(r.firesAt) + ' (' + (r.firesWhy === 'part' ? 'finishes the ' + r.partName : B.AUTO_OH_DOUBLE + '\u00d7 what you hold') + ')';
