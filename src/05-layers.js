@@ -565,7 +565,7 @@
 
   /* The auto-Overhaul rule, for the engine and for the Workshop's live readout (one source, so the line can never disagree
      with what fires). { mode: 'goal'|'gain'|'time',
-       state: 'off' (switch off, or no Governor-grade Reach yet) | 'journey' | 'early' (run younger than 0.5 s) | 'locked' (cannot Overhaul
+       state: 'off' (switch off, or no Governor-grade Reach yet) | 'journey' | 'overwind' (due, waiting for a running Overwind to end) | 'early' (run younger than 0.5 s) | 'locked' (cannot Overhaul
               yet) | 'cap' (Ticks at the limit and Awaken ready: auto-Overhaul holds, every mode) | 'wait' | 'due',
        due, gain: BN (this run's payout), held: BN, value: the gain multiplier / seconds as set,
        firesAt: BN | null (the payout at which it fires: goal: the part shortfall or double the Blueprints held, whichever is less;
@@ -613,6 +613,9 @@
     else if (clock < MIN_RUN) r.state = 'early';
     else if (!can) r.state = 'locked';
     else if (L.canAwaken(s) && !s.lucid) r.state = 'cap';
+    /* an Overwind in progress is never cut short by the rule: its burst is what pushes the gain over the line, and a
+       reset ends it. The rule waits and fires the moment the Overwind is over, if it still holds. */
+    else if (due && s.overwind && s.overwind.active > 0) r.state = 'overwind';
     else r.state = due ? 'due' : 'wait';
     r.due = r.state === 'due';
     return r;
@@ -634,6 +637,7 @@
     var cfg = s.auto[tier];
     var clock = s.time.rewind;
     if (clock < MIN_RUN) return false;
+    if (s.overwind && s.overwind.active > 0) return false;               // never cut an Overwind short: wait for it to end
     if (!L.canRewind(s)) return false;
     var value = num(cfg.value, 0);
     if (cfg.mode === 'time') {
@@ -719,6 +723,7 @@
     s._bpAcc = 0;
     var te = log10of(s.res.ticks);                                    // best Ticks of any run this Awakening (L.reset also reads it before every wipe)
     if (te > s.stats.awBestE) s.stats.awBestE = te;
+    if (s.overwind && s.overwind.active > 0) return;                  // an Overwind's burst is not the run's pace: it does not set the best rate
     var r = L.bpRate(s);
     if (r.m === 0) return;
     var v = r.mul(1000).add(1).log10();

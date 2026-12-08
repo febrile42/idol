@@ -1827,5 +1827,43 @@ section('auto-Overhaul never stalls while saving for a part (the shipped rule ag
   ok(sg.seen['note:gov03'] === true && !msgs.includes(GOVN) && !sg.warp.on, 'no Governor yet: spent silently, warp stays off');
 }
 
+/* automatic resets never cut an Overwind short: they wait for it to end, then fire */
+{
+  const mk = () => { const s = I.newState(0); s.pawl = true; s.counts.rewinds = 5; s.built = 4; I.sim.addRes(s, 'reach', BN.from(1e7));
+    s.res.cogs = BN.from(1); s.auto.rewind.on = true; s.auto.rewind.mode = 'gain'; s.auto.rewind.value = 2; s.auto.overhaul.on = false;
+    I.sim.addRes(s, 'ticks', BN.from('1e14')); I.dirty(s); return s; };
+  let s = mk();
+  ok(I.mods(s).autoRewind === 1 && I.layers.canRewind(s) && I.layers.cogGain(s).gte(2), 'overwind guard setup: auto-Rewind would fire');
+  s.overwind.active = 5; s.time.rewind = 10;
+  const r0 = s.counts.rewinds;
+  for (let k = 0; k < 40; k++) I.sim.step(s, 0.05);                 // 2 s of a 5 s Overwind
+  ok(s.counts.rewinds === r0 && s.overwind.active > 0, 'auto-Rewind waits while an Overwind runs (' + (s.counts.rewinds - r0) + ' Rewinds, ' + s.overwind.active.toFixed(1) + ' s left)');
+  for (let k = 0; k < 80; k++) I.sim.step(s, 0.05);                 // past the end of the Overwind
+  ok(s.counts.rewinds > r0, 'auto-Rewind fires once the Overwind is over');
+  s = mk(); s.time.rewind = 10; const r1 = s.counts.rewinds;
+  for (let k = 0; k < 10; k++) I.sim.step(s, 0.05);
+  ok(s.counts.rewinds > r1, 'with no Overwind running it fires at once, as before');
+  s = mk(); s.overwind.active = 5;
+  ok(I.act(s, { k: 'rewind' }) && s.overwind.active === 0, 'a Rewind made by hand still goes through during an Overwind');
+
+  const o = I.newState(0); o.pawl = true; o.counts.overhauls = 5; o.built = 4; I.sim.addRes(o, 'reach', BN.from(1e7));
+  o.auto.overhaul.on = true; o.auto.overhaul.mode = 'goal'; o.auto.rewind.on = false; o.time.overhaul = 30;
+  I.sim.addRes(o, 'ticks', BN.from('1e70')); I.dirty(o);
+  ok(I.layers.ohRule(o).state === 'due', 'overwind guard setup: auto-Overhaul is due (' + I.layers.ohRule(o).state + ')');
+  o.overwind.active = 4;
+  ok(I.layers.ohRule(o).state === 'overwind' && !I.layers.ohRule(o).due, 'auto-Overhaul reports "overwind" and is not due while one runs');
+  const h0 = o.counts.overhauls;
+  for (let k = 0; k < 40; k++) I.sim.step(o, 0.05);
+  ok(o.counts.overhauls === h0, 'auto-Overhaul waits while an Overwind runs');
+  for (let k = 0; k < 80; k++) I.sim.step(o, 0.05);
+  ok(o.counts.overhauls > h0, 'auto-Overhaul fires once the Overwind is over');
+  const pk = I.newState(0); pk.pawl = true; pk.counts.overhauls = 3; pk.time.overhaul = 60; I.sim.addRes(pk, 'ticks', BN.from('1e60')); I.dirty(pk);
+  pk.overwind.active = 3; pk.stats.bpPeak = 0;
+  for (let k = 0; k < 40; k++) I.sim.step(pk, 0.05);
+  ok(pk.stats.bpPeak === 0, 'the run\'s best Blueprint rate is not recorded during an Overwind');
+  for (let k = 0; k < 60; k++) I.sim.step(pk, 0.05);
+  ok(pk.stats.bpPeak > 0, 'and is recorded again once it ends');
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
