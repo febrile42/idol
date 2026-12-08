@@ -37,8 +37,8 @@ function events(names, fn) {
 const SPINE = B.PARTS.findIndex(p => p.id === 'spine') + 1;
 /* tests name a Vertebra by its original threshold (1, 2, 3 ... 100); the tuned thresholds live in BAL */
 const VERT_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 18, 20, 25, 30, 35, 40, 50, 60, 70, 80, 90, 100];
-function vertAt(slot) { const k = VERT_SLOTS.indexOf(slot); if (k < 0) throw new Error('no Vertebra slot ' + slot); return B.VERTEBRAE[k].at; }
-function vert(s, slot) { s.built = Math.max(s.built, SPINE); s.counts.overhauls = vertAt(slot); I.dirty(s); }
+function vertAt(slot) { const k = VERT_SLOTS.indexOf(slot); if (k < 0) throw new Error('no Vertebra slot ' + slot); return B.VERTEBRAE[k].atE; }
+function vert(s, slot) { s.built = Math.max(s.built, SPINE); s.tot.blueprintsAw = BN.pow10(vertAt(slot)); I.dirty(s); }
 function fitGears(s) { s.autoOwn.gears = s.autoOwn.gears.map(() => true); I.dirty(s); }
 function fitGlobals(s) { for (const id in s.autoOwn.globals) s.autoOwn.globals[id] = true; I.dirty(s); }
 function levels(s) { return s.trains.main.map(g => g.lvl); }
@@ -370,22 +370,54 @@ section('Overhaul gain and reset');
   ok(k.globals.bell === 0 && k.trains.main[2].temper === 0, 'no Rewind keeps on an Overhaul');
   ok(k.trains.main.every(g => g.lvl === B.UNLOCK_LVL) && k.res.ticks.eq(B.WORKSHOP.find(w => w.id === 'wound').eff[0][1](1)),
     'but startGears 8 and the Wound Tight start Ticks still apply');
-  eq(k.counts.overhauls, vertAt(70) + 1, 'lifetime Overhaul counter');
+  eq(k.counts.overhauls, 1, 'lifetime Overhaul counter');
+  ok(k.tot.blueprintsAw.gte(BN.pow10(vertAt(70))), 'the Overhaul added its Blueprints on top of the lit Vertebra level');
 
-  // Vertebra events: crossing 1 and 2 when the Spine is built
-  const V1 = B.VERTEBRAE[0].at, V2 = B.VERTEBRAE[1].at, V9 = B.VERTEBRAE[8].at;
-  const v = fresh(); v.built = SPINE; v.counts.overhauls = V1 - 1; v.tot.ticksOverhaul = BN.pow10(40); I.dirty(v);
+  // Vertebra events: an Overhaul whose Blueprint gain carries blueprintsAw across a threshold
+  const E1 = B.VERTEBRAE[0].atE, E2 = B.VERTEBRAE[1].atE, E9 = B.VERTEBRAE[8].atE;
+  const v = fresh(); v.built = SPINE; v.tot.ticksOverhaul = BN.pow10(40); I.dirty(v);
+  const g1 = L.bpGain(v);
+  const setNear = e => { v.tot.blueprintsAw = BN.pow10(e).sub(1).sub(g1.mul(0.5)); v.tot.ticksOverhaul = BN.pow10(40); I.dirty(v); };
+  ok(g1.gt(0) && BN.pow10(E1).sub(1).lt(g1.mul(1e6)), 'set-up: the Overhaul pays a usable Blueprint gain');
+  v.tot.blueprintsAw = BN.ZERO; setNear(E1);
   let vlog = events(['vertebra'], () => I.act(v, { k: 'overhaul' }));
-  ok(vlog.length === 1 && vlog[0][1].at === V1 && vlog[0][1].n === 1, 'reaching the first threshold crosses Vertebra 1');
-  v.counts.overhauls = V2 - 1; v.tot.ticksOverhaul = BN.pow10(40); I.dirty(v);
+  ok(vlog.length === 1 && vlog[0][1].at === E1 && vlog[0][1].n === 1, 'crossing the first threshold lights Vertebra 1');
+  setNear(E2);
   vlog = events(['vertebra'], () => I.act(v, { k: 'overhaul' }));
-  ok(vlog.length === 1 && vlog[0][1].at === V2 && vlog[0][1].n === 2, 'the next threshold crosses Vertebra 2');
-  v.counts.overhauls = V9 - 1; v.tot.ticksOverhaul = BN.pow10(40); I.dirty(v);
+  ok(vlog.length === 1 && vlog[0][1].at === E2 && vlog[0][1].n === 2, 'the next threshold crosses Vertebra 2');
+  setNear(E9);
   vlog = events(['vertebra'], () => I.act(v, { k: 'overhaul' }));
-  ok(vlog.length === 1 && vlog[0][1].at === V9 && vlog[0][1].n === 9, (V9 - 1) + ' -> ' + V9 + ' crosses the ninth Vertebra');
-  v.counts.overhauls = 29; v.tot.ticksOverhaul = BN.pow10(40); I.dirty(v);
+  ok(vlog.length === 1 && vlog[0][1].at === E9 && vlog[0][1].n === 9, 'crossing the ninth threshold lights Vertebra 9');
+  setNear(E9);
   vlog = events(['vertebra'], () => L.reset(v, 'overhaul', { noGain: true }));
-  ok(vlog.length === 0 && v.counts.overhauls === 29, 'noGain resets cross nothing and bump nothing');
+  ok(vlog.length === 0 && !v.tot.blueprintsAw.isZero(), 'noGain resets cross nothing');
+  // without the Spine built, nothing is emitted
+  const nb = fresh(); nb.built = SPINE - 1; nb.tot.ticksOverhaul = BN.pow10(40); I.dirty(nb);
+  nb.tot.blueprintsAw = BN.pow10(E1).sub(1).sub(L.bpGain(nb).mul(0.5)).max(BN.ZERO);
+  ok(events(['vertebra'], () => I.act(nb, { k: 'overhaul' })).length === 0, 'no vertebra events before the Spine is built');
+
+  // one large Overhaul lights several Vertebrae at once: one event per Vertebra crossed
+  const big = fresh(); big.built = SPINE; big.tot.ticksOverhaul = BN.pow10(B.OVERHAUL_AT_E + B.BP_DIV * 4); I.dirty(big);
+  const gb = L.bpGain(big), eb = gb.l1p();
+  const crossed = B.VERTEBRAE.map((x, k) => k).filter(k => B.VERTEBRAE[k].atE <= eb);
+  ok(crossed.length >= 2, 'set-up: one large Overhaul crosses several Vertebrae (' + crossed.length + ')');
+  const blog = events(['vertebra'], () => I.act(big, { k: 'overhaul' }));
+  ok(blog.length === crossed.length && blog.every((e, i) => e[1].n === crossed[i] + 1 && e[1].at === B.VERTEBRAE[crossed[i]].atE), 'one vertebra event per Vertebra crossed, in order');
+  ok(big.tot.blueprintsAw.l1p() >= B.VERTEBRAE[crossed[crossed.length - 1]].atE, 'and the earned Blueprints stand at the last one crossed');
+
+  // spamming minimal Overhauls does not light Vertebrae beyond the Blueprints earned
+  const sp = fresh(); sp.built = SPINE; I.dirty(sp);
+  sp.tot.ticksOverhaul = BN.pow10(B.OVERHAUL_AT_E); I.dirty(sp);
+  ok(L.bpGain(sp).eq(1), 'set-up: a minimal Overhaul pays exactly 1 Blueprint');
+  let spam = 0;
+  for (let n = 0; n < 200; n++) { sp.tot.ticksOverhaul = BN.pow10(B.OVERHAUL_AT_E); I.dirty(sp); if (I.act(sp, { k: 'overhaul' })) spam++; }
+  eq(spam, 200, 'spam: 200 Overhauls went through');
+  eq(sp.counts.overhauls, 200, 'spam: the Overhaul counter reads 200');
+  nearBN(sp.tot.blueprintsAw, 200, 1e-9, 'spam: blueprintsAw is the 200 Blueprints earned');
+  const impl = B.VERTEBRAE.filter(x => x.atE <= Math.log10(201)).length;
+  ok(impl < B.VERTEBRAE.length && impl > 0, 'set-up: log10(201) lights some but not all Vertebrae (' + impl + ')');
+  eq(B.VERTEBRAE.filter(x => x.atE <= sp.tot.blueprintsAw.l1p()).length, impl, 'spam: lit count follows log10(1 + 200), not the 200 Overhauls');
+  ok(I.mods(sp).autoGears === 1 && I.mods(sp).startGears === 2 && !(I.mods(sp).autoGlobals === 1 && I.mods(sp).startGears > 2), 'spam: the mods light exactly the Vertebrae the Blueprints justify (autoGears, 2 start gears, not the rest)');
 
   // refused below threshold
   const r = fresh(); r.tot.ticksOverhaul = BN.pow10(39); I.dirty(r);
@@ -432,7 +464,7 @@ section('Awaken gain and reset');
   s.tot.steam = BN.from(88);
   s.workshop = { mainspring: 3, hand: 1 };
   s.chambers = [3, 2, 1, 1]; s.mind = { m1: true, m2: true };
-  s.counts.overhauls = vertAt(16) + 1; s.counts.rewinds = 9;          // past the "all eight gears at level 10" Vertebra
+  s.tot.blueprintsAw = BN.pow10(vertAt(16)); s.counts.rewinds = 9;          // past the "all eight gears at level 10" Vertebra
   s.warp.on = true; s.warp.factor = 5;
   s.journeys.done = { j1: true }; s.dreams.done = { d1: true }; s.creatures.moth = true; s.lucid = false;
   s.stats.bestRateE = 44; s.stats.maxTicksE = 308; s.settings.notation = 'sci';
@@ -467,12 +499,28 @@ section('Awaken gain and reset');
 
   // keeps: Owl (Mind + Spine), Fox (Chambers); Journey-based Workshop keep does not apply to Awaken
   s = mk(); s.workshop = { mainspring: 1 };
-  s.chambers = [3, 2, 1, 1]; s.mind = { m1: true }; s.counts.overhauls = 30; s.built = B.PARTS.length;
+  s.chambers = [3, 2, 1, 1]; s.mind = { m1: true }; s.counts.overhauls = 30; s.tot.blueprintsAw = BN.from(777); s.built = B.PARTS.length;
   s.creatures.owl = true; I.dirty(s);
   I.act(s, { k: 'awaken' });
   ok(s.chambers.join() === '0,0,0,0', 'no Fox: the Chambers go');
   ok(s.mind.m1 === true, 'Owl keeps the Mind');
   eq(s.counts.overhauls, 30, 'Owl keeps the Spine count');
+  bnEq(s.tot.blueprintsAw, 777, 'Owl keeps the Blueprints earned (the Vertebrae)');
+  s = mk(); s.counts.overhauls = 30; s.tot.blueprintsAw = BN.from(777); s.built = B.PARTS.length; I.dirty(s);
+  I.act(s, { k: 'awaken' });
+  ok(s.tot.blueprintsAw.isZero() && s.counts.overhauls === 0, 'Awaken without the Owl zeroes blueprintsAw with the Overhaul count');
+  {
+    const a = mk(); I.dirty(a);
+    const t0 = a.tot.blueprints, r0 = a.res.blueprints;
+    I.sim.addRes(a, 'blueprints', BN.from(25));
+    bnEq(a.tot.blueprintsAw, 25, 'addRes credits blueprintsAw');
+    bnEq(a.tot.blueprints, t0.add(25), 'addRes still credits the lifetime total');
+    bnEq(a.res.blueprints, r0.add(25), 'addRes still credits the held Blueprints');
+    I.sim.addRes(a, 'blueprints', BN.from(5));
+    bnEq(a.tot.blueprintsAw, 30, 'addRes accumulates blueprintsAw');
+    const c0 = a.tot.blueprintsAw; I.sim.addRes(a, 'cogs', BN.from(9));
+    bnEq(a.tot.blueprintsAw, c0, 'other resources leave blueprintsAw alone');
+  }
   ok(Object.keys(s.workshop).length === 0, 'Workshop is wiped even with keeps (no Fox)');
   s = mk(); s.workshop = { mainspring: 1 };
   s.chambers = [3, 2, 1, 1]; s.mind = { m1: true }; s.counts.overhauls = 30; s.built = B.PARTS.length;
@@ -483,9 +531,9 @@ section('Awaken gain and reset');
   bnEq(s.res.sparks, 1, 'one Spark');
 
   // noGain: same wipe, nothing paid or counted
-  s = mk(); s.counts.overhauls = 5; I.dirty(s);
+  s = mk(); s.counts.overhauls = 5; s.tot.blueprintsAw = BN.from(55); I.dirty(s);
   const lg = events(['reset'], () => { L.reset(s, 'awaken', { noGain: true }); });
-  ok(s.res.sparks.isZero() && s.counts.awakens === 0 && s.stats.fastAwaken === 0 && s.built === 0 && s.counts.overhauls === 0, 'noGain Awaken wipes without paying or counting');
+  ok(s.res.sparks.isZero() && s.counts.awakens === 0 && s.stats.fastAwaken === 0 && s.built === 0 && s.counts.overhauls === 0 && s.tot.blueprintsAw.isZero(), 'noGain Awaken wipes without paying or counting');
   ok(lg.length === 1 && lg[0][1].gain.isZero(), 'noGain reset event has a zero gain');
   s = mk(); s.counts.rewinds = 3; s.tot.ticksRewind = BN.from(1e12); I.dirty(s);
   L.reset(s, 'rewind', { noGain: true });
@@ -1645,7 +1693,7 @@ section('a gear\'s unlock through real resets (v0.3 sticky unlock)');
   ok(!I.sim.unlocked(s, 'main', 3), 'an Overhaul relocks it as well');
   // keepTemper (the Vertebra): the Temper survives a real Rewind, the level does not -> a level-0 Tempered gear opens nothing
   const kt = B.VERTEBRAE.find(v => v.eff.some(e => e[0] === 'keepTemper'));
-  s = fresh(); s.built = 6; s.counts.overhauls = kt.at; I.dirty(s);
+  s = fresh(); s.built = 6; s.tot.blueprintsAw = BN.pow10(kt.atE); I.dirty(s);
   ok(I.mods(s).keepTemper === 1 && I.mods(s).keepLvl === 0, 'set-up: the keepTemper Vertebra is in, no keepLvl yet');
   const g5 = s.trains.main[5]; g5.temper = 2; g5.lvl = I.sim.cap(s, 5); I.dirty(s);
   L.reset(s, 'rewind');

@@ -136,7 +136,9 @@ Fold order (each `eff` is `[key, fn(n, s)]`, each `rules` entry is `[key, value]
 2. `BAL.WORKSHOP`, then `BAL.MASTERWORKS`, each at its level n — both skipped when `noWorkshop`.
 3. `BAL.CHAMBERS[i]` at `s.chambers[i]` (n > 0, needs `s.built >= 1`) — skipped when `noChambers`.
 4. `BAL.MIND` nodes owned (needs `s.built >= 7`).
-5. `BAL.VERTEBRAE` with `at <= s.counts.overhauls` (needs `s.built >= 6`).
+5. `BAL.VERTEBRAE` with `atE <= log10(1 + tot.blueprintsAw)`: Blueprints earned in this Awakening, not the number of
+   Overhauls (which could be spammed). Needs `s.built >= 6`. `atOh` is the pre-v0.3.2 Overhaul threshold, used only to
+   migrate old saves so nobody loses a Vertebra.
 6. `BAL.JOURNEYS` in `s.journeys.done` — skipped when `noJourneyRewards`.
 7. `BAL.DREAMS` in `s.dreams.done`: its eff, plus `sparks x BAL.DREAM_SPARK_MULT` each.
 8. `BAL.CREATURES` owned — skipped when `noMenagerie`.
@@ -361,7 +363,7 @@ Reset rules:
   Mind, Journeys survive. Emits `vertebra {n}` for each newly crossed Vertebra when the Spine is built.
 - **Awaken** (needs `s.built >= 7` and `res.ticks >= 10^CAP_E`; a Dream clear does not open it): gain Sparks;
   Overhaul-style reset plus `res.blueprints`, `built = 0`, all body trains, `res.pulse/steam/grip/reach/
-  miles/thought`, Chambers (unless `M.keepChambers`), Mind (unless `M.keepMind`), `counts.overhauls = 0`
+  miles/thought`, Chambers (unless `M.keepChambers`), Mind (unless `M.keepMind`), `counts.overhauls = 0` and `tot.blueprintsAw = 0`
   (unless `M.keepSpine`), the Workshop with its Masterworks and installed auto-buyers (unless `M.keepWorkshopAw`, the Fox; the
   Overhaul Vertebra `keepWorkshop` does not apply to Awaken). The Fox's `keepWorkshopAw` also keeps the Workshop on every Overhaul:
   Awaken sets `built = 0`, which switches the Vertebrae off, so otherwise the new Awakening's first Overhaul would wipe what the Fox kept.

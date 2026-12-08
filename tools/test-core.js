@@ -261,12 +261,12 @@ section('mods fold order and rules');
   /* the first Vertebra that multiplies Ticks, and every Vertebra up to it */
   const vTick = B.VERTEBRAE.find(v => v.eff[0][0] === 'tick');
   const CH2 = BN.from(B.CHAMBERS[0].eff[0][1](2, s)), VT = BN.from(vTick.eff[0][1](1, s)), M1 = BN.from(B.MIND.find(m => m.id === 'm1').eff[0][1](1, s));
-  s.chambers[0] = 2; s.mind.m1 = true; s.counts.overhauls = vTick.at; I.dirty(s); M = I.mods(s);
+  s.chambers[0] = 2; s.mind.m1 = true; s.tot.blueprintsAw = BN.pow10(vTick.atE); I.dirty(s); M = I.mods(s);
   ok(M.tick.eq(MS3), 'chambers / mind / vertebrae gated by s.built');
   s.built = 1; I.dirty(s); M = I.mods(s);
   nearBN(M.tick, MS3.mul(CH2), 1e-12, 'chamber needs built >= 1');
   s.built = 6; I.dirty(s); M = I.mods(s);
-  nearBN(M.tick, MS3.mul(CH2).mul(VT), 1e-12, 'vertebra at ' + vTick.at + ' needs built >= 6');
+  nearBN(M.tick, MS3.mul(CH2).mul(VT), 1e-12, 'vertebra at ' + vTick.atE + ' needs built >= 6');
   s.built = 7; I.dirty(s); M = I.mods(s);
   nearBN(M.tick, MS3.mul(CH2).mul(VT).mul(M1), 1e-12, 'mind needs built >= 7');
   s.journeys.done.j1 = true; s.journeys.done.j2 = true; s.dreams.done.d1 = true; s.dreams.done.d3 = true; s.creatures.hare = true;

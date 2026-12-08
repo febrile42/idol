@@ -160,6 +160,7 @@
     var gain = noGain ? ZERO : (tier === 'rewind' ? L.cogGain(s) : tier === 'overhaul' ? L.bpGain(s) : L.sparkGain(s));
     var elapsed = tier === 'rewind' ? T.rewind : tier === 'overhaul' ? T.overhaul : T.awaken;
     var prevOverhauls = C.overhauls;
+    var prevSpineE = s.tot.blueprintsAw ? s.tot.blueprintsAw.l1p() : 0;
     /* the Ticks record of this Awakening is read before the wipe: an offline step can reset inside one step, so the 1 Hz sampler alone would miss it */
     var tkE = log10of(s.res.ticks);
     if (tkE > St.awBestE) St.awBestE = tkE;
@@ -185,7 +186,7 @@
       s.res.pulse = ZERO; s.res.steam = ZERO; s.res.grip = ZERO; s.res.reach = ZERO; s.res.miles = ZERO; s.res.thought = ZERO;
       if (!M.keepChambers) s.chambers = s.chambers.map(function () { return 0; });
       if (!M.keepMind) s.mind = {};
-      if (!M.keepSpine) C.overhauls = 0;
+      if (!M.keepSpine) { C.overhauls = 0; s.tot.blueprintsAw = ZERO; }      // the Owl keeps what the Spine has learned
       s.warp.on = false;
       s.tot.ticksAwaken = ZERO; T.awaken = 0;
     }
@@ -226,9 +227,10 @@
     I.emit('reset', { tier: tier, gain: gain });
 
     if (tier === 'overhaul' && !noGain && s.built >= SPINE_BUILT && SPINE_BUILT > 0) {
+      var nowSpineE = s.tot.blueprintsAw.l1p();
       for (var k = 0; k < B.VERTEBRAE.length; k++) {
-        var at = B.VERTEBRAE[k].at;
-        if (at > prevOverhauls && at <= C.overhauls) I.emit('vertebra', { n: k + 1, at: at });
+        var at = I.sim.vertE(s, k);
+        if (at > prevSpineE && at <= nowSpineE) I.emit('vertebra', { n: k + 1, at: at });
       }
     }
     return gain;

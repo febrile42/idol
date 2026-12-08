@@ -84,7 +84,8 @@
     }
     /* 5. Vertebrae */
     if (s.built >= 6) {
-      for (k = 0; k < B.VERTEBRAE.length; k++) if (B.VERTEBRAE[k].at <= s.counts.overhauls) applyEffs(M, B.VERTEBRAE[k].eff, 1, s);
+      var spE = s.tot.blueprintsAw ? s.tot.blueprintsAw.l1p() : 0;                  // Blueprints earned this Awakening light the Vertebrae
+      for (k = 0; k < B.VERTEBRAE.length; k++) if (vertE(s, k) <= spE) applyEffs(M, B.VERTEBRAE[k].eff, 1, s);
     }
     /* 6. Journey rewards */
     if (!M.noJourneyRewards) {
@@ -313,6 +314,12 @@
     return s._wb > 0 ? t.add(s._wb) : t;
   }
 
+  /* the Blueprint threshold (a log10) of Vertebra k (0-based) in the current Awakening */
+  function vertE(s, k) {
+    var v = B.VERTEBRAE[k], late = (B.SPINE_LATE || 1e9) - 1;
+    return v.atE + (k >= late ? (B.SPINE_AW_STEP || 0) * ((s.counts && s.counts.awakens) || 0) : 0);
+  }
+  sim.vertE = vertE;
   sim.addRes = function (s, res, x) {
     x = BN.from(x);
     if (x.m === 0) return;
@@ -340,6 +347,7 @@
     } else {
       R[res] = cur.add(x);
       if (T[res] !== undefined) T[res] = T[res].add(x);
+      if (res === 'blueprints' && T.blueprintsAw !== undefined) T.blueprintsAw = T.blueprintsAw.add(x);
     }
   };
   function fixCap(v, c) { return (c && overCap(v, c)) ? c : v; }

@@ -192,32 +192,40 @@
     { id: 'j6', name: 'Barehanded',       rule: 'No Workshop. No auto-buyers.',          atE: 10, goalE: 128, rules: [['noWorkshop', 1], ['noAuto', 1]], reward: 'Cogs ×100; auto-buyers twice as fast', eff: [['cogs', function () { return 100; }], ['autoInt', function () { return 0.5; }]] }
   ];
 
-  /* Spine: Vertebrae unlock by lifetime Overhaul count once the Spine is built. */
+  /* Spine: Vertebrae light on Blueprints earned in this Awakening, once the Spine is built: Vertebra k is lit when
+     log10(1 + tot.blueprintsAw) >= atE. (Until v0.3.1 they counted Overhauls, which a late-game player could spam at
+     one a second; atOh is that old threshold, kept only so old saves keep the Vertebrae they had.) The first fifteen
+     sit below the Spine's own cost, so they light the moment it is built. */
+  /* The last Vertebrae (from SPINE_LATE on, 1-based) ask for more in each later Awakening: their threshold rises by
+     SPINE_AW_STEP orders of magnitude per Awaken already made. Later Awakenings are short and rich in Blueprints, and
+     with a flat threshold they lit all 24 at once and the late Dreams fell in minutes. */
+  B.SPINE_LATE = 18;
+  B.SPINE_AW_STEP = 2.5;
   B.VERTEBRAE = [
-    { at: 4,   desc: 'Every gear auto-buyer is installed',            eff: [['autoGears', function () { return 1; }]] },
-    { at: 8,   desc: 'Begin every run with 2 gears at level 10',       eff: [['startGears', function () { return 2; }]] },
-    { at: 12,  desc: 'Every global auto-buyer is installed',          eff: [['autoGlobals', function () { return 1; }]] },
-    { at: 16,  desc: 'Rewind keeps your global upgrades',              eff: [['keepGlobals', function () { return 1; }]] },
-    { at: 20,  desc: 'Begin every run with 4 gears at level 10',       eff: [['startGears', function () { return 4; }]] },
-    { at: 25,  desc: 'Ticks ×100',                                     eff: [['tick', function () { return 100; }]] },
-    { at: 30,  desc: 'Rewind keeps Tempered metal',                    eff: [['keepTemper', function () { return 1; }]] },
-    { at: 40,  desc: 'Rewind keeps gear levels up to 10',              eff: [['keepLvl', function () { return 10; }]] },
-    { at: 50,  desc: 'Begin every run with 6 gears at level 10',       eff: [['startGears', function () { return 6; }]] },
-    { at: 60,  desc: 'Overhaul keeps the Workshop',                    eff: [['keepWorkshop', function () { return 1; }]] },
-    { at: 70,  desc: 'Cogs ×10',                                       eff: [['cogs', function () { return 10; }]] },
-    { at: 80,  desc: 'Begin every run with all 8 gears at level 10',   eff: [['startGears', function () { return 8; }]] },
-    { at: 100, desc: 'Rewind keeps gear levels up to 25',              eff: [['keepLvl', function () { return 25; }]] },
-    { at: 120, desc: 'All gears ×10 faster',                           eff: [['speed', function () { return 10; }]] },
-    { at: 140, desc: 'Auto-buyers buy in bulk',                        eff: [['autoBulk', function () { return 1; }]] },
-    { at: 160, desc: 'Blueprints ×2',                                  eff: [['blueprints', function () { return 2; }]] },
-    { at: 200, desc: 'Rewind keeps gear levels up to 45',              eff: [['keepLvl', function () { return 45; }]] },
-    { at: 480, desc: 'Multiplier gain ×100',                           eff: [['gain', function () { return 100; }]] },
-    { at: 560, desc: 'Begin every Overhaul with 1e6 Cogs',             eff: [['startCogs', function () { return 1e6; }]] },
-    { at: 640, desc: 'Body trains ×3 faster',                          eff: [['trainSpeed', function () { return 3; }]] },
-    { at: 720, desc: 'Rewind keeps every gear level',                  eff: [['keepLvl', function () { return 999; }]] },
-    { at: 800, desc: 'Blueprints ×3',                                  eff: [['blueprints', function () { return 3; }]] },
-    { at: 900, desc: 'Ticks ×1e3',                                     eff: [['tick', function () { return 1e3; }]] },
-    { at: 1000, desc: 'The whole mechanism runs ×1.5 faster',           eff: [['gameSpeed', function () { return 1.5; }]] }
+    { atE: 1    , atOh: 4,desc: 'Every gear auto-buyer is installed',            eff: [['autoGears', function () { return 1; }]] },
+    { atE: 1.5  , atOh: 8,desc: 'Begin every run with 2 gears at level 10',       eff: [['startGears', function () { return 2; }]] },
+    { atE: 2    , atOh: 12,desc: 'Every global auto-buyer is installed',          eff: [['autoGlobals', function () { return 1; }]] },
+    { atE: 2.5  , atOh: 16,desc: 'Rewind keeps your global upgrades',              eff: [['keepGlobals', function () { return 1; }]] },
+    { atE: 3    , atOh: 20,desc: 'Begin every run with 4 gears at level 10',       eff: [['startGears', function () { return 4; }]] },
+    { atE: 3.5  , atOh: 25,desc: 'Ticks ×100',                                     eff: [['tick', function () { return 100; }]] },
+    { atE: 4    , atOh: 30,desc: 'Rewind keeps Tempered metal',                    eff: [['keepTemper', function () { return 1; }]] },
+    { atE: 4.5  , atOh: 40,desc: 'Rewind keeps gear levels up to 10',              eff: [['keepLvl', function () { return 10; }]] },
+    { atE: 5    , atOh: 50,desc: 'Begin every run with 6 gears at level 10',       eff: [['startGears', function () { return 6; }]] },
+    { atE: 5.5  , atOh: 60,desc: 'Overhaul keeps the Workshop',                    eff: [['keepWorkshop', function () { return 1; }]] },
+    { atE: 6    , atOh: 70,desc: 'Cogs ×10',                                       eff: [['cogs', function () { return 10; }]] },
+    { atE: 6.5  , atOh: 80,desc: 'Begin every run with all 8 gears at level 10',   eff: [['startGears', function () { return 8; }]] },
+    { atE: 7    , atOh: 100,desc: 'Rewind keeps gear levels up to 25',              eff: [['keepLvl', function () { return 25; }]] },
+    { atE: 7.5  , atOh: 120,desc: 'All gears ×10 faster',                           eff: [['speed', function () { return 10; }]] },
+    { atE: 8    , atOh: 140,desc: 'Auto-buyers buy in bulk',                        eff: [['autoBulk', function () { return 1; }]] },
+    { atE: 8.5  , atOh: 160,desc: 'Blueprints ×2',                                  eff: [['blueprints', function () { return 2; }]] },
+    { atE: 9    , atOh: 200,desc: 'Rewind keeps gear levels up to 45',              eff: [['keepLvl', function () { return 45; }]] },
+    { atE: 10   , atOh: 480,desc: 'Multiplier gain ×100',                           eff: [['gain', function () { return 100; }]] },
+    { atE: 10.75, atOh: 560,desc: 'Begin every Overhaul with 1e6 Cogs',             eff: [['startCogs', function () { return 1e6; }]] },
+    { atE: 11.5 , atOh: 640,desc: 'Body trains ×3 faster',                          eff: [['trainSpeed', function () { return 3; }]] },
+    { atE: 12.25, atOh: 720,desc: 'Rewind keeps every gear level',                  eff: [['keepLvl', function () { return 999; }]] },
+    { atE: 13   , atOh: 800,desc: 'Blueprints ×3',                                  eff: [['blueprints', function () { return 3; }]] },
+    { atE: 13.75, atOh: 900,desc: 'Ticks ×1e3',                                     eff: [['tick', function () { return 1e3; }]] },
+    { atE: 14.5 , atOh: 1000,desc: 'The whole mechanism runs ×1.5 faster',           eff: [['gameSpeed', function () { return 1.5; }]] }
   ];
 
   /* Head: Mind tree, bought with Thought. req = ids that must be owned. x,y = layout grid (col 0..2, row 0..5) */

@@ -906,7 +906,7 @@
       var n = I.body && I.body.vertebrae ? I.body.vertebrae(s) : 0;
       setText(d.amt, n + ' / ' + (BAL.VERTEBRAE ? BAL.VERTEBRAE.length : 0));
       setText(d.rn, 'Vertebrae');
-      setText(d.rate, 'Overhauls: ' + s.counts.overhauls);
+      setText(d.rate, 'Blueprints earned: ' + fmt(s.tot.blueprintsAw || I.BN.ZERO));
     }
     for (var i = 0; i < d.rows.length; i++) updateGearRow(s, d.rows[i]);
     var pv = ui.partViews && ui.partViews[id];

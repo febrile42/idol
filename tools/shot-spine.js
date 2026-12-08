@@ -1,0 +1,7 @@
+const path=require('path');const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();const e=[];const c=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,isMobile:true});const p=await c.newPage();p.on('pageerror',x=>e.push(x.message));p.on('console',m=>m.type()==='error'&&e.push(m.text()));
+await p.goto('file://'+path.resolve('dist/idol.html'));await p.waitForTimeout(600);
+await p.evaluate(()=>{const I=IDOL,s=I.S;s.pawl=true;s.counts.rewinds=20;s.counts.overhauls=200;s.built=6;I.sim.addRes(s,'blueprints',I.BN.from(2.4e9));I.sim.addRes(s,'ticks',I.BN.from('1e45'));I.dirty(s);I.ui.go('automaton');});await p.waitForTimeout(900);
+await p.evaluate(()=>{const el=[...document.querySelectorAll('#panel button, #panel [role=button]')].find(x=>/SPINE/i.test(x.textContent));el&&el.click();});await p.waitForTimeout(1200);
+console.log(await p.evaluate(()=>{const I=IDOL;return 'lit '+I.body.vertebrae(I.S)+' | '+[...document.querySelectorAll('.pp-sp-title,.pp-sp-next,.pp-sp-foot,.pp-pill-lit')].map(x=>x.textContent.trim()).join(' | ')+' | rows: '+[...document.querySelectorAll('.pp-vrow')].slice(15,19).map(r=>r.querySelector('.pp-coin').textContent+':'+r.querySelector('.pp-vstat').textContent).join(' ; ');}));
+await p.evaluate(()=>{const t=document.querySelector('.pp-sp-head');t&&t.scrollIntoView({block:'start'});});await p.waitForTimeout(500);
+await p.screenshot({path:'tools/shots/final/spine.png',clip:{x:0,y:420,width:390,height:424}});console.log('errors',e);await b.close();})();

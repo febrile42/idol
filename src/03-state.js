@@ -135,7 +135,7 @@
       res: { ticks: BN.ZERO, cogs: BN.ZERO, blueprints: BN.ZERO, sparks: BN.ZERO, pulse: BN.ZERO, steam: BN.ZERO,
              grip: BN.ZERO, reach: BN.ZERO, miles: BN.ZERO, thought: BN.ZERO },
       tot: { ticks: BN.ZERO, ticksRewind: BN.ZERO, ticksOverhaul: BN.ZERO, ticksAwaken: BN.ZERO,
-             cogs: BN.ZERO, blueprints: BN.ZERO, sparks: BN.ZERO, steam: BN.ZERO },
+             cogs: BN.ZERO, blueprints: BN.ZERO, blueprintsAw: BN.ZERO, sparks: BN.ZERO, steam: BN.ZERO },
       pawl: false,
       trains: trains,
       globals: { bell: 0, ratchet: 0, oil: 0, esc: 0 },

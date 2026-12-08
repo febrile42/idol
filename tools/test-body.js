@@ -758,14 +758,23 @@ section('Reach, Journey and Vertebra read-outs');
   ok(I.body.journeySlots(noLegs) === 0, 'no Journey slots without the Legs');
 
   const v = built(5);
-  v.counts.overhauls = 50;
+  v.tot.blueprintsAw = BN.pow10(B.VERTEBRAE[B.VERTEBRAE.length - 1].atE);
   ok(I.body.vertebrae(v) === 0, 'no Vertebrae without the Spine');
   v.built = 6;
-  const expect = at => B.VERTEBRAE.filter(x => x.at <= at).length;
-  [0, 1, 2, 3, 9, 10, 29, 30, 50, 100, 5000].forEach(at => {
-    v.counts.overhauls = at;
-    ok(I.body.vertebrae(v) === expect(at), 'overhauls ' + at + ' -> ' + expect(at) + ' Vertebrae');
+  const expect = e => B.VERTEBRAE.filter(x => x.atE <= e).length;
+  /* Blueprints earned this Awakening: log10(1 + x) against atE; also probe just below / at every threshold */
+  const probes = [BN.ZERO, BN.from(1), BN.from(9), BN.from(30), BN.from(1000), BN.pow10(5), BN.pow10(1000)];
+  B.VERTEBRAE.forEach(x => { probes.push(BN.pow10(x.atE)); probes.push(BN.pow10(x.atE).sub(1).mul(0.999)); });
+  probes.forEach(bp => {
+    v.tot.blueprintsAw = bp;
+    ok(I.body.vertebrae(v) === expect(bp.l1p()), 'blueprintsAw ' + bp + ' -> ' + expect(bp.l1p()) + ' Vertebrae');
+    ok(Math.abs(I.body.spineE(v) - bp.l1p()) < 1e-12, 'spineE is log10(1 + blueprintsAw) at ' + bp);
   });
+  B.VERTEBRAE.forEach((x, k) => {
+    v.tot.blueprintsAw = BN.pow10(x.atE); ok(I.body.vertebrae(v) >= k + 1, 'Vertebra ' + (k + 1) + ' lights at its atE');
+    v.tot.blueprintsAw = BN.pow10(x.atE).sub(1).mul(0.999); ok(I.body.vertebrae(v) <= k, 'Vertebra ' + (k + 1) + ' stays dark just below atE');
+  });
+  v.tot.blueprintsAw = BN.pow10(B.VERTEBRAE[B.VERTEBRAE.length - 1].atE);
   ok(I.body.vertebrae(v) === B.VERTEBRAE.length, 'all ' + B.VERTEBRAE.length + ' Vertebrae at the top');
 }
 

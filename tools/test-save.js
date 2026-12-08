@@ -598,5 +598,29 @@ section('v0.3: save version 2, the Overhaul rule migration, new fields');
   eq(back.auto.overhaul.mode, 'goal', '... and the goal mode');
 }
 
+/* Vertebrae moved from Overhaul count to Blueprints earned this Awakening: an old save keeps every Vertebra it had */
+{
+  const B = I.BAL, BN = I.BN;
+  const mkOld = (overhauls, bpTot, awakens) => {
+    const s = I.newState(0); s.pawl = true; s.built = 6; s.counts.overhauls = overhauls; s.counts.awakens = awakens || 0;
+    s.tot.blueprints = BN.from(bpTot); s.res.blueprints = BN.from(3);
+    const o = JSON.parse(I.save.serialize(s)); delete o.tot.blueprintsAw; return I.save.parse(JSON.stringify(o));
+  };
+  const lit = (n) => B.VERTEBRAE.filter(v => v.atOh <= n).length;
+  const now = (st) => B.VERTEBRAE.filter((v, k) => I.sim.vertE(st, k) <= st.tot.blueprintsAw.l1p()).length;   // what I.body.vertebrae counts (06-body is not loaded here)
+  let r = mkOld(200, 50);                       // the spammer: 200 tiny Overhauls, 50 Blueprints ever
+  ok(lit(200) === 17 && now(r) === 17, 'old save with 200 Overhauls keeps its 17 Vertebrae (' + now(r) + ')');
+  r = mkOld(30, 1e12);                          // few Overhauls, many Blueprints: the Blueprints count
+  ok(now(r) > lit(30), 'old save with few Overhauls but many Blueprints lights by Blueprints (' + now(r) + ' > ' + lit(30) + ')');
+  r = mkOld(0, 1e12, 2);                        // after an Awaken the all-time total says nothing about this Awakening
+  ok(now(r) === 0, 'after an Awaken an old save starts from what it holds, not the all-time total');
+  r = mkOld(1000, 0);
+  ok(now(r) === 24, 'an old save with every Vertebra keeps all 24');
+  const again = I.save.parse(I.save.serialize(r));
+  ok(again.tot.blueprintsAw.eq(r.tot.blueprintsAw), 'the new total round-trips and is not migrated twice');
+  const aw = I.newState(0); aw.built = 6; aw.counts.awakens = 2; aw.tot.blueprintsAw = BN.pow10(12);
+  ok(I.sim.vertE(aw, 16) === B.VERTEBRAE[16].atE && I.sim.vertE(aw, 17) === B.VERTEBRAE[17].atE + 2 * B.SPINE_AW_STEP, 'only the late Vertebrae ask for more in later Awakenings');
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
