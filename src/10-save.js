@@ -207,6 +207,16 @@
          keepTemper Rewind and was bought again). Keep its successor open, as v0.2's level rule did not, the owner's bug A. */
       s.trains.main.forEach(function (g) { if (g.lvl > 0 && (g.temper > 0 || g.star > 0)) g.tr = 1; });
     }
+    /* Saves from before Vertebrae were measured in Blueprints (v0.3.1 and earlier have no tot.blueprintsAw). Nobody loses a
+       Vertebra: the new total starts at the Blueprints earned (exact in the first Awakening; later ones only know what is
+       held), and never below the threshold of the last Vertebra the old Overhaul count had lit. */
+    if (!(isObj(obj.tot) && obj.tot.blueprintsAw !== undefined)) {
+      var bpAw = (s.counts.awakens > 0) ? s.res.blueprints : s.tot.blueprints;
+      var lit = 0;
+      for (var vk = 0; vk < B.VERTEBRAE.length; vk++) if (B.VERTEBRAE[vk].atOh <= s.counts.overhauls) lit = vk + 1;
+      if (lit > 0) { var floorBp = BN.pow10(B.VERTEBRAE[lit - 1].atE); if (floorBp.gt(bpAw)) bpAw = floorBp; }
+      s.tot.blueprintsAw = bpAw;
+    }
     /* Saves from before per-item auto-buyers: the Hand and the Apprentice used to switch on one auto-buyer for every
        gear / every global, so owning them installs all of those, and their old master switches become the new ones. */
     if (!isObj(obj.autoOwn)) {

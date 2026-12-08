@@ -566,3 +566,5 @@
 .pp-mom-v { font-family: var(--font-display); font-size: 26px; font-weight: 600; line-height: 1.1; color: var(--teal-300); text-shadow: 0 0 14px rgba(63, 184, 166, 0.35); }
 .pp-mom-f { font-size: 12px; color: var(--ivory-3); }
 .pp-mom-l { margin-top: 4px; font-size: 12px; line-height: 1.4; color: var(--ivory-3); }
+/* Vertebra thresholds are Blueprint amounts now ("316M", "56.2B"), longer than the old Overhaul counts */
+.pp-coin b { font-size: 11px; letter-spacing: -0.03em; white-space: nowrap; }

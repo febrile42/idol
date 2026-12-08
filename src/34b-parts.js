@@ -44,6 +44,7 @@
   function r1(x) { return Math.round(x * 10) / 10; }
   function r2(x) { return Math.round(x * 100) / 100; }
   function clamp01(x) { return x !== x ? 0 : (x < 0 ? 0 : (x > 1 ? 1 : x)); }
+  function coinText(x) { return String(fmt(x)).replace(/\.0+(?=[A-Za-z]|$)/, '').replace(/(\.\d*?)0+(?=[A-Za-z]|$)/, '$1'); }   // 10.0B -> 10B, 1.00K -> 1K
   function fmt(x, o) { return I.fmt ? I.fmt(x, o) : String(x && x.toNumber ? x.toNumber() : x); }
   function icon(name) { return ui.icon ? ui.icon(name) : ''; }
   function expStr(e) { return '1e' + (Math.round(e * 100) / 100); }
@@ -296,7 +297,7 @@
   }
 
   /* =========================================================================
-     SPINE — 24 brass Vertebrae, lit from the base by Overhaul count
+     SPINE — 24 brass Vertebrae, lit from the base by Blueprints earned this Awakening
      ========================================================================= */
   var SP_W = 112, SP_H = 384, SP_TOP = 34, SP_BOT = 40;   // drawing box; margins above/below the column
 
@@ -322,7 +323,7 @@
       var hd = el('div', 'card pp-sp-head', null, root);
       var l1 = el('div', 'pp-sp-l1', null, hd);
       V.title = el('h3', 'pp-sp-title', null, l1);
-      V.titleLab = el('span', 'pp-sp-lab', 'Overhauls: ', V.title);
+      V.titleLab = el('span', 'pp-sp-lab', 'Earned: ', V.title);
       V.titleNum = el('b', 'pp-sp-num num', '0', V.title);
       V.count = el('span', 'pp-pill-lit num', null, l1);
       V.nextLine = el('div', 'pp-sp-next', null, hd);
@@ -418,14 +419,14 @@
         var r = el('div', 'pp-vrow', null, list);
         r.setAttribute('role', 'listitem');
         var coin = el('div', 'pp-coin', null, r);
-        el('b', 'num', String(d.at), coin);
+        var coinB = el('b', 'num', coinText(I.BN.pow10(d.atE)), coin);
         var tx = el('div', 'pp-vtx', null, r);
         el('div', 'pp-vdesc', d.desc, tx);
         var st = el('div', 'pp-vstat num', null, tx);
         var ck = el('div', 'pp-vck', null, r);
         ck.innerHTML = '<span class="pp-ck-on">' + icon('check') + '</span><span class="pp-ck-off">' + icon('lock') + '</span>';
         r.addEventListener('click', function () { V.select(k, false); });
-        V.rows.push({ row: r, stat: st });
+        V.rows.push({ row: r, stat: st, coinB: coinB });
       });
       V.sel = -1;
       V.lit = -1;
@@ -453,19 +454,19 @@
 
     V.update = function (s) {
       if (!V.root || !s) return;
-      var oh = s.counts.overhauls;
+      /* Vertebrae light on Blueprints earned in this Awakening (log scale), not on how often Overhaul is pressed */
+      var earned = s.tot.blueprintsAw || I.BN.ZERO, eE = earned.l1p();
       var built = !!(I.body && I.body.has ? I.body.has(s, 'spine') : s.built > 5);
       var n = I.body && I.body.vertebrae ? I.body.vertebrae(s) : 0;
-      setText(V.titleNum, fmt(oh, { int: true }));
+      setText(V.titleNum, fmt(earned));
       setText(V.count, n + ' / ' + N + ' lit');
       setHidden(V.unbuilt, built);
       var next = n < N ? B.VERTEBRAE[n] : null;
-      var prevAt = n > 0 ? B.VERTEBRAE[n - 1].at : 0;
+      var prevAt = n > 0 ? I.sim.vertE(s, n - 1) : 0;
       if (next) {
-        setText(V.nextLine, 'Next Vertebra at ' + next.at + ' Overhauls · ' + next.desc);
-        V.nextBar.setFill(clamp01((oh - prevAt) / Math.max(1, next.at - prevAt)));
-        var togo = Math.max(0, next.at - oh);
-        setText(V.nextFoot, togo + (togo === 1 ? ' Overhaul to go' : ' Overhauls to go'));
+        setText(V.nextLine, 'Next Vertebra at ' + fmt(I.BN.pow10(I.sim.vertE(s, n))) + ' Blueprints earned · ' + next.desc);
+        V.nextBar.setFill(clamp01((eE - prevAt) / Math.max(1e-9, I.sim.vertE(s, n) - prevAt)));
+        setText(V.nextFoot, fmt(I.BN.pow10(I.sim.vertE(s, n)).sub(earned)) + ' more Blueprints to go');
       } else {
         setText(V.nextLine, 'Every Vertebra is lit. The column is whole.');
         V.nextBar.setFill(1);
@@ -494,8 +495,8 @@
         V.needScroll = true;
       }
       for (var j = 0; j < N; j++) {
-        var need = B.VERTEBRAE[j].at - oh;
-        setText(V.rows[j].stat, j < n ? 'Lit' : (need === 1 ? '1 Overhaul to go' : need + ' Overhauls to go'));
+        if (V.rows[j].coinB) setText(V.rows[j].coinB, coinText(I.BN.pow10(I.sim.vertE(s, j))));   // the last Vertebrae ask for more in each later Awakening
+        setText(V.rows[j].stat, j < n ? 'Lit' : fmt(I.BN.pow10(I.sim.vertE(s, j)).sub(earned)) + ' Blueprints to go');
       }
       if (V.needScroll && V.list.clientHeight) {
         V.needScroll = false;

@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.3.2 — 2026-12-07
+
+### Changed
+
+- **Vertebrae light on Blueprints earned, not on how often you Overhaul.** A beta tester lit seventeen Vertebrae in a
+  couple of minutes by tapping Overhaul over and over: late in the game the button refills almost at once, and a tiny
+  Overhaul counted the same as a big one. The Spine now measures the Blueprints earned in the current Awakening. A tiny
+  Overhaul pays almost nothing, so spamming no longer helps; a strong run moves the column a long way.
+  - The Spine screen shows "Blueprints earned" and each Vertebra's threshold in Blueprints.
+  - The first fifteen thresholds sit below the Spine's own cost, so they still light the moment it is built; the next
+    two follow shortly after.
+  - The last seven Vertebrae ask for more in each later Awakening (2.5 orders of magnitude per Awaken already made).
+    Later Awakenings are short and rich in Blueprints, and without this they lit all 24 at once and the last Dreams fell
+    in minutes.
+
+### Pacing (simulated attentive player, three seeds)
+
+Unchanged through the first Awaken (12:24–12:35). Lucid at 30:53–31:20, as before. A player who leaves every automation
+at its default reaches the Head at 19:09 and the first Awaken at 26:58 (was 22:14 and 34:29), because their Vertebrae
+no longer depend on how many Overhauls the automation happens to make.
+
+### Saves
+
+Nobody loses a Vertebra. An existing save starts from the Blueprints it has earned, and never below the threshold of the
+last Vertebra its Overhaul count had already lit.
+
 ## v0.3.1 — 2026-12-06
 
 ### Fixed

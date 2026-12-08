@@ -389,8 +389,10 @@
   /* how many Vertebrae are in place: 0 until the Spine is built */
   body.vertebrae = function (s) {
     if (!has(s, SPINE)) return 0;
-    var n = 0, c = s.counts.overhauls;
-    for (var k = 0; k < B.VERTEBRAE.length; k++) if (B.VERTEBRAE[k].at <= c) n++;
+    var n = 0, c = body.spineE(s);
+    for (var k = 0; k < B.VERTEBRAE.length; k++) if (I.sim.vertE(s, k) <= c) n++;
     return n;
   };
+  /* what the Vertebrae are measured on: log10(1 + Blueprints earned in this Awakening) */
+  body.spineE = function (s) { return s.tot.blueprintsAw ? s.tot.blueprintsAw.l1p() : 0; };
 })(globalThis.IDOL = globalThis.IDOL || {});
