@@ -1538,7 +1538,7 @@ section('auto-Overhaul: the goal rule, its guards and its readout (ohRule)');
   ok(toasts0.length === 0 && s.seen['note:oh03'] === 1, 'no Auto-Overhaul now (an Awaken took the Right Arm): the note waits until it is granted again');
   s = mk('goal', { on: false, held: 1e9, gain: 1 }); s.seen['note:oh03'] = 1;
   let toasts = events(['toast'], () => { run(s, 0.2); });
-  ok(toasts.length === 1 && /^Auto-Overhaul now fires when an Overhaul finishes the next part, doubles your Blueprints, or its pace drops\. Change it in the Workshop\.$/.test(toasts[0][1].msg), 'the migration toast, once');
+  ok(toasts.length === 1 && /^Auto-Overhaul now fires when an Overhaul finishes the next part, pays twice what you hold, or its pace drops\. Change it in the Workshop\.$/.test(toasts[0][1].msg), 'the migration toast, once');
   ok(s.seen['note:oh03'] === true, '... and the flag is spent');
   toasts = events(['toast'], () => { run(s, 0.5); });
   eq(toasts.length, 0, '... never again');
@@ -1863,6 +1863,174 @@ section('auto-Overhaul never stalls while saving for a part (the shipped rule ag
   ok(pk.stats.bpPeak === 0, 'the run\'s best Blueprint rate is not recorded during an Overwind');
   for (let k = 0; k < 60; k++) I.sim.step(pk, 0.05);
   ok(pk.stats.bpPeak > 0, 'and is recorded again once it ends');
+}
+
+/* ====================================================================== */
+section('ohRule opts.asIf, ohRule conds, L.bpOutlook');
+{
+  const reachBpPow = B.REACH_BP_POW; B.REACH_BP_POW = 0;
+  const eFor = g => B.OVERHAUL_AT_E + B.BP_DIV * Math.log10(g);
+  const mk = (mode, o) => {
+    o = o || {};
+    const s = fresh(); s.built = o.built === undefined ? 4 : o.built; s.res.reach = BN.from('1e12');
+    I.act(s, { k: 'setAuto', key: 'overhaul', patch: { on: o.on !== false, mode, value: o.value === undefined ? 2 : o.value } });
+    s.res.blueprints = BN.from(o.held || 0);
+    s.tot.ticksOverhaul = BN.pow10(eFor(o.gain || 1)); s.time.overhaul = o.clock === undefined ? 5 : o.clock;
+    if (o.peak) s.stats.bpPeak = Math.log10(1 + o.peak * 1000);
+    I.dirty(s);
+    return s;
+  };
+  const cond = (r, id) => r.conds.find(c => c.id === id);
+  const OLD = ['mode', 'state', 'due', 'gain', 'held', 'value', 'firesAt', 'firesWhy', 'partName', 'pace', 'paceIn', 'timeLeft', 'clock', 'usual', 'long'];
+  const snapOf = r => JSON.stringify(OLD.map(k => [k, r[k] === null || r[k] === undefined ? null : (r[k] instanceof BN ? r[k].toJSON() : r[k])]));
+
+  // the default call is unchanged: documented fields in several states, hand-derived
+  let s = mk('goal', { held: 5, gain: 1 }), r = L.ohRule(s);
+  eq(snapOf(r), snapOf(L.ohRule(s, {})), 'ohRule(s, {}) equals ohRule(s)');
+  eq(snapOf(r), snapOf(L.ohRule(s, { asIf: false })), 'ohRule(s, {asIf:false}) equals ohRule(s)');
+  ok(r.state === 'wait' && !r.due && r.firesWhy === 'double' && r.firesAt.eq(10) && r.partName === B.PARTS[4].name && r.pace === null && r.paceIn === B.AUTO_OH_PACE_MIN - 5 && r.timeLeft === null && r.clock === 5 && r.usual === null && r.long === false && r.mode === 'goal' && r.value === 2, 'goal wait: every documented field as before');
+  s = mk('goal', { held: 150000, gain: 49000 }); r = L.ohRule(s);
+  ok(r.firesWhy === 'part' && r.firesAt.eq(B.PARTS[4].cost - 150000) && !r.due, 'goal part: firesAt/firesWhy as before');
+  s = mk('gain', { held: 100, gain: 250, value: 3, built: 6 }); r = L.ohRule(s);
+  ok(r.firesWhy === 'gain' && r.firesAt.eq(300) && !r.due && r.paceIn === null && r.pace === null, 'gain: as before');
+  s = mk('time', { value: 300, clock: 100, gain: 5, held: 7 }); r = L.ohRule(s);
+  ok(r.firesAt === null && r.firesWhy === null && r.timeLeft === 200 && !r.due, 'time: as before');
+  s = mk('time', { value: 300, clock: 100, gain: 5, held: 7, on: false }); r = L.ohRule(s);
+  ok(r.state === 'off' && r.timeLeft === 200, 'switch off: state off, but the fields are still filled');
+  ok(L.ohRule(mk('time')).conds.length === 0 && L.ohRule(mk('gain')).conds.length === 0, 'conds is [] outside goal mode');
+  ok(Array.isArray(L.ohRule(mk('goal', { on: false })).conds) && L.ohRule(mk('goal', { on: false })).conds.length === 3, 'conds is filled in goal mode even with the switch off');
+
+  // asIf matches the switch being on, per mode and in a spread of situations
+  const cases = [
+    ['goal', { held: 5, gain: 1 }], ['goal', { held: 250000, gain: 600000 }], ['goal', { held: 1e9, gain: 1000, clock: 130, peak: 1000 }],
+    ['goal', { held: 1e9, gain: 1000, clock: 100, peak: 1000 }], ['goal', { held: 100, gain: 150, built: 6 }], ['goal', { built: 7, held: 3, gain: 9 }],
+    ['gain', { held: 100, gain: 250, value: 3, built: 6 }], ['gain', { held: 100, gain: 250, value: 2, built: 6 }],
+    ['time', { value: 300, clock: 100, gain: 5, held: 7 }], ['time', { value: 300, clock: 400, gain: 5, held: 7 }]
+  ];
+  cases.forEach(([mode, o]) => {
+    const on = mk(mode, o), off = mk(mode, Object.assign({}, o, { on: false }));
+    const a = L.ohRule(on), b = L.ohRule(off, { asIf: true });
+    eq(snapOf(b), snapOf(a), `asIf with the switch off == switch on (${mode} ${JSON.stringify(o)})`);
+    eq(JSON.stringify(b.conds.map(c => [c.id, c.met])), JSON.stringify(a.conds.map(c => [c.id, c.met])), `asIf conds == switch on (${mode})`);
+    eq(L.ohRule(off).state, 'off', `without asIf the same state stays off (${mode})`);
+    eq(snapOf(L.ohRule(on, { asIf: true })), snapOf(a), `asIf on an already-on rule changes nothing (${mode})`);
+  });
+
+  // special states under asIf
+  const asif = s => L.ohRule(s, { asIf: true });
+  s = mk('goal', { on: false, built: 3 }); eq(asif(s).state, 'off', 'asIf: no Reach grant (built 3) still reads off');
+  s = mk('goal', { on: false }); s.res.reach = BN.ZERO; I.dirty(s); eq(asif(s).state, 'off', 'asIf: no Reach still reads off');
+  s = mk('goal', { on: false }); s.journeys.active = 'j1'; I.dirty(s); eq(asif(s).state, 'journey', 'asIf: journey');
+  s = mk('goal', { on: false, clock: 0.2 }); eq(asif(s).state, 'early', 'asIf: early');
+  s = mk('goal', { on: false }); s.tot.ticksOverhaul = BN.pow10(31); eq(asif(s).state, 'locked', 'asIf: locked');
+  s = mk('goal', { on: false, built: 7 }); s.res.ticks = BN.pow10(B.CAP_E); I.dirty(s); eq(asif(s).state, 'cap', 'asIf: cap');
+  s = mk('goal', { on: false, held: 5, gain: 1 }); eq(asif(s).state, 'wait', 'asIf: wait');
+  s = mk('goal', { on: false, held: 5, gain: 100 }); r = asif(s); ok(r.state === 'due' && r.due, 'asIf: due (switch off)');
+  s.overwind = { charge: 0, hold: 0, active: 4 }; I.dirty(s); r = asif(s);
+  ok(r.state === 'overwind' && !r.due, 'asIf: overwind while one runs');
+  const engineN = s.counts.overhauls; for (let k = 0; k < 20; k++) I.sim.step(s, 0.05);
+  eq(s.counts.overhauls, engineN, 'asIf never makes the engine fire: the switch is still off');
+
+  // conds: a part-finishing case (Legs cost, hold part of it)
+  const cost4 = B.PARTS[4].cost;
+  s = mk('goal', { held: cost4 - 40000, gain: 49000 }); r = L.ohRule(s);
+  let c = cond(r, 'part');
+  ok(c.met && c.pays.eq(49000) && c.needs.eq(40000), 'part met: pays 49000 against a 40000 shortfall');
+  ok(c.partName === B.PARTS[4].name, 'part cond names the part');
+  ok(r.due && r.firesWhy, 'part case is due');
+  s = mk('goal', { held: cost4 - 60000, gain: 49000 }); r = L.ohRule(s); c = cond(r, 'part');
+  ok(!c.met && c.needs.eq(60000) && c.pays.eq(49000), 'part unmet: pays 49000, needs the 60000 shortfall');
+  ok(!cond(r, 'double').met && cond(r, 'double').needs.eq(2 * (cost4 - 60000)), 'double unmet: needs 2 x held');
+  // a doubling case
+  s = mk('goal', { held: 500, gain: 1000, built: 4 }); r = L.ohRule(s);
+  ok(cond(r, 'double').met && cond(r, 'double').needs.eq(1000), 'double met at exactly 2 x held');
+  ok(!cond(r, 'part').met && cond(r, 'part').needs.eq(cost4 - 500), 'part not met in the doubling case');
+  s = mk('goal', { held: 0, gain: 1 }); r = L.ohRule(s);
+  ok(cond(r, 'double').needs.eq(1), 'double needs at least 1 with nothing held');
+  // no Spine left to build
+  s = mk('goal', { held: 100, gain: 250, built: B.PARTS.length }); r = L.ohRule(s);
+  c = cond(r, 'part');
+  ok(!c.met && c.needs === null && c.partName === null, 'no part left: part cond unmet, needs null, no partName');
+  ok(c.pays.eq(250), 'no part left: pays still reported');
+  ok(cond(r, 'double').met && r.due, 'no part left: the doubling still fires');
+  s = mk('goal', { held: cost4 + 5, gain: 1 }); c = cond(L.ohRule(s), 'part');
+  ok(!c.met && c.needs === null, 'part already affordable: needs null, not met');
+  // a pace case, before and after the 2-minute mark
+  s = mk('goal', { held: 1e9, gain: 1000, clock: 60, peak: 1000 }); r = L.ohRule(s); c = cond(r, 'pace');
+  ok(!c.armed && !c.met && c.min === B.AUTO_OH_PACE_MIN && c.frac === B.AUTO_OH_PACE_FRAC && c.clock === 60, 'pace before 2 min: not armed, not met, carries min/frac/clock');
+  ok(Math.abs(c.pace - (1000 * 60 / 60) / 1000) < 1e-9 && c.pace === r.pace, 'pace before 2 min: pace is still reported (1000/min over best 1000 = 1)');
+  ok(!r.due, 'pace before 2 min: not due');
+  s = mk('goal', { held: 1e9, gain: 1000, clock: 100, peak: 1000 }); r = L.ohRule(s); c = cond(r, 'pace');
+  ok(!c.armed && !c.met, 'pace at 100 s (rate 600/min = 60% of best): below the line but not armed, not met');
+  s = mk('goal', { held: 1e9, gain: 1000, clock: 130, peak: 1000 }); r = L.ohRule(s); c = cond(r, 'pace');
+  ok(c.armed && c.met && Math.abs(c.pace - (1000 * 60 / 130) / 1000) < 1e-6 && r.due, 'pace after 2 min: armed, met, due, 46%');
+  s = mk('goal', { held: 1e9, gain: 1000, clock: 130, peak: 500 }); c = cond(L.ohRule(s), 'pace');
+  ok(c.armed && !c.met, 'pace above the line: armed, not met');
+  s = mk('goal', { held: 1e9, gain: 1000, clock: 130, peak: 0 }); r = L.ohRule(s); c = cond(r, 'pace');
+  ok(c.armed && !c.met && c.pace === null, 'no best yet: pace null, not met');
+  ok(c.clock === 130, 'clock carried');
+
+  // bpOutlook, hand-computed
+  const K = Math.pow(10, B.BP_DIV * Math.log10(1.1));
+  ok(Math.abs(K - Math.pow(1.1, 0) * Math.pow(10, 30 * 0.04139268515822508)) / K < 1e-12, 'stepK formula sanity');
+  s = mk('goal', { held: 0, gain: 1000, clock: 130, peak: 1000 }); let o = L.bpOutlook(s);
+  ok(o.can && o.gain.eq(1000), 'outlook: can, gain 1000');
+  nearBN(o.rate, 1000 * 60 / 130, 1e-6, 'outlook: rate = gain x 60 / clock');
+  nearBN(o.peak, 1000, 1e-6, 'outlook: peak is the recorded best');
+  ok(Math.abs(o.pace - 60 / 130) < 1e-6, 'outlook: pace = rate / peak');
+  ok(o.past, 'outlook: 46% at 130 s is past');
+  ok(Math.abs(o.stepK - K) / K < 1e-12 && K > 17.4 && K < 17.5, 'outlook: stepK from BP_DIV (~17.45)');
+  const tps = I.sim.rate(s, 'main');
+  if (tps.m !== 0) {
+    const want = s.tot.ticksOverhaul.mul(K - 1).div(tps);
+    if (want.lt(86400)) ok(Math.abs(o.stepSecs - want.toNumber()) / want.toNumber() < 1e-9, 'outlook: stepSecs = (K-1) x Ticks / rate'); else eq(o.stepSecs, null, 'outlook: a day or more -> null');
+  } else eq(o.stepSecs, null, 'outlook: no income -> null stepSecs');
+  // a live income so stepSecs has a hand-computed value: Ticks this run = 1e40 x 10^(30 x ...) with a known rate
+  s = mk('goal', { held: 0, gain: 1000, clock: 130, peak: 1000 });
+  const realRate = I.sim.rate; 
+  I.sim.rate = (st, t) => BN.from('1e128');           // 1e128 Ticks/s against a 1e130-Tick run
+  o = L.bpOutlook(s);
+  const T = s.tot.ticksOverhaul; const hand = (K - 1) * Math.pow(10, T.log10() - 128);
+  ok(Math.abs(o.stepSecs - hand) / hand < 1e-9, `outlook: stepSecs hand-computed at 1e128 Ticks/s (~1646 s) (got ${o.stepSecs}, want ${hand})`);
+  I.sim.rate = (st, t) => BN.from('1e120');           // far too slow: not within a day
+  eq(L.bpOutlook(s).stepSecs, null, 'outlook: a day or more -> null');
+  I.sim.rate = (st, t) => BN.ZERO;
+  eq(L.bpOutlook(s).stepSecs, null, 'outlook: no income -> null');
+  I.sim.rate = realRate;
+  // the 80% boundary and the 2-minute mark
+  const edge = (clock, gain, peak) => L.bpOutlook(mk('goal', { held: 0, gain, clock, peak })).past;
+  // rate = gain x 60 / clock; with gain 800, clock 60 -> 800/min; peak 1000 -> exactly 80% (not below)
+  ok(!edge(120, 1600, 1000), 'past: exactly 80% is not past');
+  ok(edge(120, 1599, 1000), 'past: just under 80% is past');
+  ok(!edge(119, 100, 1000), 'past: before the 2-minute mark is never past');
+  ok(edge(120, 100, 1000), 'past: at the 2-minute mark it can be');
+  ok(!L.bpOutlook(mk('goal', { held: 0, gain: 100, clock: 130, peak: 0 })).past, 'past: no best yet -> false');
+  o = L.bpOutlook(mk('goal', { held: 0, gain: 100, clock: 130, peak: 0 }));
+  ok(o.pace === null && o.peak.eq(o.rate) && o.pace === L.ohRule(mk('goal', { held: 0, gain: 100, clock: 130, peak: 0 })).pace, 'outlook: no recorded best -> pace null (as ohRule), peak falls back to the rate');
+  s = mk('goal', { held: 0, gain: 1 }); s.tot.ticksOverhaul = BN.pow10(39.9); I.dirty(s); o = L.bpOutlook(s);
+  ok(!o.can && o.gain.isZero() && o.rate.isZero() && !o.past && o.stepSecs === null, 'outlook: can=false below 1e40, gain/rate zero');
+  s = mk('goal', { held: 0, gain: 1, clock: 0.5 }); o = L.bpOutlook(s);
+  ok(o.can && o.rate.isZero(), 'outlook: rate is zero in the first second (as L.bpRate)');
+  ok(o.rate.eq(L.bpRate(s)) && o.peak.eq(L.bpPeak(s)) || o.peak.eq(o.rate), 'outlook: rate matches L.bpRate');
+  s = mk('goal', { held: 0, gain: 1000, clock: 130, peak: 300 }); o = L.bpOutlook(s);
+  ok(o.peak.gte(o.rate) && o.pace <= 1 + 1e-12 && !o.past, 'outlook: a rate above the recorded best lifts peak, pace caps at 1');
+  s = mk('goal', { held: 0, gain: 1000, clock: 130, peak: 1000 }); s.tot.ticksOverhaul = BN.pow10(eFor(1000)); I.dirty(s);
+  o = L.bpOutlook(s); r = L.ohRule(s);
+  ok(o.past === cond(r, 'pace').met, 'outlook.past agrees with the rule\'s pace condition');
+  ok(Math.abs(o.pace - r.pace) < 1e-9, 'outlook.pace agrees with ohRule.pace');
+
+  // cheap enough for 8 Hz
+  s = mk('goal', { held: 123456, gain: 98765, clock: 300, peak: 5000 });
+  let t0 = process.hrtime.bigint();
+  for (let k = 0; k < 10000; k++) { L.ohRule(s); L.ohRule(s, { asIf: true }); }
+  let ms = Number(process.hrtime.bigint() - t0) / 1e6;
+  ok(ms < 1000, `20000 ohRule calls in ${ms.toFixed(0)} ms`);
+  t0 = process.hrtime.bigint();
+  for (let k = 0; k < 10000; k++) L.bpOutlook(s);
+  ms = Number(process.hrtime.bigint() - t0) / 1e6;
+  ok(ms < 1000, `10000 bpOutlook calls in ${ms.toFixed(0)} ms`);
+
+  B.REACH_BP_POW = reachBpPow;
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

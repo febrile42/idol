@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.3.4 — 2026-12-08
+
+### Changed
+
+- **The Overhaul card says what a payout is.** Blueprints are not earned over time: an Overhaul pays one lump sum, set by
+  the Ticks of the run. The card now reads "Overhaul now: +50.6M Blueprints, paid at once." The per-minute figure under it
+  ("That is 872K per minute of this run · best this run 1.91M/min") is that lump divided by the run's length, so once the
+  run's Ticks stop growing fast it only falls. When it has fallen below 80% of the run's best, the card says so: "This run
+  is past its best pace (46% of best)." The growth line says how far the Ticks must grow for a 10% bigger payout.
+- **Auto-Overhaul's default mode is now called Pace.** The modes read Pace · Gain × · Seconds, and the Workshop row
+  explains all three, the chosen one lit. The Pace rule fires when an Overhaul would finish the next part or pay twice the
+  Blueprints you hold, or, after 2 minutes, when Blueprints/min drops below 80% of the run's best.
+- **The readout shows what the rule would do even when it is switched off.** One line per trigger, with live numbers and
+  the met ones ticked: "Off. It would Overhaul now: the pace is below 80%." The mode explanations and the readout now
+  sit directly under the mode buttons, so on a small phone the Pace rule is on the first screen.
+
+No balance or rule change: auto-Overhaul fires exactly when it did. Saves are unaffected.
+
 ## v0.3.3 — 2026-12-07
 
 ### Fixed

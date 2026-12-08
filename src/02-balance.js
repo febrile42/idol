@@ -95,7 +95,7 @@
   B.AUTO_GLOBAL_COST = { bell: 25, ratchet: 50, oil: 100, esc: 200 }; // Cogs, by global id
   B.AUTO_INTERVAL = 0.25;     // seconds between auto-buyer passes before Grip (x M.autoInt), floor = one sim step
   /* auto-Overhaul rule (CONTRACT section 6, "Auto-Overhaul"): the default 'goal' mode fires when the gain finishes the next part,
-     doubles the Blueprints held (AUTO_OH_DOUBLE x), or, once the run is AUTO_OH_PACE_MIN s old, Blueprints/min has fallen below
+     pays AUTO_OH_DOUBLE x the Blueprints held, or, once the run is AUTO_OH_PACE_MIN s old, Blueprints/min has fallen below
      AUTO_OH_PACE_FRAC of this run's best. Time mode never goes under AUTO_OH_TIME_MIN s. The readout calls a wait "long" past
      AUTO_OH_LONG x the median of the last AUTO_OH_RUNS auto-Overhaul run lengths (needs AUTO_OH_USUAL_MIN of them). */
   B.AUTO_OH_DOUBLE = 2;
