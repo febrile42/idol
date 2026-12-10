@@ -762,9 +762,14 @@
     dom.root.classList.remove('am-in'); void dom.root.offsetWidth; dom.root.classList.add('am-in');
     mountPartView(dom, id);
     ui.panels.automaton.update(s);
+    partNavOn();
   }
+  /* Back (button or swipe) from a part screen goes up to the Automaton hub */
+  function partNavOn() { if (!P.navE && ui.navPush && P.shown !== false) P.navE = ui.navPush('part', function () { P.navE = null; closePart(); }); }
+  function partNavOff() { if (P.navE && ui.navDrop) { var e = P.navE; P.navE = null; ui.navDrop(e); } }
   function closePart() {
     if (P.view === 'hub') return;
+    partNavOff();
     P.view = 'hub'; P.part = null;
     setView('main');
     P.partWrap.hidden = true;
@@ -960,11 +965,12 @@
     },
     onShow: function () {
       P.shown = true;
-      if (P.view === 'part' && P.part) setView(P.part);
+      if (P.view === 'part' && P.part) { setView(P.part); partNavOn(); }
       if (P.mounted && P.view === 'hub') { P.hub.lastKey = ''; startLoop(); }
     },
     onHide: function () {
       P.shown = false;
+      partNavOff();                      // the part screen stays as it was, but Back now belongs to the tab
       stopLoop();
       setView('main');
     },

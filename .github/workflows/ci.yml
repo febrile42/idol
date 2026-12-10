@@ -52,6 +52,9 @@ jobs:
           cp dist/idol.html deploy/public/index.html
           node tools/check-pwa.js
 
+      - name: Back button goes up one layer
+        run: node tools/check-back.js
+
   # main -> https://idol.joshgister.com (Worker "idol", one static asset).
   # Skipped, not failed, while the repo has no CLOUDFLARE_API_TOKEN secret.
   deploy:

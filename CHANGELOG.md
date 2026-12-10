@@ -10,6 +10,11 @@
 - **It plays with no connection.** Once it has loaded on a device, the game opens and runs offline; a new release is
   picked up the next time it opens with a connection.
 
+- **The Back button and the back swipe go up one layer.** From a body part's screen (the Lungs, say) Back returns to the
+  Automaton; from the Automaton, Workshop, Menagerie or More it returns to the Mechanism; with a sheet open it closes the
+  sheet. Only from the Mechanism with nothing open does Back leave the game. It works the same in the browser and in the
+  installed app.
+
 The installed app uses the same save as the browser on that device. The game itself is still one self-contained HTML
 file; the app manifest, icons and a small service worker sit beside it on the server.
 
