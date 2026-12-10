@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.4 — 2026-12-09
+
+### New
+
+- **idol can be installed as an app.** On Android, open idol.joshgister.com in Chrome and choose "Install app" or
+  "Add to Home screen" from the browser's menu, or use the new Install button under More → Settings → App. It gets its
+  own icon (a brass gear on the workbench), opens full screen without the browser's bars, and stays in portrait.
+- **It plays with no connection.** Once it has loaded on a device, the game opens and runs offline; a new release is
+  picked up the next time it opens with a connection.
+
+The installed app uses the same save as the browser on that device. The game itself is still one self-contained HTML
+file; the app manifest, icons and a small service worker sit beside it on the server.
+
 ## v0.3.4 — 2026-12-08
 
 ### Changed

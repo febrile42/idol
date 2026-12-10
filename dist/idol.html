@@ -4782,7 +4782,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 /* idol — the release version, shown in Settings and the dev benchmark. Bump with each tagged release. */
 (function (I) {
   'use strict';
-  I.VERSION = '0.3.4';
+  I.VERSION = '0.4';
 })(globalThis.IDOL = globalThis.IDOL || {});
 
 ;
@@ -21343,6 +21343,36 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     acts.appendChild(btn('Import save', '', openImport));
     keep.appendChild(acts);
 
+    /* App: install to the home screen (only when the game is opened from a web server, see 98-pwa.js) */
+    if (I.pwa && (location.protocol === 'https:' || location.protocol === 'http:')) {
+      var appCard = card(root, 'App');
+      var aRow = el('div', 'row st-row');
+      var aText = el('div', 'st-text');
+      aText.appendChild(el('div', 'st-label', 'Install idol'));
+      var aDesc = el('div', 'st-desc', '');
+      aText.appendChild(aDesc);
+      aRow.appendChild(aText);
+      var aBtn = btn('Install', 'primary', function () {
+        if (!I.pwa.install) return;
+        I.pwa.install().then(function (outcome) {
+          if (outcome === 'accepted') toast('Installing idol');
+          else if (outcome === 'unavailable') toast('Use your browser\'s menu: Add to Home screen');
+          syncApp();
+        });
+      }, 'st-install');
+      aRow.appendChild(aBtn);
+      appCard.appendChild(aRow);
+      var syncApp = function () {
+        var P = I.pwa;
+        aBtn.hidden = !(P.available && !P.installed);
+        aDesc.textContent = P.installed ? 'Installed. It runs full screen and keeps this device\'s save.'
+          : P.available ? 'Add it to your home screen. It runs full screen' + (P.offlineReady ? ' and plays with no connection.' : '.')
+          : 'In your browser\'s menu choose "Add to Home screen" or "Install app".' + (P.offlineReady ? ' Once loaded it plays with no connection.' : '');
+      };
+      syncApp();
+      if (I.on) I.on('pwa', syncApp);
+    }
+
     /* Danger */
     var danger = card(root, 'Start over');
     var dRow = el('div', 'row st-row');
@@ -21549,6 +21579,57 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   if (I.on) {
     I.on('dev', function () {
       try { openWorkbench(); } catch (e) { say('dev', e); }
+    });
+  }
+})(globalThis.IDOL = globalThis.IDOL || {});
+
+;
+/* 98-pwa.js */
+/* idol — installable app (PWA). The game is one self-contained file and stays that way: when it is opened from a
+   web server (https, or localhost) this adds the manifest link and registers the service worker that sit beside it;
+   opened as a plain file it does nothing and requests nothing. Exposes I.pwa for the Settings screen. */
+(function (I) {
+  'use strict';
+  var P = I.pwa = { available: false, installed: false, prompt: null, offlineReady: false };
+  if (typeof window === 'undefined' || typeof document === 'undefined' || typeof location === 'undefined') return;
+  var served = location.protocol === 'https:' || (location.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname));
+  if (!served) return;
+
+  function link(rel, href, extra) {
+    var l = document.createElement('link');
+    l.rel = rel; l.href = href;
+    if (extra) for (var k in extra) l.setAttribute(k, extra[k]);
+    document.head.appendChild(l);
+  }
+  link('manifest', 'manifest.webmanifest');
+  link('apple-touch-icon', 'apple-touch-icon.png');
+
+  P.installed = !!((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true);
+
+  /* Chrome and Edge on Android and desktop hand over the install prompt; keep it for the Settings button */
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    P.prompt = e; P.available = true;
+    if (I.emit) I.emit('pwa', { type: 'available' });
+  });
+  window.addEventListener('appinstalled', function () {
+    P.prompt = null; P.available = false; P.installed = true;
+    if (I.emit) I.emit('pwa', { type: 'installed' });
+  });
+  /* ask the browser to install. Resolves to 'accepted', 'dismissed' or 'unavailable'. */
+  P.install = function () {
+    var p = P.prompt;
+    if (!p) return Promise.resolve('unavailable');
+    P.prompt = null; P.available = false;
+    try { p.prompt(); } catch (e) { return Promise.resolve('unavailable'); }
+    return (p.userChoice || Promise.resolve({ outcome: 'dismissed' })).then(function (c) { return (c && c.outcome) || 'dismissed'; });
+  };
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; })
+        .then(function () { P.offlineReady = true; if (I.emit) I.emit('pwa', { type: 'offline' }); })
+        .catch(function () { /* private mode or blocked: the game still plays online */ });
     });
   }
 })(globalThis.IDOL = globalThis.IDOL || {});

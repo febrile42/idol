@@ -12,6 +12,8 @@ Live: https://idol.joshgister.com
 - `CONTRACT.md` — state shape, formulas, module APIs. `PACING.md` — measured milestone times.
 - `tools/` — Node tests, the headless pacing bot, browser smoke test and profiling scripts.
 - `deploy/` — the static-asset Worker config. Only `deploy/public/` is uploaded.
+  Beside the game it holds the app manifest, the icons (drawn by `tools/make-icons.js`) and `sw.js`, the service worker
+  that makes it installable and playable offline. `src/98-pwa.js` links them in only when the file is served over http(s).
 
 ## Working on it
 

@@ -384,6 +384,36 @@
     acts.appendChild(btn('Import save', '', openImport));
     keep.appendChild(acts);
 
+    /* App: install to the home screen (only when the game is opened from a web server, see 98-pwa.js) */
+    if (I.pwa && (location.protocol === 'https:' || location.protocol === 'http:')) {
+      var appCard = card(root, 'App');
+      var aRow = el('div', 'row st-row');
+      var aText = el('div', 'st-text');
+      aText.appendChild(el('div', 'st-label', 'Install idol'));
+      var aDesc = el('div', 'st-desc', '');
+      aText.appendChild(aDesc);
+      aRow.appendChild(aText);
+      var aBtn = btn('Install', 'primary', function () {
+        if (!I.pwa.install) return;
+        I.pwa.install().then(function (outcome) {
+          if (outcome === 'accepted') toast('Installing idol');
+          else if (outcome === 'unavailable') toast('Use your browser\'s menu: Add to Home screen');
+          syncApp();
+        });
+      }, 'st-install');
+      aRow.appendChild(aBtn);
+      appCard.appendChild(aRow);
+      var syncApp = function () {
+        var P = I.pwa;
+        aBtn.hidden = !(P.available && !P.installed);
+        aDesc.textContent = P.installed ? 'Installed. It runs full screen and keeps this device\'s save.'
+          : P.available ? 'Add it to your home screen. It runs full screen' + (P.offlineReady ? ' and plays with no connection.' : '.')
+          : 'In your browser\'s menu choose "Add to Home screen" or "Install app".' + (P.offlineReady ? ' Once loaded it plays with no connection.' : '');
+      };
+      syncApp();
+      if (I.on) I.on('pwa', syncApp);
+    }
+
     /* Danger */
     var danger = card(root, 'Start over');
     var dRow = el('div', 'row st-row');
