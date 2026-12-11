@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.2 — 2026-12-11
+
+### Changed
+
+- **Short absences no longer open the "While you were away" card.** Coming back after less than five minutes (switching
+  apps and back) now shows one passing line, for example "Away 45s: +1.2e30 Ticks", with any Rewinds and Overhauls the
+  automation made. The full card still appears after five minutes or more. What is earned while away is unchanged.
+
 ## v0.4.1 — 2026-12-11
 
 ### New

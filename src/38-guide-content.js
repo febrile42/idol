@@ -1242,7 +1242,7 @@
           s.autoOwn.gears.some(Boolean) || Object.keys(s.autoOwn.globals).some(function (k) { return s.autoOwn.globals[k]; });
       };
       return [
-        para(function () { return 'While the game is closed, nothing runs. When you come back, it works out what the mechanism would have earned and plays that time through at once; a card, "While you were away", shows what you gained.'; }),
+        para(function () { return 'While the game is closed, nothing runs. When you come back, it works out what the mechanism would have earned and plays that time through at once. Under ' + F(B.AWAY_CARD_SECS / 60) + ' minutes away gets one passing line; longer shows a card, "While you were away".'; }),
         para(function () {
           var extra = [];
           var ld = lungsDef(), md = mindDef();

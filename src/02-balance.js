@@ -10,6 +10,7 @@
   B.STEP = 0.05;              // fixed sim step, seconds
   B.CAP_E = 308.2553;         // log10(1.8e308): Ticks hard cap until Lucid
   B.OFFLINE_HOURS = 8;
+  B.AWAY_CARD_SECS = 300;     // absences shorter than this get a passing line instead of the full card
   B.OFFLINE_STEPS = 1200;     // max sim steps used for an offline catch-up
 
   /* ---------- cascade engine (shared by every train) ---------- */
