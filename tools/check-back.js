@@ -44,6 +44,26 @@ const path = require('path'); const { chromium } = require('playwright');
   // rapid presses
   await tapTab('automaton'); await openPart('lungs'); await p.evaluate(() => { history.back(); history.back(); }); await p.waitForTimeout(600); s = await st();
   ok(s.tab === 'mech' && s.part === 'main' && s.depth === 0, 'two quick Backs unwind both layers (' + JSON.stringify(s) + ')');
+  // the Guide: a topic is a sheet, so Back closes it first and then leaves the tab
+  const sheet = () => p.evaluate(() => !!document.querySelector('.modal-ov:not(.out) .gd-modal'));
+  await tapTab('more'); await p.evaluate(() => IDOL.ui.go('more', 'guide')); await p.waitForTimeout(300);
+  await p.evaluate(() => document.querySelector('.gd-row[data-topic="gains"]').click()); await p.waitForTimeout(400);
+  s = await st(); ok(s.tab === 'more' && s.depth === 2 && await sheet(), 'Guide: a topic opened from the list is a second layer (' + JSON.stringify(s) + ')');
+  await back(); s = await st(); ok(s.tab === 'more' && s.depth === 1 && !(await sheet()), 'Guide: Back closes the topic and stays on the Guide');
+  await back(); s = await st(); ok(s.tab === 'mech' && s.depth === 0, 'Guide: the next Back leaves the More tab');
+  await tapTab('more'); await p.evaluate(() => IDOL.ui.guide.open('gains')); await p.waitForTimeout(400);
+  await p.evaluate(() => IDOL.ui.guide.open('rewind')); await p.waitForTimeout(300); s = await st();
+  ok(s.depth === 2 && await sheet() && await p.evaluate(() => document.querySelector('.gd-title').textContent === IDOL.GUIDE.topics.find(t => t.id === 'rewind').title), 'Guide: opening another topic swaps it in place without a new layer (' + s.depth + ')');
+  await p.evaluate(() => document.querySelector('.gd-modal .modal-x').click()); await p.waitForTimeout(400);
+  s = await st(); ok(s.tab === 'more' && s.depth === 1 && !(await sheet()), 'Guide: closing a topic with its X gives the entry back (' + s.depth + ')');
+  await tapTab('mech'); await p.waitForTimeout(250);
+  await tapTab('automaton'); await openPart('lungs'); await p.evaluate(() => IDOL.ui.guide.open('lungs')); await p.waitForTimeout(400); s = await st();
+  ok(s.part === 'lungs' && s.depth === 3 && await sheet(), 'Guide: a help button on the Lungs opens the topic over the Lungs (' + JSON.stringify(s) + ')');
+  await back(); s = await st(); ok(s.part === 'lungs' && s.depth === 2 && !(await sheet()), 'Guide: Back returns to the Lungs screen');
+  await p.evaluate(() => IDOL.ui.guide.open('lungs')); await p.waitForTimeout(400);
+  await p.evaluate(() => { history.back(); history.back(); }); await p.waitForTimeout(700); s = await st();
+  ok(!(await sheet()) && s.part === 'main' && s.tab === 'automaton' && s.depth === 1, 'Guide: two quick Backs close the topic and the part screen (' + JSON.stringify(s) + ')');
+  await back(); s = await st(); ok(s.tab === 'mech' && s.depth === 0, 'Guide: and one more reaches the Mechanism');
   ok(errs.length === 0, 'no console errors ' + JSON.stringify(errs.slice(0, 3)));
   await b.close(); console.log(fails ? 'back: ' + fails + ' check(s) FAILED' : 'back: all checks passed'); process.exit(fails ? 1 : 0);
 })();

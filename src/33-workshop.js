@@ -725,7 +725,7 @@
         '<div class="ws-mw-seal-txt"><div class="ws-mw-seal-t">Sealed</div>' +
         '<div class="ws-mw-seal-s">Raise <b>Tempered Mainspring</b> to level <b class="num ws-mw-at"></b> to open the Masterworks.</div>' +
         '<div class="ws-mw-seal-bar"><i></i></div><div class="ws-mw-seal-v num"></div></div></div>' +
-      '<p class="ws-mw-text">Repeatable, with no ceiling. Each level costs a thousandfold more Cogs than the last.</p>' +
+      '<p class="ws-mw-text">Repeatable, with no ceiling. Each level costs ×' + fmt(B.MASTERWORKS && B.MASTERWORKS[0] ? B.MASTERWORKS[0].growth : 0) + ' the Cogs of the last.</p>' +
       '<div class="ws-grid ws-mw-grid"></div>';
     R.mw = wrap;
     R.mwSeal = wrap.querySelector('.ws-mw-seal');
