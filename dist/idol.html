@@ -2734,11 +2734,15 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 .ws-swap > .is-off { visibility: hidden; pointer-events: none; }
 .ws-rw-main, .ws-rw-sub { min-height: 21px; }
 
-/* the Moth's allowance (train auto-buyer) */
+/* the Moth, directed: trains it feeds and the reserve rule */
 .ws-moth { margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(217, 164, 65, 0.22); }
 .ws-moth-k { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: rgba(243, 233, 210, 0.55); margin-bottom: 7px; }
-.ws-moth-chips > .ws-chip { flex: 1 1 0; min-height: 44px; }
-.ws-moth-line { margin: 8px 0 0; min-height: 54px; font-size: 12px; line-height: 1.5; color: rgba(243, 233, 210, 0.78); }
+.ws-moth-chips { flex-wrap: wrap; min-height: 44px; }
+.ws-moth-chips > .ws-chip { flex: 1 1 28%; min-height: 44px; }
+.ws-moth-chips > .ws-chip[hidden] { display: none; }
+.ws-moth-res { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; margin-top: 10px; padding: 0; background: none; border: 0; color: var(--ivory, #f3e9d2); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.ws-moth-res-t { flex: 1 1 auto; }
+.ws-moth-line { margin: 4px 0 0; min-height: 54px; font-size: 12px; line-height: 1.5; color: rgba(243, 233, 210, 0.78); }
 
 /* 34-automaton.css */
 /* idol — Automaton tab styles. Lane: panel-automaton. Tokens from 30-base.css; everything is prefixed .am-. */
@@ -3149,6 +3153,11 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 .am-oh-next.is-pay { color: var(--c-blueprints, #5aa9ff); font-weight: 600; }
 .am-oh-grow { margin: 0 0 10px; min-height: 34px; line-height: 1.4; }   /* two lines at 360 px: "The payout grows 10% ... ×17.45." or "The next one comes at N Ticks." */
 .am-oh-led1, .am-oh-led2 { display: block; min-height: 17px; }
+
+/* per-train switch for the Moth's auto-buyer */
+.am-feed { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; margin: 0 0 8px; padding: 0 2px; background: none; border: 0; color: var(--ivory, #f3e9d2); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.am-feed[hidden] { display: none; }
+.am-feed-t { flex: 1 1 auto; }
 
 /* 34b-parts.css */
 /* idol — Automaton part screens (Legs / Spine / Head). Lane: panel-parts. Every selector is prefixed pp-.
@@ -5074,10 +5083,9 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
   /* prices: PACING.md "Per-item auto-buyers bought with Cogs" (only the Heart..Centre ladder and the globals bite) */
   B.AUTO_GEAR_COST = [1, 4, 15, 50, 150, 1e3, 1e4, 1e5];             // Cogs, index = main gear
   B.AUTO_GLOBAL_COST = { bell: 25, ratchet: 50, oil: 100, esc: 200 }; // Cogs, by global id
-/* The Moth's train auto-buyer spends only a share of each Overhaul's Blueprint payout (the player picks it; 1 = no
-     limit, the pre-v0.4 behaviour), so the rest is left for the next part. */
-  B.MOTH_SHARES = [0.1, 0.25, 0.5, 1];
-  B.MOTH_SHARE = 0.5;       // the pacing bot reaches Lucid in ~29-30 h at 0.5, ~31 h at 1 and ~43 h at 0.25 (it lets the Moth do all the train buying)
+/* The Moth's train auto-buyer is directed, not budgeted: the player switches each train on or off (auto.trains.feed) and
+     may have it keep the next part's cost in hand (auto.trains.reserve). MOTH_RESERVE is the default for that rule. */
+  B.MOTH_RESERVE = false;     // off by default: with it on, a player who never buys train gears by hand starves the trains (the pacing bot did not reach Lucid in 70 h)
   B.AUTO_INTERVAL = 0.25;     // seconds between auto-buyer passes before Grip (x M.autoInt), floor = one sim step
   /* auto-Overhaul rule (CONTRACT section 6, "Auto-Overhaul"): the default 'goal' mode fires when the gain finishes the next part,
      pays AUTO_OH_DOUBLE x the Blueprints held, or, once the run is AUTO_OH_PACE_MIN s old, Blueprints/min has fallen below
@@ -5461,7 +5469,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       auto: {
         gearOn: B.GEARS.map(function () { return true; }),            // the player's per-item switches: never reset
         globalOn: { bell: true, ratchet: true, oil: true, esc: true },
-        gears: { on: true, t: 0 }, globals: { on: true, t: 0 }, temper: { on: true }, trains: { on: true, t: 0, share: B.MOTH_SHARE, pool: BN.ZERO }, parts: { on: true },
+        gears: { on: true, t: 0 }, globals: { on: true, t: 0 }, temper: { on: true }, trains: { on: true, t: 0, reserve: B.MOTH_RESERVE, feed: { heart: true, lungs: true, larm: true, rarm: true, legs: true, head: true } }, parts: { on: true },
         rewind: { on: false, mode: 'gain', value: 2 }, overhaul: { on: false, mode: 'goal', value: 2 },
         warp: { on: true }                                            // the Governor's switch (needs M.autoWarp)
       },
@@ -6529,7 +6537,6 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     }
     if (tier === 'awaken') {
       s.res.blueprints = ZERO;
-      s.auto.trains.pool = ZERO;                          // the Moth's allowance goes with the Blueprints
       s.built = 0;
       resetBodyTrains(s);
       s.res.pulse = ZERO; s.res.steam = ZERO; s.res.grip = ZERO; s.res.reach = ZERO; s.res.miles = ZERO; s.res.thought = ZERO;
@@ -6550,9 +6557,6 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
         C.overhauls++;
         if (!St.fastOverhaul || elapsed < St.fastOverhaul) St.fastOverhaul = elapsed;
         I.sim.addRes(s, 'blueprints', gain);
-        /* the Moth's allowance: its share of this payout joins the pool the train auto-buyer may spend */
-        var tr = s.auto.trains, sh = mothShare(s);
-        if (sh < 1 && gain.m !== 0) tr.pool = (tr.pool || ZERO).add(gain.mul(sh));
         if (gain.m !== 0) {                                   // the payout record since the last part, and the ledger the hub's pace line reads
           var ge = gain.log10();
           if (ge > St.bpBestPart) St.bpBestPart = ge;
@@ -6816,9 +6820,12 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     if (a.key === 'warp' && cfg && (patch === undefined || patch === null)) { cfg.on = !cfg.on; return true; }   // the Governor's switch: no patch toggles it
     if (!cfg || !patch || typeof patch !== 'object') return false;
     if ('on' in patch) cfg.on = !!patch.on;
-    if (a.key === 'trains' && 'share' in patch) {
-      var sv = +patch.share;
-      if (B.MOTH_SHARES.indexOf(sv) >= 0) cfg.share = sv;
+    if (a.key === 'trains') {
+      if ('reserve' in patch) cfg.reserve = !!patch.reserve;
+      if (patch.feed && typeof patch.feed === 'object') {              // { feed: { lungs: false } } switches one train
+        cfg.feed = cfg.feed || {};
+        for (var fid in patch.feed) if (B.TRAINS[fid]) cfg.feed[fid] = !!patch.feed[fid];
+      }
     }
     if (a.key === 'rewind' || a.key === 'overhaul') {
       /* 'goal' is the Overhaul's own rule; Rewind has gain and time only */
@@ -6883,26 +6890,24 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     if (acts.length) buyEach(s, 'ticks', acts, !!M.autoBulk);
   }
 
-  /* the share of each Overhaul's Blueprints the train auto-buyer may spend (1 = everything) */
-  function mothShare(s) {
-    var v = s.auto && s.auto.trains ? +s.auto.trains.share : NaN;
-    return (v > 0 && v <= 1) ? v : B.MOTH_SHARE;
-  }
-  L.mothShare = mothShare;
-  /* Blueprints the train auto-buyer may spend right now: everything at share 1, else what is left of its pool */
-  L.mothBudget = function (s) {
-    var have = s.res.blueprints;
-    if (mothShare(s) >= 1) return have;
-    var pool = s.auto.trains.pool || ZERO;
-    return pool.lt(have) ? pool : have;
+  /* The Moth is directed, not budgeted. feed[id] === false means "leave this train alone"; with reserve on it never
+     spends the Blueprints the next part needs. */
+  L.mothFeeds = function (s, id) { var f = s.auto && s.auto.trains && s.auto.trains.feed; return !(f && f[id] === false); };
+  L.mothReserve = function (s) { return !!(s.auto && s.auto.trains && s.auto.trains.reserve !== false && s.built < B.PARTS.length); };
+  /* what is being kept back for the next part (ZERO when the rule is off or no part is left) */
+  L.mothKept = function (s) {
+    if (!L.mothReserve(s)) return ZERO;
+    return (I.body && I.body.partCost) ? BN.from(I.body.partCost(s.built)) : BN.from(B.PARTS[s.built].cost);
   };
+  /* Blueprints the train auto-buyer may spend right now */
+  L.mothBudget = function (s) { return s.res.blueprints.sub(L.mothKept(s)); };          // BN.sub clamps at zero
   function autoTrains(s, M) {
     if (!I.actions.gear || s.res.blueprints.isZero()) return;
-    var limited = mothShare(s) < 1, budget = limited ? L.mothBudget(s) : null;
-    if (limited && budget.m === 0) return;
+    var budget = L.mothBudget(s);
+    if (budget.m === 0) return;
     var acts = [], sim = I.sim;
     for (var id in B.TRAINS) {
-      if (!sim.trainActive(s, id)) continue;
+      if (!sim.trainActive(s, id) || !L.mothFeeds(s, id)) continue;
       var gears = s.trains[id];
       for (var i = 0; i < gears.length; i++) {
         if (!sim.usable(s, id, i) || !sim.unlocked(s, id, i)) break;
@@ -6910,16 +6915,11 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       }
     }
     if (!acts.length) return;
-    if (!limited) { buyEach(s, 'blueprints', acts, !!M.autoBulk); return; }
-    /* spend from the allowance only: lend the buyer the budget, then put the rest of the purse back */
+    /* spend from the budget only: lend the buyer that much, then put the rest of the purse back */
     var real = s.res.blueprints;
     s.res.blueprints = budget;
     try { buyEach(s, 'blueprints', acts, !!M.autoBulk); }
-    finally {
-      var spent = budget.sub(s.res.blueprints);
-      s.res.blueprints = real.sub(spent);
-      s.auto.trains.pool = (s.auto.trains.pool || ZERO).sub(spent);
-    }
+    finally { s.res.blueprints = real.sub(budget.sub(s.res.blueprints)); }
   }
 
   function autoParts(s) {
@@ -7079,7 +7079,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     }
     if (seen['note:moth04'] === 1 && I.mods(s).autoTrains) {   // an older save whose Moth spent every Blueprint: it has an allowance now
       seen['note:moth04'] = true;
-      I.emit('toast', { msg: 'The Moth now spends half of each Overhaul\'s Blueprints on body trains and leaves the rest. Change its share in the Workshop.' });
+      I.emit('toast', { msg: 'The Moth can now be told which trains to feed, and to keep the next part\'s cost in hand. Set it on the Train auto-buyer row in the Workshop.' });
     }
     if (seen['note:gov03'] === 1) {                     // a v1 save with warp off, and the Governor already earned: it switches warp on now
       seen['note:gov03'] = true;
@@ -8288,13 +8288,14 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       if (lit > 0) { var floorBp = BN.pow10(B.VERTEBRAE[lit - 1].atE); if (floorBp.gt(bpAw)) bpAw = floorBp; }
       s.tot.blueprintsAw = bpAw;
     }
-    /* Saves from before the Moth had an allowance (no auto.trains.share): the default share applies from now on, the pool
-       starts empty, and a player who owns the Moth is told once. */
-    if (!(isObj(obj.auto) && isObj(obj.auto.trains) && obj.auto.trains.share !== undefined)) {
-      s.auto.trains.share = B.MOTH_SHARE; s.auto.trains.pool = BN.ZERO;
+    /* Saves from before the Moth could be directed (no auto.trains.feed): every train stays switched on, the reserve rule
+       takes its default, and a player who owns the Moth is told once. */
+    if (!(isObj(obj.auto) && isObj(obj.auto.trains) && isObj(obj.auto.trains.feed))) {
+      s.auto.trains.reserve = B.MOTH_RESERVE;
       if (s.creatures && s.creatures.moth) s.seen['note:moth04'] = 1;
     }
-    if (B.MOTH_SHARES.indexOf(+s.auto.trains.share) < 0) s.auto.trains.share = B.MOTH_SHARE;
+    for (var ft in B.TRAINS) if (typeof s.auto.trains.feed[ft] !== 'boolean') s.auto.trains.feed[ft] = true;
+    s.auto.trains.reserve = s.auto.trains.reserve !== false;
     /* Saves from before per-item auto-buyers: the Hand and the Apprentice used to switch on one auto-buyer for every
        gear / every global, so owning them installs all of those, and their old master switches become the new ones. */
     if (!isObj(obj.autoOwn)) {
@@ -16453,16 +16454,31 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       P.update(s);
     });
     if (def.key === 'trains') {
-      /* the Moth's allowance: which share of each Overhaul's Blueprints it may spend on body trains */
+      /* the Moth is directed: which trains it feeds, and whether it keeps the next part's cost in hand */
       var mb = el('div', 'ws-moth');
-      mb.innerHTML = '<div class="ws-moth-k">May spend, of each Overhaul\'s Blueprints</div><div class="ws-chips ws-moth-chips" role="group" aria-label="Share the Moth may spend"></div><p class="ws-moth-line"></p>';
+      mb.innerHTML = '<div class="ws-moth-k">Feeds these trains</div><div class="ws-chips ws-moth-chips" role="group" aria-label="Trains the Moth buys for"></div>' +
+        '<button type="button" class="ws-moth-res" role="switch" aria-pressed="false"><span class="ws-moth-res-t">Keep the next part\'s cost in hand</span><span class="toggle ws-moth-tog" aria-hidden="true"></span></button>' +
+        '<p class="ws-moth-line"></p>';
       r.mothChips = [];
-      (B.MOTH_SHARES || [1]).forEach(function (sh) {
-        var cb = el('button', 'ws-chip num', sh >= 1 ? 'All' : Math.round(sh * 100) + '%');
-        cb.type = 'button'; cb._sh = sh;
-        cb.addEventListener('click', function () { if (setAuto('trains', { share: sh })) { emitUi('tap'); haptic('tap'); } var st = cur(); if (st) P.update(st); });
+      (B.PARTS || []).forEach(function (pt) {
+        if (!pt.res || !B.TRAINS[pt.id]) return;                       // the Spine has no train
+        var cb = el('button', 'ws-chip', pt.name);
+        cb.type = 'button'; cb._id = pt.id;
+        cb.setAttribute('role', 'switch');
+        cb.addEventListener('click', function () {
+          var st = cur(); if (!st) return;
+          var feed = {}; feed[pt.id] = !(I.layers.mothFeeds(st, pt.id));
+          if (setAuto('trains', { feed: feed })) { emitUi('tap'); haptic('tap'); }
+          P.update(st);
+        });
         mb.querySelector('.ws-moth-chips').appendChild(cb);
         r.mothChips.push(cb);
+      });
+      r.mothRes = mb.querySelector('.ws-moth-res'); r.mothTog = mb.querySelector('.ws-moth-tog');
+      r.mothRes.addEventListener('click', function () {
+        var st = cur(); if (!st) return;
+        if (setAuto('trains', { reserve: st.auto.trains.reserve === false })) { emitUi('tap'); haptic('tap'); }
+        P.update(st);
       });
       r.mothLine = mb.querySelector('.ws-moth-line');
       n.appendChild(mb);
@@ -16580,11 +16596,19 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
     if (!def.reset) {
       setText(r.sub, def.timed ? def.what + ' · ' + intervalText(M, s) : def.what);
       if (r.mothChips) {
-        var share = I.layers && I.layers.mothShare ? I.layers.mothShare(s) : 1;
-        for (var mi = 0; mi < r.mothChips.length; mi++) { var mc = r.mothChips[mi], sel = mc._sh === share; setCls(mc, 'is-on', sel); setAttr(mc, 'aria-pressed', sel ? 'true' : 'false'); }
-        var held = s.res.blueprints, left = I.layers && I.layers.mothBudget ? I.layers.mothBudget(s) : held;
-        setText(r.mothLine, share >= 1 ? 'No limit: it spends every Blueprint you hold on body-train gears, and saves nothing for the next part.'
-          : 'Allowance left: ' + fmt(left) + ' of the ' + fmt(held) + ' you hold. The rest stays for the next part.');
+        var L = I.layers;
+        for (var mi = 0; mi < r.mothChips.length; mi++) {
+          var mc = r.mothChips[mi], isBuilt = I.sim.trainActive(s, mc._id), fed = L.mothFeeds(s, mc._id);
+          setHidden(mc, !isBuilt);                                     // only trains that exist can be fed
+          setCls(mc, 'is-on', fed); setAttr(mc, 'aria-pressed', fed ? 'true' : 'false');
+        }
+        var resOn = s.auto.trains.reserve !== false;
+        setCls(r.mothTog, 'is-on', resOn); setAttr(r.mothRes, 'aria-pressed', resOn ? 'true' : 'false');
+        var held = s.res.blueprints, kept = L.mothKept(s), free = L.mothBudget(s), np = s.built < B.PARTS.length ? B.PARTS[s.built] : null;
+        setText(r.mothLine, !np ? 'Every part is built: it may spend all ' + fmt(held) + ' Blueprints you hold.'
+          : resOn ? (free.m === 0 ? 'Saving for the ' + np.name + ' (' + fmt(kept) + '): nothing is spent until you hold more than that.'
+                                  : 'Free to spend: ' + fmt(free) + '. ' + fmt(kept) + ' is kept for the ' + np.name + '.')
+          : 'It may spend all ' + fmt(held) + ' Blueprints you hold, including what the ' + np.name + ' needs.');
       }
       return true;
     }
@@ -17569,6 +17593,20 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       tr.appendChild(th);
       var cap = el('p', 'am-train-cap dim small', 'Each gear is bought with Blueprints. It turns the one before it and pays ' + (p.resName || 'its resource') + ' from the first.');
       tr.appendChild(cap);
+      /* with the Moth: whether it buys this train's gears (the same switch as in the Workshop) */
+      var feed = el('button', 'am-feed');
+      feed.type = 'button'; feed.hidden = true;
+      feed.setAttribute('role', 'switch');
+      feed.innerHTML = '<span class="am-feed-t">The Moth buys this train\'s gears</span><span class="toggle am-feed-tog" aria-hidden="true"></span>';
+      feed.addEventListener('click', function () {
+        var st = I.S; if (!st || !I.layers || !I.layers.mothFeeds) return;
+        var patch = {}; patch[id] = !I.layers.mothFeeds(st, id);
+        try { I.act(st, { k: 'setAuto', key: 'trains', patch: { feed: patch } }); } catch (e) { errOnce('feed', e); }
+        haptic('tap'); emitUi('tap');
+        ui.panels.automaton.update(st);
+      });
+      tr.appendChild(feed);
+      d.feed = feed; d.feedTog = feed.querySelector('.am-feed-tog'); d.feedId = id;
       var list = el('div', 'am-gears');
       defs.forEach(function (def, i) { var row = buildGearRow(id, i, defs, p); d.rows.push(row); list.appendChild(row.root); });
       tr.appendChild(list);
@@ -17668,6 +17706,11 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
       setText(d.amt, n + ' / ' + (BAL.VERTEBRAE ? BAL.VERTEBRAE.length : 0));
       setText(d.rn, 'Vertebrae');
       setText(d.rate, 'Blueprints earned: ' + fmt(s.tot.blueprintsAw || I.BN.ZERO));
+    }
+    if (d.feed) {
+      var mothOn = !!(mods(s).autoTrains) && !!(I.layers && I.layers.mothFeeds);
+      setHidden(d.feed, !mothOn);
+      if (mothOn) { var fed = I.layers.mothFeeds(s, d.feedId); setCls(d.feedTog, 'is-on', fed); setAttr(d.feed, 'aria-pressed', fed ? 'true' : 'false'); }
     }
     for (var i = 0; i < d.rows.length; i++) updateGearRow(s, d.rows[i]);
     var pv = ui.partViews && ui.partViews[id];

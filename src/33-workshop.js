@@ -825,16 +825,31 @@
       P.update(s);
     });
     if (def.key === 'trains') {
-      /* the Moth's allowance: which share of each Overhaul's Blueprints it may spend on body trains */
+      /* the Moth is directed: which trains it feeds, and whether it keeps the next part's cost in hand */
       var mb = el('div', 'ws-moth');
-      mb.innerHTML = '<div class="ws-moth-k">May spend, of each Overhaul\'s Blueprints</div><div class="ws-chips ws-moth-chips" role="group" aria-label="Share the Moth may spend"></div><p class="ws-moth-line"></p>';
+      mb.innerHTML = '<div class="ws-moth-k">Feeds these trains</div><div class="ws-chips ws-moth-chips" role="group" aria-label="Trains the Moth buys for"></div>' +
+        '<button type="button" class="ws-moth-res" role="switch" aria-pressed="false"><span class="ws-moth-res-t">Keep the next part\'s cost in hand</span><span class="toggle ws-moth-tog" aria-hidden="true"></span></button>' +
+        '<p class="ws-moth-line"></p>';
       r.mothChips = [];
-      (B.MOTH_SHARES || [1]).forEach(function (sh) {
-        var cb = el('button', 'ws-chip num', sh >= 1 ? 'All' : Math.round(sh * 100) + '%');
-        cb.type = 'button'; cb._sh = sh;
-        cb.addEventListener('click', function () { if (setAuto('trains', { share: sh })) { emitUi('tap'); haptic('tap'); } var st = cur(); if (st) P.update(st); });
+      (B.PARTS || []).forEach(function (pt) {
+        if (!pt.res || !B.TRAINS[pt.id]) return;                       // the Spine has no train
+        var cb = el('button', 'ws-chip', pt.name);
+        cb.type = 'button'; cb._id = pt.id;
+        cb.setAttribute('role', 'switch');
+        cb.addEventListener('click', function () {
+          var st = cur(); if (!st) return;
+          var feed = {}; feed[pt.id] = !(I.layers.mothFeeds(st, pt.id));
+          if (setAuto('trains', { feed: feed })) { emitUi('tap'); haptic('tap'); }
+          P.update(st);
+        });
         mb.querySelector('.ws-moth-chips').appendChild(cb);
         r.mothChips.push(cb);
+      });
+      r.mothRes = mb.querySelector('.ws-moth-res'); r.mothTog = mb.querySelector('.ws-moth-tog');
+      r.mothRes.addEventListener('click', function () {
+        var st = cur(); if (!st) return;
+        if (setAuto('trains', { reserve: st.auto.trains.reserve === false })) { emitUi('tap'); haptic('tap'); }
+        P.update(st);
       });
       r.mothLine = mb.querySelector('.ws-moth-line');
       n.appendChild(mb);
@@ -952,11 +967,19 @@
     if (!def.reset) {
       setText(r.sub, def.timed ? def.what + ' · ' + intervalText(M, s) : def.what);
       if (r.mothChips) {
-        var share = I.layers && I.layers.mothShare ? I.layers.mothShare(s) : 1;
-        for (var mi = 0; mi < r.mothChips.length; mi++) { var mc = r.mothChips[mi], sel = mc._sh === share; setCls(mc, 'is-on', sel); setAttr(mc, 'aria-pressed', sel ? 'true' : 'false'); }
-        var held = s.res.blueprints, left = I.layers && I.layers.mothBudget ? I.layers.mothBudget(s) : held;
-        setText(r.mothLine, share >= 1 ? 'No limit: it spends every Blueprint you hold on body-train gears, and saves nothing for the next part.'
-          : 'Allowance left: ' + fmt(left) + ' of the ' + fmt(held) + ' you hold. The rest stays for the next part.');
+        var L = I.layers;
+        for (var mi = 0; mi < r.mothChips.length; mi++) {
+          var mc = r.mothChips[mi], isBuilt = I.sim.trainActive(s, mc._id), fed = L.mothFeeds(s, mc._id);
+          setHidden(mc, !isBuilt);                                     // only trains that exist can be fed
+          setCls(mc, 'is-on', fed); setAttr(mc, 'aria-pressed', fed ? 'true' : 'false');
+        }
+        var resOn = s.auto.trains.reserve !== false;
+        setCls(r.mothTog, 'is-on', resOn); setAttr(r.mothRes, 'aria-pressed', resOn ? 'true' : 'false');
+        var held = s.res.blueprints, kept = L.mothKept(s), free = L.mothBudget(s), np = s.built < B.PARTS.length ? B.PARTS[s.built] : null;
+        setText(r.mothLine, !np ? 'Every part is built: it may spend all ' + fmt(held) + ' Blueprints you hold.'
+          : resOn ? (free.m === 0 ? 'Saving for the ' + np.name + ' (' + fmt(kept) + '): nothing is spent until you hold more than that.'
+                                  : 'Free to spend: ' + fmt(free) + '. ' + fmt(kept) + ' is kept for the ' + np.name + '.')
+          : 'It may spend all ' + fmt(held) + ' Blueprints you hold, including what the ' + np.name + ' needs.');
       }
       return true;
     }

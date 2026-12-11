@@ -181,7 +181,6 @@
     }
     if (tier === 'awaken') {
       s.res.blueprints = ZERO;
-      s.auto.trains.pool = ZERO;                          // the Moth's allowance goes with the Blueprints
       s.built = 0;
       resetBodyTrains(s);
       s.res.pulse = ZERO; s.res.steam = ZERO; s.res.grip = ZERO; s.res.reach = ZERO; s.res.miles = ZERO; s.res.thought = ZERO;
@@ -202,9 +201,6 @@
         C.overhauls++;
         if (!St.fastOverhaul || elapsed < St.fastOverhaul) St.fastOverhaul = elapsed;
         I.sim.addRes(s, 'blueprints', gain);
-        /* the Moth's allowance: its share of this payout joins the pool the train auto-buyer may spend */
-        var tr = s.auto.trains, sh = mothShare(s);
-        if (sh < 1 && gain.m !== 0) tr.pool = (tr.pool || ZERO).add(gain.mul(sh));
         if (gain.m !== 0) {                                   // the payout record since the last part, and the ledger the hub's pace line reads
           var ge = gain.log10();
           if (ge > St.bpBestPart) St.bpBestPart = ge;
@@ -468,9 +464,12 @@
     if (a.key === 'warp' && cfg && (patch === undefined || patch === null)) { cfg.on = !cfg.on; return true; }   // the Governor's switch: no patch toggles it
     if (!cfg || !patch || typeof patch !== 'object') return false;
     if ('on' in patch) cfg.on = !!patch.on;
-    if (a.key === 'trains' && 'share' in patch) {
-      var sv = +patch.share;
-      if (B.MOTH_SHARES.indexOf(sv) >= 0) cfg.share = sv;
+    if (a.key === 'trains') {
+      if ('reserve' in patch) cfg.reserve = !!patch.reserve;
+      if (patch.feed && typeof patch.feed === 'object') {              // { feed: { lungs: false } } switches one train
+        cfg.feed = cfg.feed || {};
+        for (var fid in patch.feed) if (B.TRAINS[fid]) cfg.feed[fid] = !!patch.feed[fid];
+      }
     }
     if (a.key === 'rewind' || a.key === 'overhaul') {
       /* 'goal' is the Overhaul's own rule; Rewind has gain and time only */
@@ -535,26 +534,24 @@
     if (acts.length) buyEach(s, 'ticks', acts, !!M.autoBulk);
   }
 
-  /* the share of each Overhaul's Blueprints the train auto-buyer may spend (1 = everything) */
-  function mothShare(s) {
-    var v = s.auto && s.auto.trains ? +s.auto.trains.share : NaN;
-    return (v > 0 && v <= 1) ? v : B.MOTH_SHARE;
-  }
-  L.mothShare = mothShare;
-  /* Blueprints the train auto-buyer may spend right now: everything at share 1, else what is left of its pool */
-  L.mothBudget = function (s) {
-    var have = s.res.blueprints;
-    if (mothShare(s) >= 1) return have;
-    var pool = s.auto.trains.pool || ZERO;
-    return pool.lt(have) ? pool : have;
+  /* The Moth is directed, not budgeted. feed[id] === false means "leave this train alone"; with reserve on it never
+     spends the Blueprints the next part needs. */
+  L.mothFeeds = function (s, id) { var f = s.auto && s.auto.trains && s.auto.trains.feed; return !(f && f[id] === false); };
+  L.mothReserve = function (s) { return !!(s.auto && s.auto.trains && s.auto.trains.reserve !== false && s.built < B.PARTS.length); };
+  /* what is being kept back for the next part (ZERO when the rule is off or no part is left) */
+  L.mothKept = function (s) {
+    if (!L.mothReserve(s)) return ZERO;
+    return (I.body && I.body.partCost) ? BN.from(I.body.partCost(s.built)) : BN.from(B.PARTS[s.built].cost);
   };
+  /* Blueprints the train auto-buyer may spend right now */
+  L.mothBudget = function (s) { return s.res.blueprints.sub(L.mothKept(s)); };          // BN.sub clamps at zero
   function autoTrains(s, M) {
     if (!I.actions.gear || s.res.blueprints.isZero()) return;
-    var limited = mothShare(s) < 1, budget = limited ? L.mothBudget(s) : null;
-    if (limited && budget.m === 0) return;
+    var budget = L.mothBudget(s);
+    if (budget.m === 0) return;
     var acts = [], sim = I.sim;
     for (var id in B.TRAINS) {
-      if (!sim.trainActive(s, id)) continue;
+      if (!sim.trainActive(s, id) || !L.mothFeeds(s, id)) continue;
       var gears = s.trains[id];
       for (var i = 0; i < gears.length; i++) {
         if (!sim.usable(s, id, i) || !sim.unlocked(s, id, i)) break;
@@ -562,16 +559,11 @@
       }
     }
     if (!acts.length) return;
-    if (!limited) { buyEach(s, 'blueprints', acts, !!M.autoBulk); return; }
-    /* spend from the allowance only: lend the buyer the budget, then put the rest of the purse back */
+    /* spend from the budget only: lend the buyer that much, then put the rest of the purse back */
     var real = s.res.blueprints;
     s.res.blueprints = budget;
     try { buyEach(s, 'blueprints', acts, !!M.autoBulk); }
-    finally {
-      var spent = budget.sub(s.res.blueprints);
-      s.res.blueprints = real.sub(spent);
-      s.auto.trains.pool = (s.auto.trains.pool || ZERO).sub(spent);
-    }
+    finally { s.res.blueprints = real.sub(budget.sub(s.res.blueprints)); }
   }
 
   function autoParts(s) {
@@ -731,7 +723,7 @@
     }
     if (seen['note:moth04'] === 1 && I.mods(s).autoTrains) {   // an older save whose Moth spent every Blueprint: it has an allowance now
       seen['note:moth04'] = true;
-      I.emit('toast', { msg: 'The Moth now spends half of each Overhaul\'s Blueprints on body trains and leaves the rest. Change its share in the Workshop.' });
+      I.emit('toast', { msg: 'The Moth can now be told which trains to feed, and to keep the next part\'s cost in hand. Set it on the Train auto-buyer row in the Workshop.' });
     }
     if (seen['note:gov03'] === 1) {                     // a v1 save with warp off, and the Governor already earned: it switches warp on now
       seen['note:gov03'] = true;

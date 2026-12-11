@@ -832,6 +832,20 @@
       tr.appendChild(th);
       var cap = el('p', 'am-train-cap dim small', 'Each gear is bought with Blueprints. It turns the one before it and pays ' + (p.resName || 'its resource') + ' from the first.');
       tr.appendChild(cap);
+      /* with the Moth: whether it buys this train's gears (the same switch as in the Workshop) */
+      var feed = el('button', 'am-feed');
+      feed.type = 'button'; feed.hidden = true;
+      feed.setAttribute('role', 'switch');
+      feed.innerHTML = '<span class="am-feed-t">The Moth buys this train\'s gears</span><span class="toggle am-feed-tog" aria-hidden="true"></span>';
+      feed.addEventListener('click', function () {
+        var st = I.S; if (!st || !I.layers || !I.layers.mothFeeds) return;
+        var patch = {}; patch[id] = !I.layers.mothFeeds(st, id);
+        try { I.act(st, { k: 'setAuto', key: 'trains', patch: { feed: patch } }); } catch (e) { errOnce('feed', e); }
+        haptic('tap'); emitUi('tap');
+        ui.panels.automaton.update(st);
+      });
+      tr.appendChild(feed);
+      d.feed = feed; d.feedTog = feed.querySelector('.am-feed-tog'); d.feedId = id;
       var list = el('div', 'am-gears');
       defs.forEach(function (def, i) { var row = buildGearRow(id, i, defs, p); d.rows.push(row); list.appendChild(row.root); });
       tr.appendChild(list);
@@ -931,6 +945,11 @@
       setText(d.amt, n + ' / ' + (BAL.VERTEBRAE ? BAL.VERTEBRAE.length : 0));
       setText(d.rn, 'Vertebrae');
       setText(d.rate, 'Blueprints earned: ' + fmt(s.tot.blueprintsAw || I.BN.ZERO));
+    }
+    if (d.feed) {
+      var mothOn = !!(mods(s).autoTrains) && !!(I.layers && I.layers.mothFeeds);
+      setHidden(d.feed, !mothOn);
+      if (mothOn) { var fed = I.layers.mothFeeds(s, d.feedId); setCls(d.feedTog, 'is-on', fed); setAttr(d.feed, 'aria-pressed', fed ? 'true' : 'false'); }
     }
     for (var i = 0; i < d.rows.length; i++) updateGearRow(s, d.rows[i]);
     var pv = ui.partViews && ui.partViews[id];

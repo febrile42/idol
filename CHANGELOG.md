@@ -17,11 +17,15 @@
 
 ### Changed
 
-- **The Moth has an allowance.** Its train auto-buyer used to spend every Blueprint you held on body-train gears, so
-  nothing was ever left for the next part. It now spends only a share of each Overhaul's payout: half by default, or
-  10%, 25%, 50% or All, chosen on the Train auto-buyer row in the Workshop. The row shows how much allowance is left
-  and how much you hold. Blueprints outside the allowance are never touched by the Moth. If you already own the Moth,
-  the game tells you once.
+- **The Moth can be directed.** Its train auto-buyer used to spend every Blueprint you held on every body train's gears,
+  including trains that give little back, with nothing left for the next part. Now:
+  - **A switch per train.** On the Train auto-buyer row in the Workshop, and on each part's own screen, choose which
+    trains the Moth buys for. A train switched off is left alone.
+  - **"Keep the next part's cost in hand".** With this on, the Moth only spends Blueprints beyond what the next part
+    costs, so it can never delay a part. It is off by default: with it on, the trains get nothing while you save, and
+    a player who never buys train gears by hand falls far behind.
+  - The row says what the Moth is free to spend and what is being kept.
+  If you already own the Moth, the game tells you once. Nothing changes until you flip a switch.
 
 The installed app uses the same save as the browser on that device. The game itself is still one self-contained HTML
 file; the app manifest, icons and a small service worker sit beside it on the server.
