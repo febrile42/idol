@@ -406,3 +406,8 @@
 .am-oh-next.is-pay { color: var(--c-blueprints, #5aa9ff); font-weight: 600; }
 .am-oh-grow { margin: 0 0 10px; min-height: 34px; line-height: 1.4; }   /* two lines at 360 px: "The payout grows 10% ... ×17.45." or "The next one comes at N Ticks." */
 .am-oh-led1, .am-oh-led2 { display: block; min-height: 17px; }
+
+/* per-train switch for the Moth's auto-buyer */
+.am-feed { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; margin: 0 0 8px; padding: 0 2px; background: none; border: 0; color: var(--ivory, #f3e9d2); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.am-feed[hidden] { display: none; }
+.am-feed-t { flex: 1 1 auto; }

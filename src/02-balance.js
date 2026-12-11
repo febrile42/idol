@@ -93,6 +93,9 @@
   /* prices: PACING.md "Per-item auto-buyers bought with Cogs" (only the Heart..Centre ladder and the globals bite) */
   B.AUTO_GEAR_COST = [1, 4, 15, 50, 150, 1e3, 1e4, 1e5];             // Cogs, index = main gear
   B.AUTO_GLOBAL_COST = { bell: 25, ratchet: 50, oil: 100, esc: 200 }; // Cogs, by global id
+/* The Moth's train auto-buyer is directed, not budgeted: the player switches each train on or off (auto.trains.feed) and
+     may have it keep the next part's cost in hand (auto.trains.reserve). MOTH_RESERVE is the default for that rule. */
+  B.MOTH_RESERVE = false;     // off by default: with it on, a player who never buys train gears by hand starves the trains (the pacing bot did not reach Lucid in 70 h)
   B.AUTO_INTERVAL = 0.25;     // seconds between auto-buyer passes before Grip (x M.autoInt), floor = one sim step
   /* auto-Overhaul rule (CONTRACT section 6, "Auto-Overhaul"): the default 'goal' mode fires when the gain finishes the next part,
      pays AUTO_OH_DOUBLE x the Blueprints held, or, once the run is AUTO_OH_PACE_MIN s old, Blueprints/min has fallen below

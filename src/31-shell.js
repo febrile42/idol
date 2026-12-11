@@ -210,6 +210,44 @@
     }
   }
 
+  /* ====================================================================
+     Back button / back swipe: one history entry per open layer
+     ====================================================================
+     A layer is anything Back should close: a modal sheet, a body-part screen, a tab other than the Mechanism.
+     Opening one pushes a history entry; the system Back (or a back swipe) pops it and runs its undo. A layer closed
+     from inside the app drops its own entry, so the two stacks stay the same length. With nothing open, Back leaves
+     the app as usual. */
+  var navStack = [], navSkip = 0, navBacking = false;
+  var navOk = typeof history !== 'undefined' && typeof history.pushState === 'function' && typeof window !== 'undefined';
+  ui.navPush = function (kind, undo) {
+    var e = { kind: kind, undo: undo, dead: false };
+    if (!navOk) return e;
+    navStack.push(e);
+    try { history.pushState({ idol: navStack.length }, ''); } catch (err) { navStack.pop(); }
+    return e;
+  };
+  /* the layer was closed by a tap inside the app: give its history entry back */
+  ui.navDrop = function (e) {
+    if (!navOk || !e || navBacking) return;
+    var i = navStack.lastIndexOf(e);
+    if (i < 0) return;
+    if (i === navStack.length - 1) { navStack.pop(); navSkip++; try { history.back(); } catch (err) { navSkip--; } }
+    else e.dead = true;                                  // not on top: its entry is consumed when Back reaches it
+  };
+  ui.navDepth = function () { return navStack.length; };
+  if (navOk) {
+    window.addEventListener('popstate', function () {
+      if (navSkip > 0) { navSkip--; return; }
+      var e = navStack.pop();
+      if (!e) return;                                    // nothing of ours is open: let the browser have it
+      if (e.dead) { try { history.back(); } catch (err) { /* ignore */ } return; }   // already closed: step past it to the next layer
+      navBacking = true;
+      try { e.undo(); } catch (err2) { errOnce('nav.undo', err2); }
+      navBacking = false;
+    });
+  }
+  var tabNav = null;                                     // the entry that means "a tab other than the Mechanism is open"
+
   ui.go = function (tab, sub) {
     if (!built) return false;
     var t = TABIDX[tab], s = curState();
@@ -233,6 +271,9 @@
       oe.hidden = true;
     }
     ui.tab = tab;
+    /* Back from any other tab returns to the Mechanism; one entry covers all of them */
+    if (tab !== 'mech' && !tabNav) tabNav = ui.navPush('tab', function () { tabNav = null; ui.go('mech'); });
+    else if (tab === 'mech' && tabNav) { var te = tabNav; tabNav = null; ui.navDrop(te); }
     D.tabbar.style.setProperty('--i', t.i);
     if (tab !== 'automaton' && I.view) I.view.train = 'main';
     var pe = panelEls[tab], p = ui.panels[tab];
@@ -324,6 +365,8 @@
     else head.classList.add('no-title');
     var closed = false;
     var handle = { el: sheet, close: close };
+    /* Back closes the sheet; one that cannot be dismissed takes its entry again and stays */
+    var navE = ui.navPush('modal', function onBack() { if (dismissable) close(); else navE = ui.navPush('modal', onBack); });
     if (dismissable) {
       var x = el('button', 'modal-x');
       x.type = 'button';
@@ -367,6 +410,7 @@
     function close() {
       if (closed) return;
       closed = true;
+      ui.navDrop(navE);
       var k = modalStack.indexOf(rec);
       if (k >= 0) modalStack.splice(k, 1);
       if (!modalStack.length) doc.body.classList.remove('has-modal');

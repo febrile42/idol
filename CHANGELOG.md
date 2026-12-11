@@ -1,5 +1,35 @@
 # Changelog
 
+## v0.4 — 2026-12-09
+
+### New
+
+- **idol can be installed as an app.** On Android, open idol.joshgister.com in Chrome and choose "Install app" or
+  "Add to Home screen" from the browser's menu, or use the new Install button under More → Settings → App. It gets its
+  own icon (a brass gear on the workbench), opens full screen without the browser's bars, and stays in portrait.
+- **It plays with no connection.** Once it has loaded on a device, the game opens and runs offline; a new release is
+  picked up the next time it opens with a connection.
+
+- **The Back button and the back swipe go up one layer.** From a body part's screen (the Lungs, say) Back returns to the
+  Automaton; from the Automaton, Workshop, Menagerie or More it returns to the Mechanism; with a sheet open it closes the
+  sheet. Only from the Mechanism with nothing open does Back leave the game. It works the same in the browser and in the
+  installed app.
+
+### Changed
+
+- **The Moth can be directed.** Its train auto-buyer used to spend every Blueprint you held on every body train's gears,
+  including trains that give little back, with nothing left for the next part. Now:
+  - **A switch per train.** On the Train auto-buyer row in the Workshop, and on each part's own screen, choose which
+    trains the Moth buys for. A train switched off is left alone.
+  - **"Keep the next part's cost in hand".** With this on, the Moth only spends Blueprints beyond what the next part
+    costs, so it can never delay a part. It is off by default: with it on, the trains get nothing while you save, and
+    a player who never buys train gears by hand falls far behind.
+  - The row says what the Moth is free to spend and what is being kept.
+  If you already own the Moth, the game tells you once. Nothing changes until you flip a switch.
+
+The installed app uses the same save as the browser on that device. The game itself is still one self-contained HTML
+file; the app manifest, icons and a small service worker sit beside it on the server.
+
 ## v0.3.4 — 2026-12-08
 
 ### Changed

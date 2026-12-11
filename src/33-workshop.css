@@ -448,3 +448,13 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 .ws-swap > * { grid-area: 1 / 1; min-width: 0; }
 .ws-swap > .is-off { visibility: hidden; pointer-events: none; }
 .ws-rw-main, .ws-rw-sub { min-height: 21px; }
+
+/* the Moth, directed: trains it feeds and the reserve rule */
+.ws-moth { margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(217, 164, 65, 0.22); }
+.ws-moth-k { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: rgba(243, 233, 210, 0.55); margin-bottom: 7px; }
+.ws-moth-chips { flex-wrap: wrap; min-height: 44px; }
+.ws-moth-chips > .ws-chip { flex: 0 1 calc(33.333% - 4px); min-height: 44px; }
+.ws-moth-chips > .ws-chip[hidden] { display: none; }
+.ws-moth-res { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; margin-top: 10px; padding: 0; background: none; border: 0; color: var(--ivory, #f3e9d2); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.ws-moth-res-t { flex: 1 1 auto; }
+.ws-moth-line { margin: 4px 0 0; min-height: 54px; font-size: 12px; line-height: 1.5; color: rgba(243, 233, 210, 0.78); }

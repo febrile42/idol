@@ -824,6 +824,36 @@
       emitUi('tap'); haptic('tap');
       P.update(s);
     });
+    if (def.key === 'trains') {
+      /* the Moth is directed: which trains it feeds, and whether it keeps the next part's cost in hand */
+      var mb = el('div', 'ws-moth');
+      mb.innerHTML = '<div class="ws-moth-k">Feeds these trains</div><div class="ws-chips ws-moth-chips" role="group" aria-label="Trains the Moth buys for"></div>' +
+        '<button type="button" class="ws-moth-res" role="switch" aria-pressed="false"><span class="ws-moth-res-t">Keep the next part\'s cost in hand</span><span class="toggle ws-moth-tog" aria-hidden="true"></span></button>' +
+        '<p class="ws-moth-line"></p>';
+      r.mothChips = [];
+      (B.PARTS || []).forEach(function (pt) {
+        if (!pt.res || !B.TRAINS[pt.id]) return;                       // the Spine has no train
+        var cb = el('button', 'ws-chip', pt.name);
+        cb.type = 'button'; cb._id = pt.id;
+        cb.setAttribute('role', 'switch');
+        cb.addEventListener('click', function () {
+          var st = cur(); if (!st) return;
+          var feed = {}; feed[pt.id] = !(I.layers.mothFeeds(st, pt.id));
+          if (setAuto('trains', { feed: feed })) { emitUi('tap'); haptic('tap'); }
+          P.update(st);
+        });
+        mb.querySelector('.ws-moth-chips').appendChild(cb);
+        r.mothChips.push(cb);
+      });
+      r.mothRes = mb.querySelector('.ws-moth-res'); r.mothTog = mb.querySelector('.ws-moth-tog');
+      r.mothRes.addEventListener('click', function () {
+        var st = cur(); if (!st) return;
+        if (setAuto('trains', { reserve: st.auto.trains.reserve === false })) { emitUi('tap'); haptic('tap'); }
+        P.update(st);
+      });
+      r.mothLine = mb.querySelector('.ws-moth-line');
+      n.appendChild(mb);
+    }
     if (def.reset) {
       var ctl = el('div', 'ws-actl');
       ctl.innerHTML =
@@ -936,6 +966,21 @@
     setCls(r.node, 'is-off', !on);
     if (!def.reset) {
       setText(r.sub, def.timed ? def.what + ' · ' + intervalText(M, s) : def.what);
+      if (r.mothChips) {
+        var L = I.layers;
+        for (var mi = 0; mi < r.mothChips.length; mi++) {
+          var mc = r.mothChips[mi], isBuilt = I.sim.trainActive(s, mc._id), fed = L.mothFeeds(s, mc._id);
+          setHidden(mc, !isBuilt);                                     // only trains that exist can be fed
+          setCls(mc, 'is-on', fed); setAttr(mc, 'aria-pressed', fed ? 'true' : 'false');
+        }
+        var resOn = s.auto.trains.reserve !== false;
+        setCls(r.mothTog, 'is-on', resOn); setAttr(r.mothRes, 'aria-pressed', resOn ? 'true' : 'false');
+        var held = s.res.blueprints, kept = L.mothKept(s), free = L.mothBudget(s), np = s.built < B.PARTS.length ? B.PARTS[s.built] : null;
+        setText(r.mothLine, !np ? 'Every part is built: it may spend all ' + fmt(held) + ' Blueprints you hold.'
+          : resOn ? (free.m === 0 ? 'Saving for the ' + np.name + ' (' + fmt(kept) + '): nothing is spent until you hold more than that.'
+                                  : 'Free to spend: ' + fmt(free) + '. ' + fmt(kept) + ' is kept for the ' + np.name + '.')
+          : 'It may spend all ' + fmt(held) + ' Blueprints you hold, including what the ' + np.name + ' needs.');
+      }
       return true;
     }
     var mode = modeOf(def, c), goal = mode === 'goal', v = +c.value > 0 ? +c.value : DEFAULT_VALUE[def.key][goal ? 'gain' : mode];

@@ -464,6 +464,13 @@
     if (a.key === 'warp' && cfg && (patch === undefined || patch === null)) { cfg.on = !cfg.on; return true; }   // the Governor's switch: no patch toggles it
     if (!cfg || !patch || typeof patch !== 'object') return false;
     if ('on' in patch) cfg.on = !!patch.on;
+    if (a.key === 'trains') {
+      if ('reserve' in patch) cfg.reserve = !!patch.reserve;
+      if (patch.feed && typeof patch.feed === 'object') {              // { feed: { lungs: false } } switches one train
+        cfg.feed = cfg.feed || {};
+        for (var fid in patch.feed) if (B.TRAINS[fid]) cfg.feed[fid] = !!patch.feed[fid];
+      }
+    }
     if (a.key === 'rewind' || a.key === 'overhaul') {
       /* 'goal' is the Overhaul's own rule; Rewind has gain and time only */
       if (patch.mode === 'gain' || patch.mode === 'time' || (patch.mode === 'goal' && a.key === 'overhaul')) cfg.mode = patch.mode;
@@ -527,18 +534,36 @@
     if (acts.length) buyEach(s, 'ticks', acts, !!M.autoBulk);
   }
 
+  /* The Moth is directed, not budgeted. feed[id] === false means "leave this train alone"; with reserve on it never
+     spends the Blueprints the next part needs. */
+  L.mothFeeds = function (s, id) { var f = s.auto && s.auto.trains && s.auto.trains.feed; return !(f && f[id] === false); };
+  L.mothReserve = function (s) { return !!(s.auto && s.auto.trains && s.auto.trains.reserve !== false && s.built < B.PARTS.length); };
+  /* what is being kept back for the next part (ZERO when the rule is off or no part is left) */
+  L.mothKept = function (s) {
+    if (!L.mothReserve(s)) return ZERO;
+    return (I.body && I.body.partCost) ? BN.from(I.body.partCost(s.built)) : BN.from(B.PARTS[s.built].cost);
+  };
+  /* Blueprints the train auto-buyer may spend right now */
+  L.mothBudget = function (s) { return s.res.blueprints.sub(L.mothKept(s)); };          // BN.sub clamps at zero
   function autoTrains(s, M) {
     if (!I.actions.gear || s.res.blueprints.isZero()) return;
+    var budget = L.mothBudget(s);
+    if (budget.m === 0) return;
     var acts = [], sim = I.sim;
     for (var id in B.TRAINS) {
-      if (!sim.trainActive(s, id)) continue;
+      if (!sim.trainActive(s, id) || !L.mothFeeds(s, id)) continue;
       var gears = s.trains[id];
       for (var i = 0; i < gears.length; i++) {
         if (!sim.usable(s, id, i) || !sim.unlocked(s, id, i)) break;
         acts.push({ k: 'gear', t: id, i: i });
       }
     }
-    if (acts.length) buyEach(s, 'blueprints', acts, !!M.autoBulk);
+    if (!acts.length) return;
+    /* spend from the budget only: lend the buyer that much, then put the rest of the purse back */
+    var real = s.res.blueprints;
+    s.res.blueprints = budget;
+    try { buyEach(s, 'blueprints', acts, !!M.autoBulk); }
+    finally { s.res.blueprints = real.sub(budget.sub(s.res.blueprints)); }
   }
 
   function autoParts(s) {
@@ -695,6 +720,10 @@
     if (seen['note:oh03'] === 1 && I.mods(s).autoOverhaul) {   // the v1 -> v2 save migration moved a switched-on gain-x2 Overhaul rule to 'goal':
       seen['note:oh03'] = true;                                   // say so once, when the Workshop row it points at is there (after an Awaken: once
       I.emit('toast', { msg: OH_NOTE });                          // Reach grants it again)
+    }
+    if (seen['note:moth04'] === 1 && I.mods(s).autoTrains) {   // an older save whose Moth spent every Blueprint: it has an allowance now
+      seen['note:moth04'] = true;
+      I.emit('toast', { msg: 'The Moth can now be told which trains to feed, and to keep the next part\'s cost in hand. Set it on the Train auto-buyer row in the Workshop.' });
     }
     if (seen['note:gov03'] === 1) {                     // a v1 save with warp off, and the Governor already earned: it switches warp on now
       seen['note:gov03'] = true;
