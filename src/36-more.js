@@ -1,7 +1,7 @@
-/* idol — panel-more: the More tab. A segmented container (Stats · Settings) and the Stats screen:
+/* idol — panel-more: the More tab. A segmented container (Stats · Settings · Guide) and the Stats screen:
    income-over-time graph (DPR-aware canvas, log10 y axis, scrub crosshair, reset markers) and engraved stat cards.
-   Registers I.ui.panels.more = { mount, update, onShow, onHide, go }. Settings is rendered by whichever lane
-   registers I.ui.moreViews.settings = { mount(el), update(s) }. */
+   Registers I.ui.panels.more = { mount, update, onShow, onHide, go }. Settings and the Guide are rendered by whichever lane
+   registers I.ui.moreViews.settings / .guide = { mount(el), update(s), onShow?(), onHide?(), hasNew?(s) }. */
 (function (I) {
   'use strict';
 
@@ -357,11 +357,14 @@
   /* --------------------------------------------------------------- the screen */
   var V = {
     el: null, seg: null, segBtns: {}, views: {}, cur: 'stats', mounted: false, shown: false,
-    stats: null, settingsMounted: false, graph: null
+    stats: null, mountedViews: {}, graph: null, newTick: 0, newDot: null
   };
+  var VIEWS = ['stats', 'settings', 'guide'];
 
   function setView(name, fromUser) {
-    if (name !== 'stats' && name !== 'settings') name = 'stats';
+    if (VIEWS.indexOf(name) < 0) name = 'stats';
+    var prevView = V.cur;
+    if (prevView !== name && V.mounted) viewHook(prevView, 'onHide');
     V.cur = name;
     for (var k in V.segBtns) {
       var on = k === name;
@@ -370,7 +373,8 @@
       V.views[k].hidden = !on;
     }
     if (V.graph) V.graph.visible = V.shown && name === 'stats';
-    if (name === 'settings') mountSettings();
+    if (name !== 'stats') mountView(name);
+    if (V.shown && V.mounted && (prevView !== name || fromUser === false)) viewHook(name, 'onShow');
     if (V.graph && V.graph.visible) { V.graph.sig = ''; V.graph.startReveal(); if (I.S) { V.graph.setData(I.S); V.graph.maybeDraw(); } }
     if (fromUser) {
       if (I.emit) I.emit('ui', { type: 'tap' });
@@ -379,12 +383,28 @@
     if (I.S) refresh(I.S);
   }
 
-  function mountSettings() {
-    var v = ui.moreViews.settings;
-    if (!v || V.settingsMounted) return;
-    V.settingsMounted = true;
-    V.views.settings.textContent = '';
-    try { v.mount(V.views.settings); } catch (e) { console.error('more: settings mount failed', e); }
+  /* a registered view (Settings, Guide) is built on first use */
+  function mountView(name) {
+    var v = ui.moreViews[name];
+    if (!v || V.mountedViews[name]) return;
+    V.mountedViews[name] = true;
+    V.views[name].textContent = '';
+    try { v.mount(V.views[name]); } catch (e) { console.error('more: ' + name + ' mount failed', e); }
+  }
+  function viewHook(name, hook) {
+    var v = ui.moreViews[name];
+    if (v && typeof v[hook] === 'function' && (hook === 'onHide' ? V.mountedViews[name] : true)) {
+      try { v[hook](); } catch (e) { console.error('more: ' + name + ' ' + hook + ' failed', e); }
+    }
+  }
+  /* the dot on the Guide segment: a topic opened since the player last looked. Checked about once a second. */
+  function refreshNew(s, force) {
+    var g = ui.moreViews.guide;
+    if (!g || !g.hasNew || !V.newDot) return;
+    if (!force && (V.newTick++ % 8) !== 0) return;
+    var on = false;
+    try { on = V.cur !== 'guide' && !!g.hasNew(s); } catch (e) { on = false; }
+    if (V.newDot._on !== on) { V.newDot._on = on; V.newDot.classList.toggle('is-on', on); }
   }
 
   function buildStats(host) {
@@ -541,12 +561,13 @@
       var showLegend = g.hasData && g.marks && g.marks.length > 0;
       if (V.stats.foot._m !== showLegend) { V.stats.foot._m = showLegend; V.stats.foot.classList.toggle('has-marks', showLegend); }
     } else {
-      var v = ui.moreViews.settings;
+      var v = ui.moreViews[V.cur];
       if (v) {
-        if (!V.settingsMounted) mountSettings();
-        try { v.update(s); } catch (e) { console.error('more: settings update failed', e); }
+        if (!V.mountedViews[V.cur]) mountView(V.cur);
+        try { v.update(s); } catch (e) { console.error('more: ' + V.cur + ' update failed', e); }
       }
     }
+    refreshNew(s, false);
   }
 
   ui.panels.more = {
@@ -557,10 +578,15 @@
       var seg = el('div', 'seg mo-seg');
       seg.setAttribute('role', 'group');
       seg.setAttribute('aria-label', 'More');
-      [['stats', 'Stats'], ['settings', 'Settings']].forEach(function (p) {
+      [['stats', 'Stats'], ['settings', 'Settings'], ['guide', 'Guide']].forEach(function (p) {
         var b = el('button', '', p[1]);
         b.type = 'button';
         b.addEventListener('click', function () { setView(p[0], true); });
+        if (p[0] === 'guide') {
+          V.newDot = el('i', 'dot mo-newdot');
+          V.newDot.setAttribute('aria-label', 'New topics');
+          b.appendChild(V.newDot);
+        }
         seg.appendChild(b);
         V.segBtns[p[0]] = b;
       });
@@ -568,22 +594,24 @@
       el0.appendChild(segWrap);
       V.views.stats = el('div', 'mo-view mo-stats');
       V.views.settings = el('div', 'mo-view mo-settings');
-      el0.appendChild(V.views.stats); el0.appendChild(V.views.settings);
+      V.views.guide = el('div', 'mo-view mo-guide');
+      el0.appendChild(V.views.stats); el0.appendChild(V.views.settings); el0.appendChild(V.views.guide);
       V.stats = buildStats(V.views.stats);
       V.mounted = true;
       setView(V.cur, false);
     },
     onShow: function (sub) {
       V.shown = true;
-      if (sub === 'stats' || sub === 'settings') V.cur = sub;
+      if (VIEWS.indexOf(sub) >= 0) V.cur = sub;
       if (!V.mounted) return;
       setView(V.cur, false);
     },
     onHide: function () {
       V.shown = false;
+      if (V.mounted) viewHook(V.cur, 'onHide');
       if (V.graph) { V.graph.visible = false; if (V.graph.raf) { cancelAnimationFrame(V.graph.raf); V.graph.raf = 0; } V.graph.reveal = 1; }
     },
-    go: function (sub) { if (V.mounted) setView(sub, false); else V.cur = sub === 'settings' ? 'settings' : 'stats'; },
+    go: function (sub) { if (V.mounted) setView(sub, false); else V.cur = VIEWS.indexOf(sub) >= 0 ? sub : 'stats'; },
     update: function (s) { refresh(s); }
   };
 })(globalThis.IDOL = globalThis.IDOL || {});

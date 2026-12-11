@@ -1,0 +1,79 @@
+/* idol — the Guide (More tab, third view) and its "?" help buttons. Prefix .gd- */
+
+.gd-root { gap: 0; }
+.gd-intro { margin: 0; padding: 0 2px; font-size: 12.5px; line-height: 1.4; color: var(--ivory-3); text-wrap: pretty; }
+.gd-group-t { margin: 12px 0 6px; }
+.gd-card { padding: 0 var(--sp-3); margin: 0; }
+.gd-item { scroll-margin-bottom: 48px; border-top: 1px solid rgba(0, 0, 0, 0.5); box-shadow: 0 -1px 0 rgba(255, 226, 160, 0.045); }
+.gd-item:first-child { border-top: 0; box-shadow: none; }
+
+/* a topic row: title, new dot, chevron; locked ones are dim and carry a lock */
+.gd-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 10px 2px;
+  text-align: left; color: var(--ivory); background: none; border: 0; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.gd-row:active { background: rgba(217, 164, 65, 0.07); }
+.gd-row-t { flex: 1 1 auto; min-width: 0; font-size: 14.5px; font-weight: 600; line-height: 1.3; text-wrap: pretty; }
+.gd-lock { display: none; flex: 0 0 auto; width: 18px; height: 18px; color: var(--ivory-3); }
+.gd-lock .ico, .gd-lock svg { width: 18px; height: 18px; display: block; }
+.gd-chev { flex: 0 0 auto; width: 8px; height: 8px; margin: 0 4px 0 2px; border-right: 2px solid var(--brass-300); border-top: 2px solid var(--brass-300); transform: rotate(45deg); opacity: 0.8; }
+.gd-dot { display: none; }
+.gd-dot.is-on { display: inline-block; }
+.gd-row.is-locked { cursor: pointer; }
+.gd-row.is-locked .gd-row-t { color: var(--ivory-3); font-weight: 500; }
+.gd-row.is-locked .gd-lock { display: block; }
+.gd-row.is-locked .gd-chev { display: none; }
+.gd-count { flex: 0 0 auto; font-size: 12px; color: var(--ivory-3); }
+.gd-why { margin: -2px 2px 12px 28px; font-size: 12.5px; line-height: 1.45; color: var(--ivory-2); }
+.gd-root [hidden] { display: none !important; }
+
+/* the sheet: full height, the topic's blocks in the game's visual language */
+.modal.gd-modal { height: 88vh; height: 88dvh; }
+.gd-modal .modal-title { font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--brass-100); font-family: var(--font-display); }
+.gd-modal .modal-body { overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 2px 2px 14px; scroll-behavior: smooth; }
+.gd-sheet { min-width: 0; text-align: left; }
+.gd-title { margin: 0 0 12px; font-family: var(--font-display); font-size: 21px; font-weight: 600; line-height: 1.2; color: var(--brass-50); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.85), 0 0 18px rgba(244, 210, 122, 0.14); text-wrap: balance; overflow-wrap: anywhere; }
+.gd-body { min-width: 0; }
+.gd-p { margin: 0 0 12px; font-size: 14.5px; line-height: 1.55; color: var(--ivory-2); text-wrap: pretty; overflow-wrap: anywhere; }
+.gd-h { margin: 18px 0 8px; font-family: var(--font-display); font-variant-caps: all-small-caps; font-size: 15px; font-weight: 600; letter-spacing: 0.16em; color: var(--brass-300); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.9); }
+.gd-list { margin: 0 0 12px; padding: 0 0 0 18px; font-size: 14px; line-height: 1.5; color: var(--ivory-2); }
+.gd-list li { margin: 0 0 6px; overflow-wrap: anywhere; }
+.gd-list li::marker { color: var(--brass-500); }
+
+/* a formula: display serif inside an engraved rule box */
+.gd-rules { margin: 4px 0 14px; padding: 10px 12px; border-radius: 10px; background: linear-gradient(180deg, #0a0704, #120d07); box-shadow: var(--sh-well); border-left: 2px solid var(--brass-500); }
+.gd-rule { font-family: var(--font-display); font-size: 15.5px; line-height: 1.4; color: var(--brass-50); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.85); overflow-wrap: anywhere; }
+.gd-rule + .gd-rule { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(217, 164, 65, 0.16); }
+
+/* "Right now, for you": a compact two-column card */
+.gd-now { margin: 6px 0 16px; padding: 10px 12px 4px; border-radius: 12px; border: 1px solid var(--c-line-brass); background: linear-gradient(180deg, rgba(217, 164, 65, 0.09), rgba(217, 164, 65, 0.02)); box-shadow: var(--sh-bevel); }
+.gd-now-t { margin: 0 0 4px; font-family: var(--font-display); font-size: 11px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; color: var(--brass-100); }
+.gd-now-r { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid rgba(0, 0, 0, 0.45); box-shadow: 0 -1px 0 rgba(255, 226, 160, 0.04); }
+.gd-now-t + .gd-now-r { border-top: 0; box-shadow: none; }
+.gd-now-k { flex: 1 1 42%; min-width: 0; font-size: 13px; line-height: 1.35; color: var(--ivory-3); overflow-wrap: anywhere; }
+.gd-now-v { flex: 1 1 52%; min-width: 0; font-size: 13.5px; line-height: 1.35; font-weight: 600; text-align: right; color: var(--ivory); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+/* "?" help buttons on the Rewind, Overhaul and Time Warp cards: a 44 px target around a small brass disc.
+   Absolute or cancelled by negative margins, so no card or row changes height. */
+.gd-help {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  width: 44px; height: 44px; padding: 0; margin: 0; border: 0; background: none; color: var(--brass-100);
+  cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; z-index: 2;
+}
+.gd-help > span {
+  display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+  font-family: var(--font-display); font-size: 16px; font-weight: 700; line-height: 1;
+  border: 1px solid var(--c-line-brass); background: linear-gradient(180deg, #2a1e10, #150f09);
+  box-shadow: var(--sh-bevel); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.9);
+  transition: transform 90ms var(--ease), background-color 150ms var(--ease);
+}
+.gd-help:active > span { transform: scale(0.92); background: #3a2a14; }
+.gd-help-hero { position: absolute; top: 2px; left: 78px; }          /* left is re-measured from the title's text */
+/* the Overhaul header has no spare width once the Blueprint figure is long (it fills the row at 360 px), so the disc hangs on the card's top edge */
+.gd-help-badge { position: absolute; top: -22px; right: 10px; }
+/* the Time Warp toggle fills the warp card's first row, so its disc hangs on the top edge with its 44 px target wholly above the toggle */
+.gd-help-warp { position: absolute; top: -32px; right: 10px; }
+@media (hover: hover) { .gd-row:hover { background: rgba(217, 164, 65, 0.05); } }
+@media (prefers-reduced-motion: reduce) { .gd-modal .modal-body { scroll-behavior: auto; } }
+body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }

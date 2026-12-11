@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.4.1 — 2026-12-11
+
+### New
+
+- **A Guide, under More → Guide.** It explains how the game works and what the numbers on your screen mean, one short
+  topic at a time: what Multiplier, Speed and Teeth do to your gains, how teeth and Multipliers grow and why a gear is
+  still locked, what a level and the four Movements buy, what the floating numbers and the "+%" on buttons mean,
+  Overwind and the Golden Cog, why a Temper shows a minus, how Ticks become Cogs, the Workshop and its auto-buyers, how
+  Blueprints are paid, where the auto-Overhaul rule lives, what the body parts and their resources do, what time warp
+  costs, Awaken, the creatures, Dreams, what happens while the game is closed, and how to read the Next strip and big
+  numbers.
+- **It uses your own numbers.** Each topic ends with a "Right now, for you" card worked out from your game as it
+  stands: your Heart Gear's turns per second split into level, teeth, Oil and other bonuses; what each Temper plate
+  would read and why; what a Rewind or an Overhaul would pay now and what the next run starts with; what the Moth is free
+  to spend. The figures follow the game while the topic is open.
+- **It never says what to buy.** It explains how things work and what a choice does, and leaves the choosing to you.
+- **"?" buttons** on the Rewind card in the Workshop, the Overhaul card in the Automaton and the Time Warp card in the
+  Lungs open the matching topic over the screen you are on; Back returns you there.
+- **Later topics open as you reach them.** A topic about a place you have not reached yet is listed only by a plain
+  name ("The Workshop", "Body parts") at the foot of the Guide, with a line saying when it opens. A dot marks topics that
+  are new to you.
+
+### Changed
+
+- The Masterworks card now gives the real price step of each level (×1.00M), not "a thousandfold".
+
 ## v0.4 — 2026-12-09
 
 ### New
