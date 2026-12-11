@@ -15,6 +15,14 @@
   sheet. Only from the Mechanism with nothing open does Back leave the game. It works the same in the browser and in the
   installed app.
 
+### Changed
+
+- **The Moth has an allowance.** Its train auto-buyer used to spend every Blueprint you held on body-train gears, so
+  nothing was ever left for the next part. It now spends only a share of each Overhaul's payout: half by default, or
+  10%, 25%, 50% or All, chosen on the Train auto-buyer row in the Workshop. The row shows how much allowance is left
+  and how much you hold. Blueprints outside the allowance are never touched by the Moth. If you already own the Moth,
+  the game tells you once.
+
 The installed app uses the same save as the browser on that device. The game itself is still one self-contained HTML
 file; the app manifest, icons and a small service worker sit beside it on the server.
 

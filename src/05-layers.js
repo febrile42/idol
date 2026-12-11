@@ -181,6 +181,7 @@
     }
     if (tier === 'awaken') {
       s.res.blueprints = ZERO;
+      s.auto.trains.pool = ZERO;                          // the Moth's allowance goes with the Blueprints
       s.built = 0;
       resetBodyTrains(s);
       s.res.pulse = ZERO; s.res.steam = ZERO; s.res.grip = ZERO; s.res.reach = ZERO; s.res.miles = ZERO; s.res.thought = ZERO;
@@ -201,6 +202,9 @@
         C.overhauls++;
         if (!St.fastOverhaul || elapsed < St.fastOverhaul) St.fastOverhaul = elapsed;
         I.sim.addRes(s, 'blueprints', gain);
+        /* the Moth's allowance: its share of this payout joins the pool the train auto-buyer may spend */
+        var tr = s.auto.trains, sh = mothShare(s);
+        if (sh < 1 && gain.m !== 0) tr.pool = (tr.pool || ZERO).add(gain.mul(sh));
         if (gain.m !== 0) {                                   // the payout record since the last part, and the ledger the hub's pace line reads
           var ge = gain.log10();
           if (ge > St.bpBestPart) St.bpBestPart = ge;
@@ -464,6 +468,10 @@
     if (a.key === 'warp' && cfg && (patch === undefined || patch === null)) { cfg.on = !cfg.on; return true; }   // the Governor's switch: no patch toggles it
     if (!cfg || !patch || typeof patch !== 'object') return false;
     if ('on' in patch) cfg.on = !!patch.on;
+    if (a.key === 'trains' && 'share' in patch) {
+      var sv = +patch.share;
+      if (B.MOTH_SHARES.indexOf(sv) >= 0) cfg.share = sv;
+    }
     if (a.key === 'rewind' || a.key === 'overhaul') {
       /* 'goal' is the Overhaul's own rule; Rewind has gain and time only */
       if (patch.mode === 'gain' || patch.mode === 'time' || (patch.mode === 'goal' && a.key === 'overhaul')) cfg.mode = patch.mode;
@@ -527,8 +535,23 @@
     if (acts.length) buyEach(s, 'ticks', acts, !!M.autoBulk);
   }
 
+  /* the share of each Overhaul's Blueprints the train auto-buyer may spend (1 = everything) */
+  function mothShare(s) {
+    var v = s.auto && s.auto.trains ? +s.auto.trains.share : NaN;
+    return (v > 0 && v <= 1) ? v : B.MOTH_SHARE;
+  }
+  L.mothShare = mothShare;
+  /* Blueprints the train auto-buyer may spend right now: everything at share 1, else what is left of its pool */
+  L.mothBudget = function (s) {
+    var have = s.res.blueprints;
+    if (mothShare(s) >= 1) return have;
+    var pool = s.auto.trains.pool || ZERO;
+    return pool.lt(have) ? pool : have;
+  };
   function autoTrains(s, M) {
     if (!I.actions.gear || s.res.blueprints.isZero()) return;
+    var limited = mothShare(s) < 1, budget = limited ? L.mothBudget(s) : null;
+    if (limited && budget.m === 0) return;
     var acts = [], sim = I.sim;
     for (var id in B.TRAINS) {
       if (!sim.trainActive(s, id)) continue;
@@ -538,7 +561,17 @@
         acts.push({ k: 'gear', t: id, i: i });
       }
     }
-    if (acts.length) buyEach(s, 'blueprints', acts, !!M.autoBulk);
+    if (!acts.length) return;
+    if (!limited) { buyEach(s, 'blueprints', acts, !!M.autoBulk); return; }
+    /* spend from the allowance only: lend the buyer the budget, then put the rest of the purse back */
+    var real = s.res.blueprints;
+    s.res.blueprints = budget;
+    try { buyEach(s, 'blueprints', acts, !!M.autoBulk); }
+    finally {
+      var spent = budget.sub(s.res.blueprints);
+      s.res.blueprints = real.sub(spent);
+      s.auto.trains.pool = (s.auto.trains.pool || ZERO).sub(spent);
+    }
   }
 
   function autoParts(s) {
@@ -695,6 +728,10 @@
     if (seen['note:oh03'] === 1 && I.mods(s).autoOverhaul) {   // the v1 -> v2 save migration moved a switched-on gain-x2 Overhaul rule to 'goal':
       seen['note:oh03'] = true;                                   // say so once, when the Workshop row it points at is there (after an Awaken: once
       I.emit('toast', { msg: OH_NOTE });                          // Reach grants it again)
+    }
+    if (seen['note:moth04'] === 1 && I.mods(s).autoTrains) {   // an older save whose Moth spent every Blueprint: it has an allowance now
+      seen['note:moth04'] = true;
+      I.emit('toast', { msg: 'The Moth now spends half of each Overhaul\'s Blueprints on body trains and leaves the rest. Change its share in the Workshop.' });
     }
     if (seen['note:gov03'] === 1) {                     // a v1 save with warp off, and the Governor already earned: it switches warp on now
       seen['note:gov03'] = true;

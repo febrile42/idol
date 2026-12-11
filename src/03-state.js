@@ -155,7 +155,7 @@
       auto: {
         gearOn: B.GEARS.map(function () { return true; }),            // the player's per-item switches: never reset
         globalOn: { bell: true, ratchet: true, oil: true, esc: true },
-        gears: { on: true, t: 0 }, globals: { on: true, t: 0 }, temper: { on: true }, trains: { on: true, t: 0 }, parts: { on: true },
+        gears: { on: true, t: 0 }, globals: { on: true, t: 0 }, temper: { on: true }, trains: { on: true, t: 0, share: B.MOTH_SHARE, pool: BN.ZERO }, parts: { on: true },
         rewind: { on: false, mode: 'gain', value: 2 }, overhaul: { on: false, mode: 'goal', value: 2 },
         warp: { on: true }                                            // the Governor's switch (needs M.autoWarp)
       },

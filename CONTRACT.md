@@ -383,7 +383,7 @@ Automation hook (05): every `AUTO_INTERVAL * M.autoInt` s (never faster than one
 auto-Overhaul (the rule below), auto-Rewind (by the player's `s.auto.rewind/overhaul` settings), auto-Temper (`M.autoTemper`), **gears** on
 main from the Heart outward (1 level per gear per pass, max when `M.autoBulk`) but only gears whose
 `autoGearActive(s, i)`; **globals** in `GLOBAL_ORDER`, only those with `autoGlobalActive(s, id)` (with `M.autoBulk` the budget is
-split across the *active* globals only); `M.autoTrains` buys body-train gears; `M.autoParts` builds parts.
+split across the *active* globals only); `M.autoTrains` buys body-train gears, spending only from its allowance (`auto.trains.pool`, which gains `auto.trains.share` of every Overhaul's payout; share 1 means no limit; `L.mothShare`, `L.mothBudget`); `M.autoParts` builds parts.
 `s.auto.gears.on` / `s.auto.globals.on` are no longer master switches (their `t` still holds the timer). Under `M.noAuto`
 nothing auto-buys. Auto-Rewind/Overhaul never fire inside the first 0.5 s of a run, and never while an Overwind is active (they wait for it to end; `ohRule().state` is then `'overwind'`).
 

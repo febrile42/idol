@@ -656,7 +656,7 @@ section('automation: bulk, instant, body');
   ok(s.trains.main[0].lvl > l1 || s.trains.main[0].lvl >= B.BASE_CAP, 'and another in the next');
 
   // body trains (Moth) and parts (Beetle): guarded when absent, called when present
-  s = fresh(); s.creatures.moth = true; s.creatures.beetle = true; s.built = 1; setRes(s, 'blueprints', 1e6); I.dirty(s);
+  s = fresh(); s.creatures.moth = true; s.creatures.beetle = true; s.built = 1; setRes(s, 'blueprints', 1e6); s.auto.trains.share = 1; I.dirty(s);   // share 1: the Moth may spend everything
   eq(I.mods(s).autoTrains, 1, 'Moth: autoTrains');
   delete I.actions.build;
   let threw = false;
@@ -2031,6 +2031,45 @@ section('ohRule opts.asIf, ohRule conds, L.bpOutlook');
   ok(ms < 1000, `10000 bpOutlook calls in ${ms.toFixed(0)} ms`);
 
   B.REACH_BP_POW = reachBpPow;
+}
+
+/* the Moth's allowance: it spends only its share of each Overhaul's Blueprints on body trains */
+{
+  const mk = (share) => { const s = I.newState(0); s.pawl = true; s.creatures.moth = true; s.built = 2; s.counts.overhauls = 3;
+    s.trains.heart[0].lvl = 1; s.trains.lungs[0].lvl = 1; s.auto.trains.share = share; I.dirty(s); return s; };
+  let s = mk(0.25);
+  ok(I.mods(s).autoTrains === 1 && I.layers.mothShare(s) === 0.25, 'allowance setup: Moth owned, share 25%');
+  I.sim.addRes(s, 'blueprints', BN.from(1000));                    // Blueprints that did not come from an Overhaul: no allowance
+  for (let k = 0; k < 60; k++) I.sim.step(s, 0.05);
+  ok(s.res.blueprints.eq(1000) && I.layers.mothBudget(s).isZero(), 'with an empty pool the Moth spends nothing (' + I.fmt(s.res.blueprints) + ' held)');
+  s.auto.trains.pool = BN.from(250);                                // what a 1000-Blueprint Overhaul would have set aside
+  const lv0 = s.trains.heart[0].lvl + s.trains.lungs[0].lvl;
+  for (let k = 0; k < 200; k++) I.sim.step(s, 0.05);
+  const spent = 1000 - s.res.blueprints.toNumber();
+  ok(spent > 0 && spent <= 250 + 1e-9, 'it spends from the pool only: ' + spent.toFixed(1) + ' of 250 allowed');
+  ok(s.res.blueprints.gte(750), 'the other 750 are left for the next part');
+  ok(Math.abs(s.auto.trains.pool.toNumber() - (250 - spent)) < 1e-6, 'the pool goes down by exactly what was spent');
+  ok(s.trains.heart[0].lvl + s.trains.lungs[0].lvl > lv0, 'and train gears were bought with it');
+  // an Overhaul adds its share of the payout to the pool
+  s = mk(0.5); s.tot.ticksOverhaul = BN.from('1e100'); I.dirty(s);
+  const g = I.layers.bpGain(s);
+  ok(I.act(s, { k: 'overhaul' }) && Math.abs(s.auto.trains.pool.div(g).toNumber() - 0.5) < 1e-9, 'an Overhaul adds 50% of its payout to the pool at share 50%');
+  // share 1 is the old behaviour: no pool, everything may be spent
+  s = mk(1); I.sim.addRes(s, 'blueprints', BN.from(1000));
+  ok(I.layers.mothBudget(s).eq(1000), 'at share "all" the budget is everything held');
+  for (let k = 0; k < 200; k++) I.sim.step(s, 0.05);
+  ok(s.res.blueprints.lt(1000), 'and it spends without a pool');
+  // the setting
+  s = mk(0.25);
+  ok(I.act(s, { k: 'setAuto', key: 'trains', patch: { share: 0.5 } }) && s.auto.trains.share === 0.5, 'setAuto changes the share');
+  I.act(s, { k: 'setAuto', key: 'trains', patch: { share: 0.33 } });
+  ok(s.auto.trains.share === 0.5, 'a share that is not on the list is ignored');
+  I.act(s, { k: 'setAuto', key: 'trains', patch: { on: false } }); s.auto.trains.pool = BN.from(500); I.sim.addRes(s, 'blueprints', BN.from(1000));
+  for (let k = 0; k < 60; k++) I.sim.step(s, 0.05);
+  ok(s.res.blueprints.eq(1000), 'switched off, it spends nothing even with a pool');
+  // Awaken clears the pool with the Blueprints
+  s = mk(0.25); s.auto.trains.pool = BN.from(99); I.layers.reset(s, 'awaken', { noGain: true });
+  ok(s.auto.trains.pool.isZero(), 'an Awaken-tier reset empties the pool');
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

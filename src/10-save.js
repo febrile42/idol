@@ -217,6 +217,13 @@
       if (lit > 0) { var floorBp = BN.pow10(B.VERTEBRAE[lit - 1].atE); if (floorBp.gt(bpAw)) bpAw = floorBp; }
       s.tot.blueprintsAw = bpAw;
     }
+    /* Saves from before the Moth had an allowance (no auto.trains.share): the default share applies from now on, the pool
+       starts empty, and a player who owns the Moth is told once. */
+    if (!(isObj(obj.auto) && isObj(obj.auto.trains) && obj.auto.trains.share !== undefined)) {
+      s.auto.trains.share = B.MOTH_SHARE; s.auto.trains.pool = BN.ZERO;
+      if (s.creatures && s.creatures.moth) s.seen['note:moth04'] = 1;
+    }
+    if (B.MOTH_SHARES.indexOf(+s.auto.trains.share) < 0) s.auto.trains.share = B.MOTH_SHARE;
     /* Saves from before per-item auto-buyers: the Hand and the Apprentice used to switch on one auto-buyer for every
        gear / every global, so owning them installs all of those, and their old master switches become the new ones. */
     if (!isObj(obj.autoOwn)) {

@@ -824,6 +824,21 @@
       emitUi('tap'); haptic('tap');
       P.update(s);
     });
+    if (def.key === 'trains') {
+      /* the Moth's allowance: which share of each Overhaul's Blueprints it may spend on body trains */
+      var mb = el('div', 'ws-moth');
+      mb.innerHTML = '<div class="ws-moth-k">May spend, of each Overhaul\'s Blueprints</div><div class="ws-chips ws-moth-chips" role="group" aria-label="Share the Moth may spend"></div><p class="ws-moth-line"></p>';
+      r.mothChips = [];
+      (B.MOTH_SHARES || [1]).forEach(function (sh) {
+        var cb = el('button', 'ws-chip num', sh >= 1 ? 'All' : Math.round(sh * 100) + '%');
+        cb.type = 'button'; cb._sh = sh;
+        cb.addEventListener('click', function () { if (setAuto('trains', { share: sh })) { emitUi('tap'); haptic('tap'); } var st = cur(); if (st) P.update(st); });
+        mb.querySelector('.ws-moth-chips').appendChild(cb);
+        r.mothChips.push(cb);
+      });
+      r.mothLine = mb.querySelector('.ws-moth-line');
+      n.appendChild(mb);
+    }
     if (def.reset) {
       var ctl = el('div', 'ws-actl');
       ctl.innerHTML =
@@ -936,6 +951,13 @@
     setCls(r.node, 'is-off', !on);
     if (!def.reset) {
       setText(r.sub, def.timed ? def.what + ' · ' + intervalText(M, s) : def.what);
+      if (r.mothChips) {
+        var share = I.layers && I.layers.mothShare ? I.layers.mothShare(s) : 1;
+        for (var mi = 0; mi < r.mothChips.length; mi++) { var mc = r.mothChips[mi], sel = mc._sh === share; setCls(mc, 'is-on', sel); setAttr(mc, 'aria-pressed', sel ? 'true' : 'false'); }
+        var held = s.res.blueprints, left = I.layers && I.layers.mothBudget ? I.layers.mothBudget(s) : held;
+        setText(r.mothLine, share >= 1 ? 'No limit: it spends every Blueprint you hold on body-train gears, and saves nothing for the next part.'
+          : 'Allowance left: ' + fmt(left) + ' of the ' + fmt(held) + ' you hold. The rest stays for the next part.');
+      }
       return true;
     }
     var mode = modeOf(def, c), goal = mode === 'goal', v = +c.value > 0 ? +c.value : DEFAULT_VALUE[def.key][goal ? 'gain' : mode];
