@@ -92,6 +92,15 @@
     if (!sum || !I.ui || !I.ui.modal) return;
     var ic = I.ui.icon, f = I.fmt;
     var gained = sum.gained || {}, before = sum.before || {};
+    /* a short absence (switching apps and back) is told in one passing line; the card is for a real absence */
+    if ((sum.away || sum.secs) < (bal().AWAY_CARD_SECS || 300) && !sum.capped && I.emit) {
+      var bits = [];
+      if (!isZero(gained.ticks)) bits.push('+' + f(gained.ticks) + ' Ticks');
+      if (sum.rewinds > 0) bits.push(plural(sum.rewinds, 'Rewind'));
+      if (sum.overhauls > 0) bits.push(plural(sum.overhauls, 'Overhaul'));
+      if (bits.length) I.emit('toast', { msg: 'Away ' + I.fmtTime(sum.secs) + ': ' + bits.join(' · ') });
+      return;
+    }
     var rows = '', n = 0;
     AWAY_ORDER.forEach(function (k) {
       if (isZero(gained[k])) return;

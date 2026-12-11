@@ -4883,7 +4883,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
 /* idol — the release version, shown in Settings and the dev benchmark. Bump with each tagged release. */
 (function (I) {
   'use strict';
-  I.VERSION = '0.4.1';
+  I.VERSION = '0.4.2';
 })(globalThis.IDOL = globalThis.IDOL || {});
 
 ;
@@ -5086,6 +5086,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
   B.STEP = 0.05;              // fixed sim step, seconds
   B.CAP_E = 308.2553;         // log10(1.8e308): Ticks hard cap until Lucid
   B.OFFLINE_HOURS = 8;
+  B.AWAY_CARD_SECS = 300;     // absences shorter than this get a passing line instead of the full card
   B.OFFLINE_STEPS = 1200;     // max sim steps used for an offline catch-up
 
   /* ---------- cascade engine (shared by every train) ---------- */
@@ -23112,7 +23113,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
           s.autoOwn.gears.some(Boolean) || Object.keys(s.autoOwn.globals).some(function (k) { return s.autoOwn.globals[k]; });
       };
       return [
-        para(function () { return 'While the game is closed, nothing runs. When you come back, it works out what the mechanism would have earned and plays that time through at once; a card, "While you were away", shows what you gained.'; }),
+        para(function () { return 'While the game is closed, nothing runs. When you come back, it works out what the mechanism would have earned and plays that time through at once. Under ' + F(B.AWAY_CARD_SECS / 60) + ' minutes away gets one passing line; longer shows a card, "While you were away".'; }),
         para(function () {
           var extra = [];
           var ld = lungsDef(), md = mindDef();
@@ -23785,6 +23786,15 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     if (!sum || !I.ui || !I.ui.modal) return;
     var ic = I.ui.icon, f = I.fmt;
     var gained = sum.gained || {}, before = sum.before || {};
+    /* a short absence (switching apps and back) is told in one passing line; the card is for a real absence */
+    if ((sum.away || sum.secs) < (bal().AWAY_CARD_SECS || 300) && !sum.capped && I.emit) {
+      var bits = [];
+      if (!isZero(gained.ticks)) bits.push('+' + f(gained.ticks) + ' Ticks');
+      if (sum.rewinds > 0) bits.push(plural(sum.rewinds, 'Rewind'));
+      if (sum.overhauls > 0) bits.push(plural(sum.overhauls, 'Overhaul'));
+      if (bits.length) I.emit('toast', { msg: 'Away ' + I.fmtTime(sum.secs) + ': ' + bits.join(' · ') });
+      return;
+    }
     var rows = '', n = 0;
     AWAY_ORDER.forEach(function (k) {
       if (isZero(gained[k])) return;
