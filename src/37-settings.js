@@ -1,6 +1,9 @@
 /* idol — panel-settings: the Settings view (rendered inside the More tab), the save Export / Import /
    Hard reset flows, and the hidden Workbench (dev) panel that opens on I.emit('dev') (seven taps on the
-   wordmark). Registers I.ui.moreViews.settings = { mount(el), update(s) } and I.workbench = { open() }.
+   wordmark). Registers I.ui.moreViews.settings = { mount(el), update(s) } and I.workbench = { open(), lab }.
+   The Workbench carries the Performance lab: a 15 s frame recording taken with the panel CLOSED, and
+   session-only switches that hide one layer at a time (classes on <html>, rules in 37-settings.css).
+   Unused, the lab adds no listener, no node and no class.
    Loads after 36-more.js. Every optional module is guarded. */
 (function (I) {
   'use strict';
@@ -108,7 +111,9 @@
   }
 
   /* ---------- clipboard, export, import ---------- */
-  function copyCode(ta, text) {
+  function copyCode(ta, text, okMsg, failMsg) {
+    okMsg = okMsg || 'Save code copied';
+    failMsg = failMsg || 'Select the code and copy it by hand';
     function fallback() {
       var ok = false;
       try {
@@ -116,13 +121,13 @@
         ta.select();
         ta.setSelectionRange(0, ta.value.length);
         ok = !!(document.execCommand && document.execCommand('copy'));
-        ta.blur();
+        if (ok) ta.blur();          /* on failure the text stays selected, ready to copy by hand */
       } catch (e) { say('copy', e); }
-      if (ok) toast('Save code copied', 'good');
-      else toast('Select the code and copy it by hand', 'warn');
+      if (ok) toast(okMsg, 'good');
+      else toast(failMsg, 'warn');
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () { toast('Save code copied', 'good'); }, fallback);
+      navigator.clipboard.writeText(text).then(function () { toast(okMsg, 'good'); }, fallback);
     } else {
       fallback();
     }
@@ -480,6 +485,298 @@
     toast(ok ? part.name + ' built' : 'Could not build ' + part.name, ok ? 'gold' : 'bad');
   }
 
+  /* ---------- Performance lab (dev) ----------
+     The slowdown this hunts disappears under an open sheet, so the recording runs with the Workbench closed
+     and nothing on screen but a 6 px dot. While recording, each frame costs one typed-array write; nothing in
+     the game is wrapped or patched. The layer switches are classes on <html>, never saved, gone on reload. */
+  var LAB_SWITCHES = [
+    ['lab-nogears', 'Hide the gear canvas', 'The big gear picture. It is still drawn, only not shown.'],
+    ['lab-nofx', 'Hide the effects canvas', 'Sparks, flashes and bursts. Still drawn, only not shown.'],
+    ['lab-nolist', 'Hide the gear list', 'The gear rows go blank and cannot be tapped. Rewind still can.'],
+    ['lab-noanim', 'Stop CSS animations', 'No glows, pulses or bar slides in the interface.']
+  ];
+  var LAB = { ms: 15000, settle: 400, windowMs: 2000, rec: null, last: null };
+
+  function labSwitchesOn() {
+    var c = document.documentElement.classList, on = [];
+    LAB_SWITCHES.forEach(function (x) { if (c.contains(x[0])) on.push(x[1].toLowerCase()); });
+    return on;
+  }
+
+  /* the renderer's counters as a flat { name: number } map. I.render.perf (a function or an object) when the
+     renderer has it, else the counters it has always kept on I.render._S. Never throws. */
+  function labCounters() {
+    var out = {}, src = null, R = I.render;
+    function walk(o, pre, depth) {
+      if (!o || typeof o !== 'object' || depth > 3) return;
+      Object.keys(o).forEach(function (k) {
+        var v = o[k];
+        if (typeof v === 'number' && isFinite(v)) out[pre + k] = v;
+        else if (v && typeof v === 'object' && !Array.isArray(v) && !v.nodeType) walk(v, pre + k + '.', depth + 1);
+      });
+    }
+    try {
+      if (R && R.perf) src = typeof R.perf === 'function' ? R.perf() : R.perf;
+      if (src && typeof src === 'object') walk(src, '', 0);
+      else if (R && R._S) {
+        var S = R._S;
+        if (typeof S.builds === 'number') out.builds = S.builds;
+        if (typeof S.syncBuilds === 'number') out.syncBuilds = S.syncBuilds;
+        walk(S.mk, 'canvases.', 2);
+        walk(S.st, 'build.', 2);
+      }
+    } catch (e) { say('lab counters', e); }
+    return out;
+  }
+
+  function labStats(a) {
+    var n = a.length, b = a.slice().sort(function (x, y) { return x - y; }), r = { n: n, med: 0, p95: 0, max: 0, o50: 0, o100: 0, o250: 0 };
+    if (!n) return r;
+    r.med = b[Math.min(n - 1, Math.floor(n * 0.5))];
+    r.p95 = b[Math.min(n - 1, Math.floor(n * 0.95))];
+    r.max = b[n - 1];
+    for (var k = 0; k < n; k++) { if (a[k] > 50) r.o50++; if (a[k] > 100) r.o100++; if (a[k] > 250) r.o250++; }
+    return r;
+  }
+
+  function labBrowser() {
+    var ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+    var m = /(?:Chrome|CriOS|Firefox|FxiOS|EdgA?)\/[\d.]+/.exec(ua) || /Version\/[\d.]+(?= .*Safari)/.exec(ua);
+    var dev = /\(([^)]*)\)/.exec(ua);
+    if (!m) return ua.slice(0, 90) || '?';
+    return m[0] + (dev ? '  (' + dev[1] + ')' : '');
+  }
+
+  function labReport(rec) {
+    var ts = rec.ts, n = rec.n, k, i, f1 = function (x) { return (x || 0).toFixed(1); };
+    var gaps = [];
+    for (k = 1; k < n; k++) gaps.push(ts[k] - ts[k - 1]);
+    var all = labStats(gaps), span = n > 1 ? ts[n - 1] - ts[0] : 0, W = LAB.windowMs;
+
+    /* the fewest frames shown in any one second: for each frame, how many more arrive in the second after it */
+    var worstSec = -1, j = 0;
+    for (i = 0; i < n && ts[i] + 1000 <= ts[n - 1]; i++) {
+      if (j < i) j = i;
+      while (j + 1 < n && ts[j + 1] <= ts[i] + 1000) j++;
+      if (worstSec < 0 || j - i < worstSec) worstSec = j - i;
+    }
+
+    /* a reset's own cost lands in the gap that ENDS at the first frame after it, so a gap belongs to an event's
+       window when it ends after the event and starts before event + 2 s */
+    function windowOf(e) {
+      var w = [];
+      for (var q = 1; q < n; q++) if (ts[q] > e && ts[q - 1] < e + W) w.push(ts[q] - ts[q - 1]);
+      return w;
+    }
+    function firstAfter(e) { for (var q = 1; q < n; q++) if (ts[q] > e) return ts[q] - ts[q - 1]; return 0; }
+    var resets = rec.ev.filter(function (e) { return e.k !== 'temper'; });
+    var tempers = rec.ev.filter(function (e) { return e.k === 'temper'; });
+    var inReset = [], rest = [];
+    for (k = 1; k < n; k++) {
+      var hit = false;
+      for (i = 0; i < resets.length && !hit; i++) hit = ts[k] > resets[i].t && ts[k - 1] < resets[i].t + W;
+      (hit ? inReset : rest).push(ts[k] - ts[k - 1]);
+    }
+    function line(tag, s) {
+      return tag + '\n  frames ' + s.n + '  median ' + f1(s.med) + '  95% ' + f1(s.p95) + '  worst ' + f1(s.max) + '  >50: ' + s.o50;
+    }
+
+    var L = [];
+    L.push('idol performance lab' + (I.VERSION ? '  v' + I.VERSION : ''));
+    L.push('recorded   ' + f1(span / 1000) + ' s   frames ' + all.n + '   (' + (span > 0 ? f1(all.n / (span / 1000)) : '0') + ' fps average)');
+    L.push('interval   median ' + f1(all.med) + '   95% ' + f1(all.p95) + '   worst ' + f1(all.max) + ' ms');
+    L.push('long gaps  >50 ms: ' + all.o50 + '   >100 ms: ' + all.o100 + '   >250 ms: ' + all.o250);
+    L.push('           (each count includes the longer ones)');
+    L.push('worst 1 s  ' + (worstSec < 0 ? '?' : worstSec + ' frames') + '   (fewest in any one second)');
+    if (rec.hidden) L.push('NOTE       the page was hidden during this recording; discard it');
+    if (rec.cut) L.push('NOTE       frames stopped arriving; the recording was ended by a timer');
+
+    L.push('resets     ' + resets.length + (rec.evDropped ? '  (+' + rec.evDropped + ' not listed)' : ''));
+    resets.slice(0, 12).forEach(function (e) {
+      var s = labStats(windowOf(e.t));
+      L.push('  ' + e.k + (e.c > 1 ? ' x' + e.c : '') + ' at ' + f1((e.t - ts[0]) / 1000) + ' s   first ' + f1(firstAfter(e.t)) + '   worst ' + f1(s.max) + ' ms');
+      L.push('    next 2 s: frames ' + s.n + '  median ' + f1(s.med) + '  >50: ' + s.o50 + '  >100: ' + s.o100);
+    });
+    if (resets.length > 12) L.push('  (' + (resets.length - 12) + ' more not listed)');
+    if (resets.length) {
+      L.push(line('2 s after resets', labStats(inReset)));
+      L.push(line('all the rest', labStats(rest)));
+    } else {
+      L.push('  none seen: Rewind or Overhaul while the dot is showing');
+    }
+    if (tempers.length) {
+      var tn = 0, tw = 0;
+      tempers.forEach(function (e) { tn += e.c; var s = labStats(windowOf(e.t)); if (s.max > tw) tw = s.max; });
+      L.push('tempers    ' + tn + '   worst frame in the 2 s after: ' + f1(tw) + ' ms');
+    }
+
+    var keys = Object.keys(rec.c1 || {});
+    if (keys.length) {
+      /* running totals read as "during the recording / total"; levels (what is held now) have no "during" */
+      var LEVEL = { mpHeld: 1, mpPeak: 1, mpBudget: 1, jobs: 1, sprites: 1, quality: 1, frame: 1 };
+      var r = function (x) { return Math.abs(x - Math.round(x)) < 1e-9 ? String(Math.round(x)) : x.toFixed(2); };
+      var shown = keys.slice(0, 40);
+      L.push('renderer   ' + (rec.perfSrc ? 'I.render.perf' : 'built-in counters'));
+      L.push('  (during the recording / total)');
+      shown.forEach(function (key) {
+        if (LEVEL[key]) return;
+        var b = rec.c1[key], a = rec.c0 && typeof rec.c0[key] === 'number' ? rec.c0[key] : 0;
+        L.push('  ' + key + '  ' + r(b - a) + ' / ' + r(b));
+      });
+      var lv = shown.filter(function (key) { return LEVEL[key]; });
+      if (lv.length) {
+        L.push('  (at the start -> at the end)');
+        lv.forEach(function (key) {
+          var b = rec.c1[key], a = rec.c0 && typeof rec.c0[key] === 'number' ? rec.c0[key] : null;
+          L.push('  ' + key + '  ' + (a === null ? '?' : r(a)) + ' -> ' + r(b));
+        });
+      }
+      if (keys.length > 40) L.push('  (' + (keys.length - 40) + ' more counters not listed)');
+    } else {
+      L.push('renderer   no counters available');
+    }
+
+    var on = rec.switches;
+    L.push('switches   ' + (on.length ? on.join(', ') : 'none'));
+    var dpr = window.devicePixelRatio || 1;
+    L.push('screen     ' + window.innerWidth + 'x' + window.innerHeight + '   pixel ratio ' + dpr);
+    var cv = document.getElementById('gears'), fx = document.getElementById('fx');
+    var size = function (c) { return c ? c.width + 'x' + c.height + ' (' + (c.width * c.height / 1e6).toFixed(2) + ' MP)' : '?'; };
+    L.push('canvases   gears ' + size(cv));
+    L.push('           effects ' + size(fx));
+    var S = I.render && I.render._S, set = st();
+    L.push('state      tab ' + (ui.tab || '?') + '   speed x' + (I.S && I.S.dev && I.S.dev.speed ? I.S.dev.speed : 1) +
+      '   quality ' + (S && S.q !== undefined ? S.q : '?'));
+    L.push('           reduced motion ' + (set && set.reducedMotion ? 'on' : 'off'));
+    L.push('browser    ' + labBrowser());
+    return L.join('\n');
+  }
+
+  function labShow(text) {
+    if (!ui.modal) return;
+    var wrap = el('div', 'st-wrap');
+    var ta = el('textarea', 'st-code st-lab-out');
+    ta.readOnly = true;
+    ta.value = text;
+    ta.spellcheck = false;
+    ta.wrap = 'off';
+    ta.setAttribute('aria-label', 'Performance recording');
+    wrap.appendChild(ta);
+    ui.modal({
+      title: 'Performance lab',
+      node: wrap,
+      buttons: [
+        { label: 'Close', kind: 'ghost' },
+        { label: 'Copy', kind: 'primary', onTap: function () { copyCode(ta, text, 'Recording copied', 'Select the text and copy it by hand'); return false; } }
+      ]
+    });
+  }
+
+  function labStart() {
+    if (LAB.rec || typeof requestAnimationFrame !== 'function') return false;
+    var dur = Math.max(200, Number(LAB.ms) || 15000);
+    var rec = LAB.rec = {
+      ts: new Float64Array(Math.ceil(dur / 1000 * 260) + 512), n: 0, ev: [], evDropped: 0, off: [],
+      hidden: false, cut: false, done: false, c0: null, c1: null, perfSrc: !!(I.render && I.render.perf),
+      switches: labSwitchesOn(), dot: null, t0: 0, guard: 0
+    };
+    if (devOpen && devOpen.handle) { try { devOpen.handle.close(); } catch (e) { say('lab close', e); } }
+    var dot = el('i', 'st-lab-dot');
+    dot.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(dot);
+    rec.dot = dot;
+
+    function note(kind) {
+      var t = performance.now(), ev = rec.ev, last = ev.length ? ev[ev.length - 1] : null;
+      if (last && last.k === kind && t - last.t < LAB.windowMs) { last.c++; return; }   /* a burst (auto-Temper) is one entry */
+      if (ev.length >= 400) { rec.evDropped++; return; }
+      ev.push({ k: kind, t: t, c: 1 });
+    }
+    function onVis() { if (document.hidden) rec.hidden = true; }
+    function frame(t) {
+      if (rec.done) return;
+      if (rec.n < rec.ts.length) rec.ts[rec.n++] = t;
+      if (t - rec.t0 >= dur) { finish(); return; }
+      requestAnimationFrame(frame);
+    }
+    function finish() {
+      if (rec.done) return;
+      rec.done = true;
+      clearTimeout(rec.guard);
+      rec.off.forEach(function (f) { try { f(); } catch (e) { /* ignore */ } });
+      document.removeEventListener('visibilitychange', onVis);
+      if (dot.parentNode) dot.parentNode.removeChild(dot);
+      rec.c1 = labCounters();
+      var text;
+      try { text = labReport(rec); } catch (e) { say('lab report', e); text = 'The recording could not be summarised: ' + (e && e.message); }
+      LAB.last = text;
+      LAB.rec = null;
+      present(text, 0);
+    }
+    /* never open over a sheet the player is in the middle of (an Overhaul confirmation, say) */
+    function present(text, tries) {
+      if (document.body.classList.contains('has-modal') && tries < 240) {
+        if (!tries) toast('Recording finished. The result opens when this sheet closes.');
+        setTimeout(function () { present(text, tries + 1); }, 250);
+        return;
+      }
+      labShow(text);
+    }
+    /* let the Workbench finish sliding away (the sheet is removed 240 ms after closing) before the clock starts */
+    setTimeout(function () {
+      if (I.on) {
+        rec.off.push(I.on('reset', function (d) { note((d && d.tier) || 'reset'); }));
+        rec.off.push(I.on('temper', function () { note('temper'); }));
+      }
+      document.addEventListener('visibilitychange', onVis);
+      rec.c0 = labCounters();
+      rec.t0 = performance.now();
+      rec.guard = setTimeout(function () { rec.cut = true; finish(); }, dur + 3000);   /* a backgrounded tab gets no frames */
+      requestAnimationFrame(frame);
+    }, Math.max(0, Number(LAB.settle) || 0));
+    return true;
+  }
+
+  function buildLab(wrap) {
+    wrap.appendChild(el('div', 'st-dev-h', 'Performance lab'));
+    wrap.appendChild(el('p', 'st-note', 'Record closes this panel and measures every frame for ' + Math.round(LAB.ms / 1000) +
+      ' s while you play. Rewind or Overhaul while the small dot in the corner is showing. The result opens by itself.'));
+    var grid = el('div', 'st-dev-grid');
+    var recBtn = btn('Record ' + Math.round(LAB.ms / 1000) + ' s', 'primary', function () { tapFx(); labStart(); }, 'st-dev-btn st-lab-rec');
+    grid.appendChild(recBtn);
+    var lastBtn = btn('Last result', '', function () { if (LAB.last) labShow(LAB.last); }, 'st-dev-btn st-lab-last');
+    lastBtn.disabled = !LAB.last;
+    grid.appendChild(lastBtn);
+    wrap.appendChild(grid);
+
+    wrap.appendChild(el('div', 'st-dev-h st-lab-warn', 'Hide one layer: testing only'));
+    wrap.appendChild(el('p', 'st-note', 'Not saved; all off after a reload. Switch one on, close this panel and Rewind. If the stutter goes, that layer costs the frames. Then record with it on.'));
+    var root = document.documentElement, list = el('div', 'st-lab-sw');
+    LAB_SWITCHES.forEach(function (x, k) {
+      var row = el('div', 'row st-row');
+      var text = el('div', 'st-text');
+      var lab = el('div', 'st-label', x[1]);
+      lab.id = 'st-lab-' + k + '-l';
+      text.appendChild(lab);
+      text.appendChild(el('div', 'st-desc', x[2]));
+      var tg = el('button', 'toggle st-toggle');
+      tg.type = 'button';
+      tg.setAttribute('aria-labelledby', lab.id);
+      tg.setAttribute('data-lab', x[0]);
+      setPressed(tg, root.classList.contains(x[0]));
+      row.appendChild(text);
+      row.appendChild(tg);
+      row.addEventListener('click', function () {
+        var on = !root.classList.contains(x[0]);
+        root.classList.toggle(x[0], on);
+        setPressed(tg, on);
+        tapFx();
+      });
+      list.appendChild(row);
+    });
+    wrap.appendChild(list);
+  }
+
   function openWorkbench() {
     if (devOpen || !I.S || !ui.modal) return;
     var rec = { alive: true, raf: 0, timer: 0, speeds: [] };
@@ -582,6 +879,7 @@
     });
     wrap.appendChild(benchBtn);
     wrap.appendChild(benchOut);
+    try { buildLab(wrap); } catch (eLab) { say('lab', eLab); }
     var fpsRow = el('div', 'row st-row st-dev-fps');
     fpsRow.appendChild(el('span', 'st-label', 'Frame rate'));
     var fpsEl = el('span', 'st-val st-fps num', '-- fps');
@@ -599,7 +897,7 @@
       paintSpeed();
     }, 1000);
 
-    ui.modal({
+    rec.handle = ui.modal({
       title: 'Workbench (dev)',
       node: wrap,
       onClose: function () {
@@ -616,7 +914,9 @@
 
   /* ---------- registration ---------- */
   ui.moreViews.settings = { mount: mount, update: update };
-  I.workbench = { open: openWorkbench };
+  /* lab: ms / settle are read when a recording starts (the check script shortens them); start() records without the panel */
+  I.workbench = { open: openWorkbench, lab: LAB };
+  LAB.start = labStart;
   if (I.on) {
     I.on('dev', function () {
       try { openWorkbench(); } catch (e) { say('dev', e); }

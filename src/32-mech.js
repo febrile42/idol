@@ -59,8 +59,11 @@
     return fmt(sp) + ' rev/s';
   }
   function once(node, cls, ms) {
-    node.classList.remove(cls);
-    void node.offsetWidth;
+    /* the layout read is what restarts an animation already running; a node that is not running it needs none */
+    if (node.classList.contains(cls)) {
+      node.classList.remove(cls);
+      void node.offsetWidth;
+    }
     node.classList.add(cls);
     var done = false;
     function end() {
@@ -72,6 +75,41 @@
     function onEnd(e) { if (e.target === node) end(); }
     node.addEventListener('animationend', onEnd);
     setTimeout(end, ms || 1100);
+  }
+  /* once() for the per-event path (a Temper): the same class, the same end rules, but the restart never reads layout.
+     Each call moves the node on to the next of three identically defined keyframe names (cls, cls-1, cls-2 in the
+     style sheet), so the name always differs from whatever was styled last and the animation starts over on the next
+     painted frame, on the layer it already has.
+     hold (ms): when the animation ends the class stays, switched off by cls-off (animation: none, nothing drawn), and
+     is only taken away this long after the last call. A row's flash needs a row-sized layer; held, a burst of Tempers
+     reuses one layer instead of making one per Temper. */
+  function pulse(node, cls, ms, hold) {
+    var k = '_p' + cls, v = ((node[k] | 0) + 1) % 3, cl = node.classList;
+    node[k] = v;
+    cl.remove(cls + '-1', cls + '-2', cls + '-off');
+    if (v) cl.add(cls + '-' + v);
+    cl.add(cls);
+    var done = false;
+    function end() {
+      if (done) return;
+      done = true;
+      if (hold) cl.add(cls + '-off'); else cl.remove(cls);
+      node.removeEventListener('animationend', onEnd);
+    }
+    function onEnd(e) { if (e.target === node) end(); }
+    node.addEventListener('animationend', onEnd);
+    setTimeout(end, ms || 1100);
+    if (hold) {
+      var g = node[k + 'g'] = (node[k + 'g'] | 0) + 1;
+      setTimeout(function () { if (node[k + 'g'] === g) cl.remove(cls, cls + '-1', cls + '-2', cls + '-off'); }, hold);
+    }
+  }
+  var defer = typeof queueMicrotask === 'function' ? queueMicrotask
+    : typeof Promise !== 'undefined' ? function (f) { Promise.resolve().then(f); } : function (f) { setTimeout(f, 0); };
+  /* the animation clock (the time a CSS animation started this frame begins at) */
+  function animNow() {
+    var t = doc && doc.timeline ? doc.timeline.currentTime : null;
+    return typeof t === 'number' ? t : nowMs();
   }
 
   /* ---------- metal palettes for the mini gear icons (mirrors the main renderer's tiers) ---------- */
@@ -252,7 +290,7 @@
      ==================================================================== */
   var P = {
     root: null, pawl: null, main: null, head: null, rows: [], globals: [], rw: null,
-    primed: false, visible: false, hasPawl: null, dpr: 1, eventsBound: false, glNote: null, glAuto: [], autoNote: null
+    primed: false, visible: false, hasPawl: null, dpr: 1, eventsBound: false, glNote: null, glAuto: [], autoNote: null, tq: [], io: null
   };
 
   var PAWL_SVG = (function () {
@@ -334,7 +372,7 @@
     var h = el('div', 'mech-head');
     h.appendChild(ui.buyModeToggle());
     var ow = el('div', 'mech-ow');
-    ow.innerHTML = '<span class="mech-ow-fill"></span><span class="mech-ow-ic"></span><span class="mech-ow-lbl">Overwind</span><b class="mech-ow-val num"></b>';
+    ow.innerHTML = '<span class="mech-ow-clip"><span class="mech-ow-fill"></span></span><span class="mech-ow-ic"></span><span class="mech-ow-lbl">Overwind</span><b class="mech-ow-val num"></b>';
     ow._fill = ow.querySelector('.mech-ow-fill');
     ow._val = ow.querySelector('.mech-ow-val');
     ow._lbl = ow.querySelector('.mech-ow-lbl');
@@ -492,7 +530,7 @@
     r.setAttribute('data-i', i);
     r.hidden = true;
     r.innerHTML =
-      '<div class="mech-hd"><span class="mech-ico"><canvas></canvas></span>' +
+      '<div class="mech-hd"><span class="mech-icw"><span class="mech-ico"><canvas></canvas></span></span>' +
       '<div class="mech-id">' +
       '<div class="mech-nm"><span class="mech-name"></span><span class="mech-tag mech-a"></span></div>' +
       '<div class="mech-lvrow mech-a"><span class="mech-lv num"></span><span class="mech-lvbar"><i></i></span></div>' +
@@ -510,6 +548,7 @@
     r._ico = r.querySelector('.mech-ico');
     r._name = r.querySelector('.mech-name');
     r._tag = r.querySelector('.mech-tag');
+    r._tag._row = r;   // the tag is what the off-window watch observes
     r._lv = r.querySelector('.mech-lv');
     r._bar = r.querySelector('.mech-lvrow.mech-a .mech-lvbar i');
     r._tlv = r.querySelector('.mech-tlv');
@@ -559,10 +598,10 @@
       if (!s) return;
       try { ok = !!I.act(s, { k: 'temper', i: i }); } catch (e) { errOnce('temper', e); }
       if (ok) haptic('big');
-      else if (tp.classList.contains('is-locked')) { emitUi('deny'); haptic('tap'); once(tp, 'is-deny', 400); }
       else {
         emitUi('deny'); haptic('tap');
         once(tp, 'is-deny', 400);
+        setVar(tp, '--mt-d', '0ms'); r._fe = animNow() + 300;   // the shake holds the forge pulse still; it starts over when the shake ends
       }
       if (ok) updateRow(r, s, mods(s), r._st);
     });
@@ -576,6 +615,7 @@
 
     r._st = 'hidden'; r._slot = ''; r._metal = -1; r._mode = '';
     r._tpAt = 0; r._tpRev = -1; r._tpPct = null;
+    r._fe = 0; r._ge = 0; r._tq = false; r._far = false;
     return r;
   }
 
@@ -586,6 +626,7 @@
     var before = null, j;
     for (j = i + 1; j < P.rows.length; j++) if (P.rows[j]) { before = P.rows[j]; break; }
     P.gears.insertBefore(r, before);
+    if (P.io) P.io.observe(r._tag);
     return r;
   }
 
@@ -609,12 +650,43 @@
     }
   }
 
+  /* ---------- rows outside the list's window ----------
+     The Star-Iron tag's glint is a background animation, which the browser repaints on every frame for every row,
+     seen or not. A row whose tag is outside the scrolling list's window (the tag itself is what is watched, with a
+     64 px margin) has it stopped (.mech-far). When the row comes back the glint
+     starts as far into its cycle as it would have been had it never stopped (--tg-d), so tags stay in step. */
+  var FORGE_MS = 2600, GLINT_MS = 4200;
+  function glintStep(r) {
+    if (!r._far) setVar(r, '--tg-d', '-' + Math.round(Math.max(0, animNow() - r._ge) % GLINT_MS) + 'ms');
+  }
+  function setFar(r, far) {
+    if (r._far === far) return;
+    r._far = far;
+    glintStep(r);
+    setCls(r, 'mech-far', far);
+  }
+  function watchRows(host) {
+    if (typeof IntersectionObserver !== 'function' || typeof getComputedStyle !== 'function') return;
+    var root = null, n = host, oy;
+    try {
+      for (; n && n.nodeType === 1; n = n.parentNode) {
+        oy = getComputedStyle(n).overflowY;
+        if (oy === 'auto' || oy === 'scroll') { root = n; break; }
+      }
+      if (!root) return;   // no scroller found: leave every row running
+      P.io = new IntersectionObserver(function (es) {
+        for (var k = 0; k < es.length; k++) if (es[k].target._row) setFar(es[k].target._row, !es[k].isIntersecting);
+      }, { root: root, rootMargin: '64px 0px 64px 0px' });
+      for (var i = 0; i < P.rows.length; i++) if (P.rows[i]) P.io.observe(P.rows[i]._tag);
+    } catch (e) { errOnce('watch', e); P.io = null; }
+  }
   function updateRow(r, s, M, st) {
     var i = +r.getAttribute('data-i'), g = s.trains.main[i], B_ = B, prev = r._st;
     if (st !== prev) {
       r._st = st;
       setAttr(r, 'data-st', st);
       setHidden(r, st === 'hidden');
+      if (prev === 'hidden') { r._fe = r._ge = animNow(); glintStep(r); }
       if (st !== 'hidden' && P.primed && P.visible) {
         once(r, prev === 'teaser' && st === 'active' ? 'mech-unlock' : 'mech-enter', 1000);
       }
@@ -645,7 +717,7 @@
     var atCap = lvl >= cap;
     setAttr(r, 'data-m', String(temper));
     var tagCls = 'mech-tag mech-a tag-metal-' + Math.min(4, temper);
-    if (r._tag._k !== tagCls) { r._tag._k = tagCls; r._tag.className = tagCls; }
+    if (r._tag._k !== tagCls) { r._tag._k = tagCls; r._tag.className = tagCls; r._ge = animNow(); glintStep(r); }
     var star = g.star | 0;
     setText(r._tag, metalName(temper) + (star > 0 ? ' ' + starText(star) : ''));
     drawIcon(r, owned ? 'metal' : 'dim', temper);
@@ -666,7 +738,10 @@
     if (r._slot !== slot) {
       r._slot = slot;
       if (r._buyslot.hidden) r._buyslot.hidden = false;
-      if (r._temper.hidden) r._temper.hidden = false;
+      if (r._temper.hidden) { r._temper.hidden = false; r._fe = animNow(); }
+      /* The forge pulse stops while the plate is hidden. It used to run on unseen, so every plate on the tab pulsed
+         together: starting it this far into its cycle keeps them together. FORGE_MS is the cycle in 32-mech.css. */
+      if (slot === 'temper') setVar(r._temper, '--mt-d', '-' + Math.round(Math.max(0, animNow() - r._fe) % FORGE_MS) + 'ms');
       setCls(r._buyslot, 'is-off', slot !== 'buy');
       setCls(r._temper, 'is-off', slot !== 'temper');
       setAttr(r._buyslot, 'aria-hidden', slot !== 'buy' ? 'true' : 'false');
@@ -838,18 +913,36 @@
 
     if (!P.eventsBound && I.on) {
       P.eventsBound = true;
+      /* A Rewind without the Spine's keeps Tempers every gear through every metal again: well over a hundred of
+         these events inside a second, many of them in one frame. The listener only marks the row. The flush runs as a
+         microtask, when the frame's script returns and before that frame is styled and painted, so the row is written
+         once and its flash starts on the same painted frame as before. */
       I.on('temper', function (e) {
-        var s = I.S, r = e && P.rows[e.i];
-        if (!r || !s || !P.visible) return;
-        try { updateRow(r, s, mods(s), r._st); } catch (err) { errOnce('temperEvt', err); }
-        once(r, 'mech-flash', 1100);
-        once(r._ico, 'mech-ping', 800);
+        var r = e && P.rows[e.i];
+        if (!r || !I.S || !P.visible || r._tq) return;
+        r._tq = true;
+        P.tq.push(r);
+        if (P.tq.length === 1) defer(flushTempers);
       });
       I.on('pawl', function () {
         if (P.visible && I.S) update(I.S);
       });
     }
     if (I.S) update(I.S);
+    watchRows(host);
+  }
+
+  var FLASH_HOLD_MS = 4000;
+  function flushTempers() {
+    var q = P.tq, s = I.S, M = null, k, r;
+    P.tq = [];
+    for (k = 0; k < q.length; k++) q[k]._tq = false;
+    if (!s || !P.visible) return;
+    for (k = 0; k < q.length; k++) {
+      r = q[k];
+      try { updateRow(r, s, M || (M = mods(s)), r._st); } catch (err) { errOnce('temperEvt', err); }
+      try { pulse(r, 'mech-flash', 1100, FLASH_HOLD_MS); pulse(r._ico, 'mech-ping', 800); } catch (err2) { errOnce('temperFx', err2); }
+    }
   }
 
   function update(s) {
@@ -900,6 +993,14 @@
       P.visible = true;
       /* rows that appeared while another tab was open should not all replay at once */
       P.primed = false;
+      var t = animNow(), i, r;
+      for (i = 0; i < P.rows.length; i++) if ((r = P.rows[i])) {
+        r._fe = r._ge = t;
+        if (r._slot === 'temper') setVar(r._temper, '--mt-d', '0ms');
+        /* every animation starts over with the panel; rows are judged near or far afresh once it is laid out */
+        setFar(r, false); glintStep(r);
+        if (P.io) { P.io.unobserve(r._tag); P.io.observe(r._tag); }
+      }
       try { if (I.S) update(I.S); } catch (e) { errOnce('onShow', e); }
       P.primed = true;
     },

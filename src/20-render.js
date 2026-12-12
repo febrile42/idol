@@ -28,7 +28,7 @@
   function hashStr(str) { var h = 2166136261; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function mk(w, h, site) {
     var c = document.createElement('canvas'); c.width = Math.max(1, w | 0); c.height = Math.max(1, h | 0);
-    if (S.mk) S.mk[site || 'other'] = (S.mk[site || 'other'] || 0) + 1;   // canvases created, by site (profiling tools)
+    if (S.mk) { S.mk[site || 'other'] = (S.mk[site || 'other'] || 0) + 1; S.mkN++; S.mkPx += c.width * c.height; }   // canvases created, by site (profiling tools)
     return c;
   }
   function kill(c) { if (c) { c.width = 0; c.height = 0; } }
@@ -99,8 +99,19 @@
     tol: 0.05, dirs: {}, q: 1, avg: 0, lastGov: 0, tb: 0, lines: null, map: { a: 9, b: 0.6 }
   };
   S.builds = 0; S.syncBuilds = 0; S.eid = 0; S.gcList = []; S.gcPx = 0; S.pool = {}; S.poolPx = 0; S.jobs = []; S.jobKeys = {}; S.jobPx = 0; S.shown = {};
-  S.flushG = null; S.st = {}; S.mk = {};
-  var CACHE_BUDGET = 9e6;   // total sprite pixels before the oldest are evicted (iOS caps canvas memory)
+  S.flushG = null; S.st = {}; S.mk = {}; S.mkN = 0; S.mkPx = 0;
+  S.edges = {}; S.edgePx = 0; S.budget = 0; S.poolMax = 0; S.peakPx = 0;
+  S.blurs = 0; S.blurDrops = 0; S.forced = 0; S.forcedF = -1; S.cancels = 0; S.evicts = 0; S.reads = 0; S.flushes = 0; S.perf0 = null;
+  /* Sprite memory. Everything this module keeps beyond the backdrop and the scratch canvases is counted (heldPx) and
+     held under one budget, sized from the main train on stage: SETS times the pixels of one canvas per gear ("a set":
+     1.41 megapixels for the eight gears at 412 CSS px wide and DPR 3). Twelve sets hold the five metals' bases (5), the
+     shared edge masks (1), two metals' motion blurs (2: the one a reset starts from and the one it ends on), the
+     per-gear light caches (3) and one set of pooled buffers, so a reset that walks every metal finds them all built.
+     That is 16.9 MP (68 MB at 4 bytes a pixel), capped at CACHE_MAX = 18 MP (72 MB); the old fixed 9 MP was overrun in
+     practice (16.6 MP held was measured during a Temper cascade) because builds in progress could not be evicted.
+     Never below CACHE_MIN, and a device reporting 2 GB of memory or less keeps the old 9 MP figure. */
+  var CACHE_MIN = 9e6, CACHE_MAX = 18e6, SETS = 12;
+  function budget() { return S.budget || CACHE_MIN; }
 
   /* ------------------------------------------------------------------ gear geometry */
   var ADDEN = 0.82, DEDEN = 1.08;   // addendum / dedendum in modules
@@ -383,8 +394,9 @@
   function* spriteGen(sp) {
     var N = sp.N, R = sp.R, pal = sp.pal, mm = 2 * R / N, Ro = R + ADDEN * mm, Rr = R - DEDEN * mm;
     var size = Math.ceil(Ro + 4) * 2, c = size / 2;
-    var base = take(size), g = base.getContext('2d'), edge = take(size), e = edge.getContext('2d');
-    g.translate(c, c); e.translate(c, c);
+    var base = take(size), g = base.getContext('2d'), er = null, ok = false;
+    try {
+    g.translate(c, c);
     var rnd = rng(sp.seed), lod = R < 20 ? 0 : (R < 46 ? 1 : 2), k, j;
     var pts = toothPoints(N, R);
     function trace(ctx) { ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); for (var q = 2; q < pts.length; q += 2) ctx.lineTo(pts[q], pts[q + 1]); ctx.closePath(); }
@@ -503,25 +515,54 @@
     g.restore();
     yield base;
 
-    // edge mask: every raised/engraved edge, to be lit by the lamp each frame
-    e.strokeStyle = '#fff'; e.fillStyle = '#fff';
-    e.save(); trace(e); e.clip();
-    trace(e); e.lineWidth = lw * 3.2; e.stroke();
-    e.globalAlpha = 0.55; e.lineWidth = lw * 1.5;
-    e.beginPath(); e.arc(0, 0, rimIn + lw * 0.9, 0, TAU); e.stroke();
-    e.beginPath(); e.arc(0, 0, hubR - lw * 0.5, 0, TAU); e.stroke();
-    e.globalAlpha = 0.4; e.lineWidth = lw * 1.2;
-    traceWin(e); e.stroke();
-    if (lod > 0) { e.globalAlpha = 0.3; e.beginPath(); e.arc(0, 0, Rr - rimW * 0.45, 0, TAU); e.stroke(); e.beginPath(); e.arc(0, 0, R * 0.315 + lw * 1.3, 0, TAU); e.stroke(); }
-    e.restore();
-    yield edge;
+    // edge mask: every raised/engraved edge, to be lit by the lamp each frame. It is drawn in white from the gear's
+    // shape alone (teeth, size, cut-out style), so one mask serves every metal of the gear: built by the first.
+    er = edgeRef(sp, size);
+    var edge = er.cv;
+    if (!er.built) {
+      var e = edge.getContext('2d');
+      e.translate(c, c);
+      e.strokeStyle = '#fff'; e.fillStyle = '#fff';
+      e.save(); trace(e); e.clip();
+      trace(e); e.lineWidth = lw * 3.2; e.stroke();
+      e.globalAlpha = 0.55; e.lineWidth = lw * 1.5;
+      e.beginPath(); e.arc(0, 0, rimIn + lw * 0.9, 0, TAU); e.stroke();
+      e.beginPath(); e.arc(0, 0, hubR - lw * 0.5, 0, TAU); e.stroke();
+      e.globalAlpha = 0.4; e.lineWidth = lw * 1.2;
+      traceWin(e); e.stroke();
+      if (lod > 0) { e.globalAlpha = 0.3; e.beginPath(); e.arc(0, 0, Rr - rimW * 0.45, 0, TAU); e.stroke(); e.beginPath(); e.arc(0, 0, R * 0.315 + lw * 1.3, 0, TAU); e.stroke(); }
+      e.restore();
+      er.built = true;
+      yield edge;
+    }
 
-    return { base: base, edge: edge, blur: null, size: size, c: c, px: size * size * 2, R: R, N: N, pal: pal };
+    ok = true;
+    return { base: base, edge: edge, er: er, blur: null, size: size, c: c, px: size * size, R: R, N: N, pal: pal };
+    } finally { if (!ok) { give(base); if (er) edgeFree(er); } }   // a cancelled build hands its canvases back
+  }
+  /* the shared edge masks: one per gear shape, counted by the sprites (and builds in progress) that use it */
+  function edgeRef(sp, size) {
+    var k = sp.N + '|' + sp.R + '|' + sp.style + '|' + sp.seed, r = S.edges[k];
+    if (!r) { r = S.edges[k] = { key: k, cv: take(size), refs: 0, built: false, px: size * size }; S.edgePx += r.px; }
+    r.refs++;
+    return r;
+  }
+  function edgeFree(r) {
+    if (--r.refs > 0) return;
+    if (S.edges[r.key] === r) { delete S.edges[r.key]; S.edgePx -= r.px; }
+    give(r.cv); r.cv = null;
+  }
+  function freeEntry(e) {   // an entry's canvases back to the pool
+    if (e.ghost) { kill(e.base); return; }
+    give(e.base); give(e.blur); e.blur = null;
+    if (e.er) { edgeFree(e.er); e.er = null; }
   }
 
   /* smear the crisp sprite into a full-circle motion blur: average by doubling (6 steps = 64 angles, no banding) */
   function* blurGen(en) {
-    var n = en.size, c = en.c, a = take(n), b = take(n), ga = a.getContext('2d'), gb = b.getContext('2d'), step, tmp, gt;
+    if (!en.base || !en.base.width) return null;   // the sprite was dropped before its blur began
+    var n = en.size, c = en.c, a = take(n), b = take(n), ga = a.getContext('2d'), gb = b.getContext('2d'), step, tmp, gt, ok = false;
+    try {
     ga.drawImage(en.base, 0, 0);
     var cur = a, curG = ga, oth = b, othG = gb;
     for (step = 0; step < 6; step++) {
@@ -533,8 +574,10 @@
       yield cur;
     }
     othG.globalAlpha = 1; othG.globalCompositeOperation = 'source-over';
+    ok = true;
     give(oth);
     return cur;
+    } finally { if (!ok) { give(a); give(b); } }
   }
   function bakeDim(en, pal, la) {   // a still, unlit silhouette for gears you can reach but do not own yet
     var n = en.size, c = en.c, out = take(n), g = out.getContext('2d');
@@ -543,21 +586,25 @@
     g.save(); g.translate(c, c); g.rotate(la); g.globalAlpha = 0.9; g.drawImage(getLight(pal), -c, -c, n, n); g.restore();
     g.fillStyle = 'rgba(6,4,2,0.38)'; g.fillRect(0, 0, n, n);
     var eg = en.edge; g.globalAlpha = 0.18; g.globalCompositeOperation = 'lighter'; g.drawImage(eg, 0, 0);
-    give(en.base); give(en.edge);
+    give(en.base); en.base = null; en.edge = null;
+    if (en.er) { edgeFree(en.er); en.er = null; }
     return out;
   }
   /* a dim sprite is still, so it is turned to the gear's rest angle once, here, and blitted straight every frame
      (the same resample the per-frame rotated draw did, done once) */
   function* dimGen(sp) {
-    var en = yield* spriteGen(sp), n = en.size, c = en.c;
-    var out = bakeDim(en, sp.pal, sp.la);
+    var en = yield* spriteGen(sp), n = en.size, c = en.c, out = null, rot = null, ok = false;
+    try {
+    out = bakeDim(en, sp.pal, sp.la);
     yield out;
-    var rot = take(n), g = rot.getContext('2d');
+    rot = take(n); var g = rot.getContext('2d');
     g.translate(c, c); g.rotate(sp.o); g.drawImage(out, -c, -c); g.setTransform(1, 0, 0, 1, 0, 0);
-    give(out);
+    give(out); out = null;
     en.base = rot; en.edge = null; en.px = n * n; en.turned = true;
     yield rot;
+    ok = true;
     return en;
+    } finally { if (!ok) { give(out); give(rot); } }
   }
   function spriteSize(N, R) { return Math.ceil(R + ADDEN * 2 * R / N + 4) * 2; }
   function buildGhost(N, R) {
@@ -579,30 +626,57 @@
     return { base: cv, size: size, c: c, px: size * size, ghost: true };
   }
 
-  /* sprite cache, by total pixel budget (iOS caps canvas memory). Everything this module keeps beyond the scratch
-     canvases counts: sprites, the per-gear caches, the canvas pool and the canvases of builds in progress. Evicts the
-     least recently drawn first, sparing sprites drawn in the last KEEP_MS while anything else can go (a Temper
-     cascade keeps what it is about to show again), and never one on show (drawn in the last SHOWN_MS). */
-  var KEEP_MS = 1500, SHOWN_MS = 60, POOL_BUDGET = 1.2e6;
+  /* sprite cache, by total pixel budget (see CACHE_MIN / SETS). Everything this module keeps beyond the scratch
+     canvases counts: sprites, the shared edge masks, the per-gear caches, the canvas pool and the canvases of builds in
+     progress. Over budget, the pool goes first, then the motion blur of any sprite not on show (a blur is twelve
+     blits to make again, a sprite is thousands of strokes), idle ones before those drawn in the last KEEP_MS; then
+     whole sprites, least recently drawn
+     first, sparing those drawn in the last KEEP_MS while anything else can go, and never one on show (a gear drew it
+     this frame or the last). While a quality change is pending, the blurs built for it are spared too: dropping one
+     only made preQ queue it again, and it took a sibling's blur to fit (a 4 s rebuild loop on a 9 MP budget). */
+  var KEEP_MS = 1500, SHOWN_MS = 60, POOL_MIN = 1.2e6;
   function spriteKey(sp) { return sp.kind + '|' + sp.pal.id + '|' + sp.N + '|' + sp.R + '|' + sp.style + '|' + sp.seed + (sp.kind === 'dim' ? '|' + sp.o : ''); }
-  function heldPx() { return S.cachePx + S.gcPx + S.poolPx + S.jobPx; }
+  function heldPx() { return S.cachePx + S.edgePx + S.gcPx + S.poolPx + S.jobPx; }
+  function onShow() {   // keys of the sprites gears drew this frame or the last
+    var o = {}, k, sh;
+    for (k in S.shown) { sh = S.shown[k]; if (sh.f >= S.frame - 1) o[sh.key] = true; }
+    return o;
+  }
   function dropEntry(k) {
     var e = S.cache[k]; if (!e) return;
-    delete S.cache[k]; S.cachePx -= e.px;
+    delete S.cache[k]; S.cachePx -= e.px; S.evicts++;
     if (!e.drawn) stat('wasted', performance.now());
-    if (e.ghost) kill(e.base); else { give(e.base); give(e.edge); give(e.blur); }
+    var bj = S.jobKeys['blur#' + e.id];
+    if (bj) cancelJob(bj);   // its blur was still building, from the canvas about to be handed back
+    freeEntry(e);
+  }
+  function dropBlur(e) {
+    var px = e.size * e.size;
+    give(e.blur); e.blur = null; e.px -= px; S.cachePx -= px; S.blurDrops++;
   }
   function makeRoom(keep) {
-    var now = S.lastNow, keys, k, victim, vu, e, pass, lim;
-    while (heldPx() > CACHE_BUDGET) {
-      if (S.poolPx) { drainPool(); continue; }
-      keys = Object.keys(S.cache); if (keys.length <= 12) return;
+    var now = S.lastNow, keys, k, victim, vu, e, pass, lim, shown = null, lim0 = budget();
+    while (heldPx() > lim0) {
+      if (S.poolPx) { trimPool(heldPx() - lim0); continue; }
+      keys = Object.keys(S.cache);
+      if (!shown) shown = onShow();
+      victim = null;
+      for (pass = 0; pass < 2 && !victim; pass++) {   // blurs: idle ones first, then any not on show
+        vu = Infinity;
+        for (k = 0; k < keys.length; k++) {
+          e = S.cache[keys[k]];
+          if (!e.blur || keys[k] === keep || shown[keys[k]] || (S.pq && e.pq === S.pq) || (pass === 0 && now - e.used < KEEP_MS)) continue;
+          if (e.used < vu) { vu = e.used; victim = e; }
+        }
+      }
+      if (victim) { dropBlur(victim); continue; }
+      if (keys.length <= 12) return;
       victim = null;
       for (pass = 0; pass < 3 && !victim; pass++) {   // drawn and idle, then built ahead and idle, then anything not on show
         lim = pass > 1 ? SHOWN_MS : KEEP_MS; vu = Infinity;
         for (k = 0; k < keys.length; k++) {
           e = S.cache[keys[k]];
-          if (keys[k] === keep || now - e.used < lim || (pass === 0 && !e.drawn)) continue;
+          if (keys[k] === keep || shown[keys[k]] || now - e.used < lim || (pass === 0 && !e.drawn)) continue;
           if (e.used < vu) { vu = e.used; victim = keys[k]; }
         }
       }
@@ -611,9 +685,16 @@
     }
   }
   function roomFor(px) {   // would px more fit, evicting only sprites not drawn for KEEP_MS? (prewarm asks before queueing)
-    var free = CACHE_BUDGET - heldPx() + S.poolPx, now = S.lastNow;
+    var free = budget() - heldPx() + S.poolPx, now = S.lastNow;
     for (var k in S.cache) if (S.cache[k].drawn && now - S.cache[k].used >= KEEP_MS) free += S.cache[k].px;
     return free >= px;
+  }
+  function setBudget(L) {   // from the main train's sprite sizes at the current resolution
+    var d = S.dpr, set = 0, low = false, k, n;
+    for (k = 0; k < L.gears.length; k++) { n = spriteSize(L.gears[k].N, Math.max(6, Math.round(L.gears[k].r * d))); set += n * n; }
+    try { low = typeof navigator !== 'undefined' && navigator.deviceMemory > 0 && navigator.deviceMemory <= 2; } catch (e) { low = false; }
+    S.budget = low ? CACHE_MIN : clamp(SETS * set, CACHE_MIN, CACHE_MAX);
+    S.poolMax = low ? POOL_MIN : Math.max(POOL_MIN, set);
   }
   function cacheAdd(key, en) {
     en.id = ++S.eid; en.used = S.lastNow; en.key = key; en.kind = key.slice(0, key.indexOf('|'));
@@ -632,32 +713,47 @@
     return cacheAdd(key, en);
   }
 
-  /* canvas pool: an evicted sprite's canvases are kept (up to POOL_BUDGET pixels) for the next sprite of the same
-     size; the eight main gears keep their sizes through every metal, so a Temper cascade mostly reuses canvases */
-  function take(n) {
+  /* canvas pool: the canvases of an evicted sprite or a cancelled build are kept (up to S.poolMax pixels: one per
+     gear of the main train) for the next sprite or blur of the same size; the eight main gears keep their sizes
+     through every metal, so a Temper cascade reuses canvases instead of allocating them */
+  function take(n, site) {
     var l = S.pool[n];
     if (l && l.length) {
       var c = l.pop(), g = c.getContext('2d'); S.poolPx -= n * n;
       g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, n, n);
       return c;
     }
-    return mk(n, n, 'sprite');
+    return mk(n, n, site || 'sprite');
   }
   function give(c) {
     if (!c || !c.width) return;
     var n = c.width;
-    if (c.height !== n || S.poolPx + n * n > POOL_BUDGET) { kill(c); return; }
+    if (c.height !== n || S.poolPx + n * n > (S.poolMax || POOL_MIN)) { kill(c); return; }
     (S.pool[n] || (S.pool[n] = [])).push(c); S.poolPx += n * n;
+  }
+  function trimPool(px) {   // free at least px pixels of pooled canvases (or all of them), largest first
+    var sizes = Object.keys(S.pool).map(Number).sort(function (a, b) { return b - a; }), k, l;
+    for (k = 0; k < sizes.length && px > 0; k++) {
+      l = S.pool[sizes[k]];
+      while (l.length && px > 0) { kill(l.pop()); S.poolPx -= sizes[k] * sizes[k]; px -= sizes[k] * sizes[k]; }
+      if (!l.length) delete S.pool[sizes[k]];
+    }
   }
   function drainPool() { Object.keys(S.pool).forEach(function (k) { S.pool[k].forEach(kill); }); S.pool = {}; S.poolPx = 0; }
 
   /* build jobs: a sprite (or a blur) built a few steps per frame inside a time budget, so no frame stalls on one.
      While a gear's next metal builds it keeps drawing what it had (its previous metal with that metal's own light,
      or its ghost), and a job a gear is waiting for is finished outright as soon as the next frame would show the old
-     look past JOB_STALE ms (judged with twice the last frame interval, so below about 13 fps it is built at once, as before).
+     look past JOB_STALE ms (judged with two 60 Hz frames of margin; the margin does not grow with a slow frame, or one
+     long frame would make every job after it late at birth and build them all at once, in a frame that is then long too).
+     At most one job is finished outright per frame, so gears that change together change over a few frames, not after a stall.
+     A job is for one look of one gear. A gear asks for it (prio 0) on every frame it wants that look; once a frame
+     passes without the gear asking (its metal changed again, mid-cascade) the job is cancelled and its canvases go
+     back to the pool, where the gear's next job finds them: a look the gear has left is never finished.
      Jobs nobody waits for yet (prewarm) get a quarter of the frame interval, a waited-for job half. */
-  var JOB_STALE = 150, BLUR_STALE = 50;
-  function late(jb) { return S.lastNow - jb.t0 + 2 * (S.lastDt || 16.7) > (jb.isBlur ? BLUR_STALE : JOB_STALE); }   // two frames of margin: the next one may be slower
+  var JOB_STALE = 150, BLUR_STALE = 50, LATE_MARGIN = 34, BLUR_LIVE = 2, QUICK = 120, BUILD_HOLD = 70;
+  function late(jb) { return S.lastNow - jb.t0 + Math.min(2 * (S.lastDt || 16.7), LATE_MARGIN) > (jb.stale || (jb.isBlur ? BLUR_STALE : JOB_STALE)); }
+  function mayForce() { return S.forcedF !== S.frame; }   // has this frame had its one forced finish?
   /* Pay for a slice's raster now: canvas drawing is recorded and only rasterised when the canvas is read, which would
      land the whole build on the frame that first draws the sprite. Reading one pixel of it through a 1x1 canvas runs
      the recording; reading that 1x1 back too releases its snapshot of the sprite at once, so the build's next stroke
@@ -665,82 +761,122 @@
   function flushCv(cv) {
     if (!cv || !cv.width) return;
     if (!S.flushG) S.flushG = mk(1, 1).getContext('2d', { willReadFrequently: true });
-    S.flushG.drawImage(cv, 0, 0, 1, 1, 0, 0, 1, 1); S.flushG.getImageData(0, 0, 1, 1);
+    S.flushG.drawImage(cv, 0, 0, 1, 1, 0, 0, 1, 1); S.flushG.getImageData(0, 0, 1, 1); S.flushes++; S.reads++;
   }
   function startJob(key, sp, prio, blur) {
     var jb = S.jobKeys[key];
-    if (jb) { if (prio < jb.prio) { jb.prio = prio; jb.t0 = S.lastNow; sortJobs(); } if (blur) jb.blur = true; return jb; }
-    jb = { key: key, sp: sp, prio: prio, t0: S.lastNow, blur: !!blur, done: false, pace: 2.5, px: 4 * spriteSize(sp.N, sp.R) * spriteSize(sp.N, sp.R) };   // base, edge and two blur buffers at most
-    jb.it = jobGen(sp, jb);
-    S.jobs.push(jb); S.jobKeys[key] = jb; S.jobPx += jb.px; sortJobs(); makeRoom(null);
+    if (jb) { if (prio < jb.prio) { jb.prio = prio; jb.t0 = S.lastNow; sortJobs(); } if (blur) jb.blur = true; asked(jb, prio); return jb; }
+    jb = { key: key, sp: sp, prio: prio, t0: S.lastNow, blur: !!blur, done: false, pace: 2.5, px: 3 * spriteSize(sp.N, sp.R) * spriteSize(sp.N, sp.R) };   // base and two blur buffers at most
+    jb.it = jobGen(sp, jb); asked(jb, prio);
+    S.jobs.push(jb); S.jobKeys[key] = jb; sortJobs();
     return jb;
   }
+  function asked(jb, prio) { jb.ask = S.frame; if (prio === 0) jb.want = S.frame; }   // who asked for it, and when
   function* jobGen(sp, jb) {
-    var en = sp.kind === 'dim' ? yield* dimGen(sp) : yield* spriteGen(sp);
-    if (jb.blur && sp.kind === 'crisp') { en.blur = yield* blurGen(en); en.px += en.size * en.size; }
-    return en;
+    var en = null, ok = false;
+    try {
+      en = sp.kind === 'dim' ? yield* dimGen(sp) : yield* spriteGen(sp);
+      if (jb.blur && sp.kind === 'crisp') { jb.inBlur = true; var bl = yield* blurGen(en); if (bl) { en.blur = bl; en.px += en.size * en.size; S.blurs++; } }
+      ok = true;
+      return en;
+    } finally { if (!ok && en) freeEntry(en); }   // cancelled while its blur was building
   }
   function startBlurJob(en, prio) {   // the blur for a sprite already in the cache
     var key = 'blur#' + en.id, jb = S.jobKeys[key];
-    if (jb) { if (prio < jb.prio) { jb.prio = prio; jb.t0 = S.lastNow; sortJobs(); } return jb; }
+    if (jb) { if (prio < jb.prio) { jb.prio = prio; jb.t0 = S.lastNow; sortJobs(); } asked(jb, prio); return jb; }
     jb = { key: key, en: en, prio: prio, t0: S.lastNow, done: false, pace: 2.5, it: blurGen(en), isBlur: true, px: 2 * en.size * en.size };
-    S.jobs.push(jb); S.jobKeys[key] = jb; S.jobPx += jb.px; sortJobs(); makeRoom(null);
+    asked(jb, prio);
+    S.jobs.push(jb); S.jobKeys[key] = jb; sortJobs();
     return jb;
+  }
+  function cancelJob(jb) {   // stop a build and hand its canvases back (the generators' finally blocks give them to the pool)
+    if (jb.done) return;
+    jb.done = true; delete S.jobKeys[jb.key]; if (jb.live) S.jobPx -= jb.px; S.cancels++;
+    try { jb.it.return(); } catch (e) { /* a generator cannot be cancelled from inside its own step; it never is */ }
+    S.jobs = S.jobs.filter(function (j) { return !j.done; });
   }
   function sortJobs() { S.jobs.sort(function (a, b) { return a.prio - b.prio || a.t0 - b.t0; }); }
   function stepJob(jb) {   // one step; returns the canvas it drew into (to be flushed), if any
+    if (!jb.live) { jb.live = true; S.jobPx += jb.px; makeRoom(null); if (jb.done) return; }   // it takes its canvases at its first step: counted from here
     var r = jb.it.next();
     if (!r.done) return r.value;
     jb.done = true; delete S.jobKeys[jb.key]; S.jobPx -= jb.px;
     if (jb.isBlur) {
       var en = jb.en;
-      if (S.cache[en.key] === en && !en.blur) { en.blur = r.value; en.px += en.size * en.size; S.cachePx += en.size * en.size; }
+      if (r.value) S.blurs++;
+      if (r.value && S.cache[en.key] === en && !en.blur) { en.blur = r.value; en.px += en.size * en.size; S.cachePx += en.size * en.size; makeRoom(en.key); }
       else give(r.value);
     } else { cacheAdd(jb.key, r.value); S.builds++; }
   }
   function finishJob(jb) {   // finish now (a frame waits for it): counted as a synchronous build, so the governor skips this frame
-    var t0 = performance.now(); while (!jb.done) stepJob(jb); S.jobs = S.jobs.filter(function (j) { return !j.done; }); S.syncBuilds++; stat('finish', t0);
+    var t0 = performance.now(); while (!jb.done) stepJob(jb); S.jobs = S.jobs.filter(function (j) { return !j.done; }); S.syncBuilds++; S.forced++; S.forcedF = S.frame; stat('finish', t0);
   }
   function stat(k, t0) {   // build-time counters for the profiling tools: count, total and worst ms per kind
     var d = performance.now() - t0, e = S.st[k] || (S.st[k] = { n: 0, ms: 0, max: 0 });
     e.n++; e.ms += d; if (d > e.max) e.max = d;
   }
   function runSlice(jb, ms) {   // as many steps as fit in ms at this job's measured pace, then one flush
-    var n = Math.max(1, Math.floor(ms / jb.pace)), t = performance.now(), a = null, b = null, cv, k;
-    for (k = 0; k < n && !jb.done; k++) { cv = stepJob(jb); if (cv && cv !== a) { b = a; a = cv; } }
-    flushCv(b); flushCv(a);
+    var n = Math.max(1, Math.floor(ms / jb.pace)), t = performance.now(), a = null, b = null, bl = null, cv, k;
+    for (k = 0; k < n && !jb.done; k++) {
+      cv = stepJob(jb);
+      if (!cv) continue;
+      if (jb.isBlur || jb.inBlur) bl = cv;   // a blur step draws one buffer into the other: reading the newer one rasters both
+      else if (cv !== a) { b = a; a = cv; }
+    }
+    flushCv(b); flushCv(a); flushCv(bl);
     jb.pace = Math.max(0.05, (performance.now() - t) / k);   // ms per step, raster included
   }
   function runJobs() {
     if (!S.jobs.length) return;
-    var t0 = performance.now(), dt = S.lastDt || 16.7, k, jb, list = S.jobs.slice();
-    var bud = list[0].prio === 0 ? clamp(dt * 0.5, 6, 40) : clamp(dt * 0.25, 3, 30);
+    var t0 = performance.now(), dt = S.lastDt || 16.7, k, jb, list = S.jobs.slice(), demoted = false;
+    for (k = 0; k < list.length; k++) {   // a waited-for job no gear asked for this frame: the gear has left that look
+      jb = list[k];
+      if (jb.done || jb.prio !== 0 || jb.want === S.frame) continue;
+      if (jb.ask === S.frame) { jb.prio = 1; demoted = true; } else cancelJob(jb);   // (unless prewarm still wants it)
+    }
+    if (demoted) sortJobs();
+    list = S.jobs.slice();
+    if (!list.length) return;
+    var bud = list[0].prio === 0 ? clamp(dt * 0.5, 6, 40) : clamp(dt * 0.25, 3, 30), blurs = 0;
+    for (k = 0; k < list.length; k++) if (list[k].isBlur && list[k].live && !list[k].done) blurs++;
     for (k = 0; k < list.length; k++) {
       jb = list[k];
       if (jb.done) continue;
-      if (jb.prio === 0 && late(jb)) { var ts = performance.now(); while (!jb.done) stepJob(jb); S.syncBuilds++; stat('stale', ts); continue; }
+      if (jb.prio === 0 && late(jb) && mayForce()) { var ts = performance.now(); while (!jb.done) stepJob(jb); S.syncBuilds++; S.forced++; S.forcedF = S.frame; stat('stale', ts); continue; }
       var left = bud - (performance.now() - t0);
       if (left <= 0 && k > 0) continue;
+      if (!jb.live && jb.hold > S.lastNow) continue;   // held back: its gear is mid-cascade
+      if (jb.isBlur && !jb.live) { if (blurs >= BLUR_LIVE) continue; blurs++; }   // blurs build two at a time: each holds two canvases while it does
       runSlice(jb, Math.max(left, 0.1));
     }
     S.jobs = S.jobs.filter(function (j) { return !j.done; });
     stat('slice', t0);
   }
-  function flushCache() {
+  function flushCache(keep) {   // keep: the resolution whose sprites were built ahead (see preQ) and stay
+    var kept = {}, kpx = 0, kmax = 0, kedge = {}, epx = 0;
     killGearCaches();
-    Object.keys(S.cache).forEach(function (k) { var e = S.cache[k]; kill(e.base); kill(e.edge); kill(e.blur); });
-    S.cache = {}; S.cachePx = 0; S.jobs = []; S.jobKeys = {}; S.jobPx = 0; S.shown = {};
+    S.jobs.slice().forEach(cancelJob);   // builds in progress hand their canvases to the pool, which is drained below
+    Object.keys(S.cache).forEach(function (k) {
+      var e = S.cache[k], r = e.er;
+      if (keep && e.pq === keep) {
+        kept[k] = e; kpx += e.px; if (e.size > kmax) kmax = e.size; e.pq = 0;
+        if (r && S.edges[r.key] === r) { if (kedge[r.key]) r.refs++; else { kedge[r.key] = r; r.refs = 1; epx += r.px; } }   // its shared edge mask stays with it
+      } else { kill(e.base); kill(e.blur); }
+    });
+    Object.keys(S.edges).forEach(function (k) { if (kedge[k] !== S.edges[k]) kill(S.edges[k].cv); });
+    S.cache = kept; S.cachePx = kpx; S.edges = kedge; S.edgePx = epx; S.jobs = []; S.jobKeys = {}; S.jobPx = 0; S.shown = {};
     drainPool();
     Object.keys(S.shadow).forEach(function (k) { kill(S.shadow[k]); }); S.shadow = {};
     Object.keys(S.jewel).forEach(function (k) { kill(S.jewel[k]); }); S.jewel = {};
     Object.keys(S.pip).forEach(function (k) { kill(S.pip[k]); }); S.pip = {};
     kill(S.stars); S.stars = null; S.starPat = null;
     kill(S.scratch); kill(S.scratchE); S.scratch = null; S.scratchE = null;
+    if (kmax) ensureScratch(kmax);
   }
 
   /* ------------------------------------------------------------------ backdrop: a jeweller's bench at night */
-  function buildBackdrop() {
-    var W = S.W, H = S.H, d = S.dpr, cv = mk(Math.round(W * d), Math.round(H * d)), g = cv.getContext('2d'), k, rnd = rng(424242);
+  function buildBackdrop(dq) {   // dq: build for that resolution and return it (a pending quality change), S.bg untouched
+    var W = S.W, H = S.H, d = dq || S.dpr, cv = mk(Math.round(W * d), Math.round(H * d)), g = cv.getContext('2d'), k, rnd = rng(424242);
     g.scale(d, d);
     var diag = Math.sqrt(W * W + H * H);
     var bgG = g.createRadialGradient(W * 0.42, H * 0.4, 0, W * 0.42, H * 0.4, diag * 0.62);
@@ -782,6 +918,7 @@
     var fh = Math.min(26, H * 0.08), tg = g.createLinearGradient(0, 0, 0, fh);
     tg.addColorStop(0, 'rgba(13,10,7,1)'); tg.addColorStop(1, 'rgba(13,10,7,0)'); g.fillStyle = tg; g.fillRect(0, 0, W, fh);
     var bg2 = g.createLinearGradient(0, H - fh, 0, H); bg2.addColorStop(0, 'rgba(13,10,7,0)'); bg2.addColorStop(1, 'rgba(13,10,7,1)'); g.fillStyle = bg2; g.fillRect(0, H - fh, W, fh);
+    if (dq) return cv;
     kill(S.bg); S.bg = cv;
   }
   function initMotes() {
@@ -1128,8 +1265,8 @@
     e.f = S.frame;
     var g;
     if (!e.cv || e.cv.width !== n) {
-      if (e.cv) { S.gcPx -= e.cv.width * e.cv.height; kill(e.cv); }
-      e.cv = mk(n, n, 'gear'); S.gcPx += n * n; g = e.cv.getContext('2d'); makeRoom(null);
+      if (e.cv) { S.gcPx -= e.cv.width * e.cv.height; give(e.cv); }
+      e.cv = take(n, 'gear'); S.gcPx += n * n; g = e.cv.getContext('2d'); makeRoom(null);
     } else {
       g = e.cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, n, n);
     }
@@ -1140,7 +1277,7 @@
   function ageGearCaches() {   // a cache not used for GC_AGE frames (the gear went fully blurred, or stopped re-composing) is freed
     for (var k = 0; k < S.gcList.length; k++) {
       var e = S.gcList[k];
-      if (e.cv && S.frame - e.f > GC_AGE) { S.gcPx -= e.cv.width * e.cv.height; kill(e.cv); e.cv = null; e.key = null; }
+      if (e.cv && S.frame - e.f > GC_AGE) { S.gcPx -= e.cv.width * e.cv.height; give(e.cv); e.cv = null; e.key = null; }   // to the pool: a reset wants it back
     }
     var L = S.layouts[S.train];
     if (L) L.gears.forEach(function (Gp) {
@@ -1265,6 +1402,18 @@
     if (state === 'owned') {
       var spec = { kind: 'crisp', N: Gp.N, R: Rpx, pal: pal, style: Gp.style, seed: seed }, key = spriteKey(spec);
       en = S.cache[key];
+      /* A gear whose wanted look changed twice within QUICK ms is in a Temper cascade (the auto-buyers walk a gear up a
+         metal a step, 50 ms): a build for the look it wants now is held back BUILD_HOLD ms, by when the gear has left
+         it and the job is cancelled having cost nothing. The same for the metal a reset drops it to, once a reset has
+         been seen to set off such a walk (gs.casc; forgotten when one does not). A single change (a Temper by hand,
+         a gear bought, a reset with nothing buying back) builds at once, as before. Either way a look that stays
+         wanted is on show no later than JOB_STALE allows. */
+      if (gs.wantKey !== key) {
+        var rk = MAIN_PAL.indexOf(pal.id), since = now - (gs.wantT == null ? -1e9 : gs.wantT);
+        if (gs.wantRank != null && rk < gs.wantRank) { gs.quick = since < QUICK || gs.casc === true; gs.dropped = true; }
+        else { gs.quick = since < QUICK; if (gs.dropped) { gs.casc = gs.quick; gs.dropped = false; } }
+        gs.wantT = now; gs.wantKey = key; gs.wantRank = rk;
+      }
       if (!en) {
         /* Not built yet (a new metal, or a gear just bought): build it in the background and keep showing what this gear
            showed last frame (its previous metal, or its ghost or silhouette, with the purchase pop held back) until it
@@ -1272,10 +1421,32 @@
         var fb = shw && shw.f === S.frame - 1 ? S.cache[shw.key] : null;
         if (fb && (fb.kind === 'crisp' ? fb.N === spec.N && fb.R === spec.R : !reduced)) {
           var jb = startJob(key, spec, 0, fb.kind === 'crisp' && gs.blur > 0.005);
-          if (late(jb)) { finishJob(jb); en = S.cache[key]; }
+          if (gs.quick && !jb.live && jb.hold == null) jb.hold = gs.wantT + BUILD_HOLD;
+          if (late(jb) && mayForce()) { finishJob(jb); en = S.cache[key]; }
           if (!en) { if (fb.kind === 'crisp') en = fb; else { state = fb.kind; gs.pop = 0.84; gs.flash = 1; gs.vis = 1; hold = true; } }
           if (!en || en === fb) { if (gs.oldSince == null) gs.oldSince = now; }
         } else en = getSprite(spec);
+      } else if (shw && shw.f === S.frame - 1 && shw.key !== key) {
+        var fbb = S.cache[shw.key];
+        if (fbb && fbb.kind === 'crisp' && fbb.N === spec.N && fbb.R === spec.R) {
+          if (gs.quick && now - gs.wantT < BUILD_HOLD) {
+            /* Built, but the gear is mid-cascade and has wanted this look for less than a step: it is not put on show
+               yet, exactly as if it had to be built. Otherwise which of the eight gears flash a metal in passing
+               would depend on what happens to be in the cache. */
+            en = fbb; if (gs.oldSince == null) gs.oldSince = now;
+          } else if (!en.blur && gs.blur > 0.005 && fbb.blur) {
+            /* Built, but its motion blur was dropped to make room, and this gear is at blur speed showing another
+               look with its blur: the same case as a metal not built, with only the blur to build. Keep the look on
+               show until it is ready (at most JOB_STALE ms), so a spinning gear is never drawn crisp for the frames
+               its blur takes. */
+            var bjw = startBlurJob(en, 0);
+            bjw.stale = JOB_STALE;
+            if (gs.quick && !bjw.live && bjw.hold == null) bjw.hold = gs.wantT + BUILD_HOLD;
+            en.used = now;   // wanted: not to be evicted while its blur builds
+            if (late(bjw) && mayForce()) finishJob(bjw);
+            if (!en.blur) { en = fbb; if (gs.oldSince == null) gs.oldSince = now; }
+          }
+        }
       }
     }
     if (state === 'ghost') {
@@ -1293,7 +1464,7 @@
       var dsp = { kind: 'dim', N: Gp.N, R: Rpx, pal: PAL.dim, style: Gp.style, seed: seed, la: Gp.la - Gp.o, o: Gp.o }, dkey = spriteKey(dsp);
       en = S.cache[dkey];
       if (!en && gs.vis < 0.2 && !reduced) {   // just revealed and fading in from nothing: build it in the background, hold the fade
-        if (!late(startJob(dkey, dsp, 0, false))) { gs.vis = 0; return; }
+        if (!late(startJob(dkey, dsp, 0, false)) || !mayForce()) { gs.vis = 0; return; }
       }
       en = en || getSprite(dsp); en.used = now; en.drawn = true; S.shown[slot] = { key: en.key, f: S.frame };
       var sh0 = getShadow(Rpx, Gp.N);
@@ -1327,7 +1498,7 @@
     else if (!en.blur) {   // the blur is built in the background as the gear nears blur speed, and drawn crisp until it is ready
       if (b > 0.005) {
         var bj = startBlurJob(en, 0);
-        if (late(bj)) finishJob(bj);
+        if (late(bj) && mayForce()) finishJob(bj);
         if (!en.blur) b = 0;
       } else if (bt > 0 || tf > 20 || rps > 3 || lg > 0.7) startBlurJob(en, 1);
     }
@@ -1579,6 +1750,7 @@
 
     var L = layoutOf(tid), list = trainList(tid);
     if (!L || !list) return;
+    if (!S.budget) { var Lm = tid === 'main' ? L : layoutOf('main'); if (Lm) setBudget(Lm); }
     var n = L.gears.length, i, Hp = L.gears[0];
     var pal;
     var palBase = tid === 'main' ? null : PAL[PART_PAL[tid] || 'brass'];
@@ -1586,7 +1758,7 @@
     for (i = 0; i < n; i++) updateGearState(s, tid, i, getGS(tid, i), dt, reduced);
     for (i = 0; i < n; i++) if (getGS(tid, i).state === 'ghost') { firstLocked = i; break; }
 
-    var owActive = tid === 'main' && s.overwind && s.overwind.active > 0;
+    var owActive = tid === 'main' && s.overwind && s.overwind.active > 0, pqWait = 0;
     if (owActive) drawOverwindFx(ctx, s, Hp, now, reduced);
     if (L.guide) drawGuide(ctx, L, firstLocked);
 
@@ -1596,6 +1768,7 @@
       if (palBase) pal = palBase; else pal = PAL[MAIN_PAL[clamp(g ? g.temper : 0, 0, MAIN_PAL.length - 1)]];
       Gp.ghostA = firstLocked < 0 ? 0.4 : Math.max(0.34, 0.72 - 0.06 * (i - firstLocked));
       if (i === 0) Gp.keyAng = Gp.o + Gp.dir * TAU * gs.disp;
+      if (S.pq && !preQ(tid, i, Gp, gs, pal, now)) pqWait++;
       drawGear(ctx, s, tid, i, Gp, gs, pal, now, dt, reduced);
     }
     ctx.setTransform(d, 0, 0, d, 0, 0);
@@ -1610,9 +1783,18 @@
       if ((S.frame & 15) === 0) ageGearCaches();
       runJobs();
       jobMs = performance.now() - tj;
+      var held = heldPx(); if (held > S.peakPx) S.peakPx = held;
     }
     /* adaptive quality: when the CPU cost of drawing alone stays above budget (software-rasterised canvas), drop the
        backing-store resolution a step. Measured draw time only, never the caller's frame delta; sprite builds excluded. */
+    if (S.pq) {
+      /* A quality change is pending: the backdrop and every look on show are built at the new resolution first, in
+         the background (preQ), and the canvas changes size on the frame they are all ready. Changing at once dropped
+         every sprite and rebuilt the stage inside one frame: a 170 ms hitch, in the middle of a cascade as often as not. */
+      if (!S.bgNext) { S.bgNext = buildBackdrop(S.pq); flushCv(S.bgNext); }
+      else if (!pqWait || now - S.pqT > PQ_MAX || now < S.pqT) { S.avg = 0; S.govT = 0; resize(); }
+      return;
+    }
     if (t0 && S.syncBuilds === sync0) {
       var tn = performance.now(), cost = tn - t0 - jobMs;
       S.avg = S.avg ? S.avg + (cost - S.avg) * 0.1 : cost;
@@ -1628,7 +1810,7 @@
           if (S.lowT >= 10000) { nq = Math.min(1, S.q * 1.15); S.lowT = 0; }   // recover once it has been cheap for 10 s
         } else S.lowT = 0;
         nq = Math.round(nq * 20) / 20;
-        if (nq !== S.q) { S.q = nq; S.lastGov = S.frame; S.avg = 0; resize(); return; }
+        if (nq !== S.q) { S.q = nq; S.lastGov = S.frame; S.avg = 0; beginQ(now); return; }
       }
     }
   }
@@ -1638,7 +1820,39 @@
      buy it the moment it unlocks), so the frame that needs one usually finds it already built. At most PREWARM_JOBS
      run at once, in spare frame budget only. (Building every gear's next metal as soon as it has one was measured
      too: it showed the previous metal less often but built half again as many sprites in a Rewind.) */
-  var PREWARM_JOBS = 2;
+  var PREWARM_JOBS = 2, PRE_SETTLE = 250, PQ_MAX = 4000;
+  function beginQ(now) {   // the governor chose a new quality: build for it ahead, then switch (draw() does both)
+    var pd = Math.min(3, window.devicePixelRatio || 1) * S.q;
+    kill(S.bgNext); S.bgNext = null;
+    for (var k in S.gs) S.gs[k].pqKey = null;   // a key left from the last change could name an unrelated prewarm job
+    if (pd === S.dpr) { S.pq = 0; return; }
+    S.pq = pd; S.pqT = now;
+  }
+  /* One gear's look at the pending resolution: queued as a background job (with its motion blur if the gear shows
+     one now), and marked to survive the switch. True once it is built. A gear in the middle of a Temper cascade
+     waits until it settles, as prewarm does; PQ_MAX bounds the whole wait, after which the switch builds whatever is
+     still missing the old way. Ghost silhouettes are cheap and built at the switch. */
+  function preQ(tid, i, Gp, gs, pal, now) {
+    if (gs.state === 'ghost') return true;
+    var R = Math.max(6, Math.round(Gp.r * S.pq)), seed = hashStr(tid + i), sp, key, en, shw, cur, blur, old;
+    if (gs.state === 'dim') sp = { kind: 'dim', N: Gp.N, R: R, pal: PAL.dim, style: Gp.style, seed: seed, la: Gp.la - Gp.o, o: Gp.o };
+    else sp = { kind: 'crisp', N: Gp.N, R: R, pal: pal, style: Gp.style, seed: seed };
+    key = spriteKey(sp); en = S.cache[key];
+    if (gs.pqKey && gs.pqKey !== key) { old = S.jobKeys[gs.pqKey]; if (old && old.prio > 0) cancelJob(old); }   // it left that look
+    gs.pqKey = key;
+    if (!en) {
+      if (gs.wantT != null && now - gs.wantT < PRE_SETTLE && now >= gs.wantT) return false;
+      shw = S.shown[tid + ':' + i]; cur = shw && S.cache[shw.key];
+      startJob(key, sp, 1, sp.kind === 'crisp' && (gs.blur > 0.005 || !!(cur && cur.blur)));
+      return false;
+    }
+    en.used = now; en.pq = S.pq;
+    if (sp.kind === 'crisp' && !en.blur) {
+      shw = S.shown[tid + ':' + i]; cur = shw && S.cache[shw.key];
+      if (gs.blur > 0.005 || (cur && cur.blur)) { startBlurJob(en, 1); return false; }
+    }
+    return true;
+  }
   function prewarm(s, L) {
     var gears = s.trains && s.trains.main, MAXT = BAL.MAX_TEMPER || 4, d = S.dpr, i, k, cand = [], ghost = -1;
     if (!gears) return;
@@ -1654,6 +1868,7 @@
         var capN = 0;
         try { capN = I.sim && I.sim.cap ? numOf(I.sim.cap(s, i)) : 0; } catch (e) { capN = 0; }
         if (!capN || g.lvl < capN - 3) continue;
+        if (gs.wantT != null && S.lastNow - gs.wantT < PRE_SETTLE) continue;   // mid-cascade: it will pass through that metal in a step
         t = g.temper + 1; u = clamp(g.lvl / capN, 0, 1);
       }
       if (t < 0) continue;
@@ -1673,27 +1888,30 @@
   }
 
   /* ------------------------------------------------------------------ public API */
-  function rebuild() {
-    flushCache();
-    buildBackdrop();
-    S.layouts = {};
+  function rebuild(keep) {
+    flushCache(keep);
+    if (keep && S.bgNext) { kill(S.bg); S.bg = S.bgNext; S.bgNext = null; }
+    else { kill(S.bgNext); S.bgNext = null; buildBackdrop(); }
+    S.layouts = {}; S.budget = 0;
     ensureScratch(8);
   }
   function checkSize() {
     var c = S.canvas; if (!c) return;
     var w = c.clientWidth || 0, h = c.clientHeight || 0, dpr = Math.min(3, window.devicePixelRatio || 1) * S.q;
-    if (w !== S.W || h !== S.H || dpr !== S.dpr) resize();
+    if (w !== S.W || h !== S.H || (dpr !== S.dpr && dpr !== S.pq)) resize();
   }
   function resize() {
     var c = S.canvas; if (!c) return;
     var w = c.clientWidth || c.width || 0, h = c.clientHeight || c.height || 0, dpr = Math.min(3, window.devicePixelRatio || 1) * S.q;
     if (w < 2 || h < 2) { S.W = w; S.H = h; return; }
-    if (S.ready && w === S.W && h === S.H && dpr === S.dpr) return;
+    if (S.ready && w === S.W && h === S.H && dpr === S.dpr) { S.pq = 0; kill(S.bgNext); S.bgNext = null; return; }
+    var keep = S.ready && w === S.W && h === S.H && dpr === S.pq ? dpr : 0;
+    S.pq = 0;
     S.W = w; S.H = h; S.dpr = dpr;
     c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
     S.ctx = c.getContext('2d', { alpha: false });
     S.ctx.imageSmoothingEnabled = true;
-    rebuild();
+    rebuild(keep);
     S.ready = true;
   }
   function init(canvas) {
@@ -1723,5 +1941,33 @@
     return best;
   }
 
-  I.render = { init: init, resize: resize, draw: draw, gearPos: gearPos, hit: hit, _S: S, _PAL: PAL };
+  /* Counters for the dev panel and the profiling tools: what the gear canvas built, allocated and holds since the last
+     reset. perf() returns a plain object and changes nothing; perf(true) (or perfReset()) also starts a new count. */
+  function perfNow() {
+    return { builds: S.builds, blurBuilds: S.blurs, syncBuilds: S.syncBuilds, forced: S.forced, cancelled: S.cancels, evicted: S.evicts, blursDropped: S.blurDrops,
+      canvases: S.mkN, allocPx: S.mkPx, readbacks: S.reads, flushes: S.flushes };
+  }
+  function perfReset() { S.perf0 = perfNow(); S.peakPx = heldPx(); }
+  function perf(reset) {
+    var a = perfNow(), z = S.perf0 || {}, mp = function (px) { return Math.round(px / 1e4) / 100; };
+    var o = {
+      builds: a.builds - (z.builds || 0),               // sprites built (background jobs and synchronous ones)
+      blurBuilds: a.blurBuilds - (z.blurBuilds || 0),   // motion blurs built (with a sprite or for one already built)
+      syncBuilds: a.syncBuilds - (z.syncBuilds || 0),   // builds or blurs finished inside a frame that waited for them
+      forced: a.forced - (z.forced || 0),               // of those, jobs finished outright because the old look was up too long
+      cancelled: a.cancelled - (z.cancelled || 0),      // jobs stopped because the gear left that look
+      evicted: a.evicted - (z.evicted || 0),            // sprites dropped from the cache
+      blursDropped: a.blursDropped - (z.blursDropped || 0),   // motion blurs dropped to make room, their sprites kept
+      canvases: a.canvases - (z.canvases || 0),         // canvases created
+      mpAllocated: mp(a.allocPx - (z.allocPx || 0)),    // megapixels of canvas created
+      mpHeld: mp(heldPx()), mpPeak: mp(Math.max(S.peakPx, heldPx())), mpBudget: mp(budget()),
+      readbacks: a.readbacks - (z.readbacks || 0),      // synchronous pixel reads (getImageData)
+      flushes: a.flushes - (z.flushes || 0),            // build slices rastered ahead of their first draw
+      jobs: S.jobs.length, sprites: Object.keys(S.cache).length, quality: S.q, frame: S.frame
+    };
+    if (reset) perfReset();
+    return o;
+  }
+
+  I.render = { init: init, resize: resize, draw: draw, gearPos: gearPos, hit: hit, perf: perf, perfReset: perfReset, _S: S, _PAL: PAL };
 })(globalThis.IDOL = globalThis.IDOL || {});

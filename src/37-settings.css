@@ -174,3 +174,40 @@
 .st-dev-fps .st-fps { color: var(--teal-300); }
 
 .st-bench { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(217, 164, 65, 0.25); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #f3e9d2; white-space: pre; overflow-x: auto; user-select: text; -webkit-user-select: text; }
+
+/* Performance lab (dev). The recording dot: static, 6 px, never animated, never in the way of a tap. */
+.st-lab-dot {
+  position: fixed;
+  top: calc(var(--sat, 0px) + 3px);
+  right: 3px;
+  z-index: 2147483000;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e2593b;
+  pointer-events: none;
+}
+.st-lab-warn { color: var(--ember, #e2593b); }
+.st-lab-sw { display: flex; flex-direction: column; }
+.st-lab-sw > .st-row + .st-row { border-top: 1px solid var(--c-line-hi); }
+.st-lab-sw .st-row { padding: 6px 0; }
+.st-lab-out {
+  min-height: 46vh;
+  max-height: 56vh;
+  padding: 10px;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre;
+  word-break: normal;
+  overflow: auto;
+  resize: none;
+}
+
+/* Layer switches: testing only. Each is a class the Workbench puts on <html> for this page load; nothing saves
+   them. Without the class none of these rules matches anything. visibility (not display) so no box moves. */
+html.lab-nogears #gears { visibility: hidden !important; }
+html.lab-nofx #fx { visibility: hidden !important; }
+html.lab-nolist .mech-gears { visibility: hidden !important; }
+html.lab-noanim *,
+html.lab-noanim *::before,
+html.lab-noanim *::after { animation: none !important; transition: none !important; }

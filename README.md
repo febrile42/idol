@@ -26,6 +26,8 @@ for t in core layers body endgame save format; do node tools/test-$t.js; done
 node tools/test-guide.js                         # the Guide says what the game does
 PW=/path/to/node_modules/playwright node tools/smoke.js
 node tools/bot.js --policy greedy --until overhaul --line --quiet   # pacing
+NODE_PATH=/path/to/node_modules node tools/perf2-bench.js dist/idol.html 1 --state=retemper   # Rewind benchmark: one JSON line
+#   also --state=keep and --mode=idle; second argument is the CPU throttle; usage and gates are at the top of the file
 ```
 
 Tap the title seven times in the game for the dev panel (game-speed multiplier).
