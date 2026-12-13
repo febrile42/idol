@@ -100,7 +100,6 @@
   height: 44px;
   padding: 0 12px;
   border-radius: 13px;
-  overflow: hidden;
   isolation: isolate;
   color: var(--ivory-2);
   border: 1px solid rgba(217, 164, 65, 0.25);
@@ -108,13 +107,17 @@
   box-shadow: var(--sh-well);
   white-space: nowrap;
 }
+/* the fill is clipped to the pill's rounded inside by its own box, so the pill itself need not clip: the "ready"
+   glow below is an overlay that has to reach past the border */
+.mech-ow-clip { position: absolute; inset: 0; z-index: -1; border-radius: 12px; overflow: hidden; pointer-events: none; }
 .mech-ow-fill {
-  position: absolute; inset: 0; z-index: -1;
+  position: absolute; inset: 0;
   transform-origin: 0 50%;
   transform: scaleX(0);
   background: linear-gradient(90deg, rgba(138, 90, 28, 0.55), rgba(217, 164, 65, 0.4));
   box-shadow: inset -2px 0 0 rgba(244, 210, 122, 0.45);
   transition: transform 240ms linear;
+  will-change: transform;   /* the charge moves it several times a second: one small layer that stays, not one made and dropped per step */
 }
 .mech-ow-ic { flex: 0 0 auto; display: inline-flex; width: 18px; height: 18px; color: var(--brass-300); }
 .mech-ow-ic svg { width: 100%; height: 100%; }
@@ -131,12 +134,24 @@
   color: var(--brass-50);
   border-color: rgba(244, 210, 122, 0.7);
   box-shadow: var(--sh-well), 0 0 16px rgba(244, 210, 122, 0.3);
+}
+/* The ready pulse used to animate box-shadow and border-color, which repaints the header on every frame. The pill now
+   rests in the dim state and this overlay holds what the bright state adds (a border colour and a glow that,
+   laid over the dim ones, give the bright ones); only its opacity moves, which the compositor does without painting. */
+.mech-ow[data-st="ready"]::before {
+  content: "";
+  position: absolute; inset: -1px; z-index: -1;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 235, 165, 0.8333);
+  box-shadow: 0 0 23.5px 2.6px rgba(188, 161, 93, 0.355);
+  opacity: 0;
+  pointer-events: none;
   animation: mech-ready 1.8s ease-in-out infinite;
 }
 .mech-ow[data-st="ready"] .mech-ow-fill { background: linear-gradient(90deg, rgba(138, 90, 28, 0.5), rgba(244, 210, 122, 0.45)); }
 .mech-ow[data-st="ready"] .mech-ow-val { color: var(--brass-100); }
 .mech-ow[data-st="ready"] .mech-ow-ic { color: var(--brass-100); }
-@keyframes mech-ready { 50% { box-shadow: var(--sh-well), 0 0 22px rgba(244, 210, 122, 0.55); border-color: rgba(255, 232, 160, 0.95); } }
+@keyframes mech-ready { 50% { opacity: 1; } }
 .mech-ow[data-st="active"] {
   color: var(--brass-50);
   border-color: rgba(255, 240, 190, 0.9);
@@ -186,10 +201,25 @@
   flex: 0 0 auto;
   width: 44px; height: 44px;
 }
+/* The icon spins, and jumps when its gear is Tempered, on the compositor, which cannot tell where a moving layer
+   will be and so used to lift everything painted after it (the rest of the row, and the rows after that) into
+   row-sized layers of their own. The wrapper's clip bounds both. Its 11.5 px margin is the reach of the gear's soft
+   shadow at the top of the Temper jump (25 px x 1.34 from the centre of a 44 px box), so nothing drawn is ever cut:
+   not a tooth, not the shadow, not the lock badge of a sealed row. It stops half a pixel short of the name beside it. */
+.mech-icw { flex: 0 0 auto; display: block; width: 44px; height: 44px; }
+.mech-ico { display: block; }
+@supports (overflow-clip-margin: 11.5px) {
+  .mech-icw { overflow: clip; overflow-clip-margin: 11.5px; }
+}
 .mech-ico canvas { display: block; width: 44px; height: 44px; }
 .mech-ico.is-spin canvas { animation: mech-wheel 8s linear infinite; }
 .mech-ping { animation: mech-ping 700ms var(--mech-ease); }
 @keyframes mech-ping { 0% { transform: scale(1); filter: brightness(1); } 28% { transform: scale(1.34); filter: brightness(1.9) saturate(1.3); } 100% { transform: scale(1); filter: brightness(1); } }
+/* the same keyframes under two more names: 32-mech.js restarts the ping by moving to the next name, with no layout read */
+.mech-ping.mech-ping-1 { animation-name: mech-ping-1; }
+.mech-ping.mech-ping-2 { animation-name: mech-ping-2; }
+@keyframes mech-ping-1 { 0% { transform: scale(1); filter: brightness(1); } 28% { transform: scale(1.34); filter: brightness(1.9) saturate(1.3); } 100% { transform: scale(1); filter: brightness(1); } }
+@keyframes mech-ping-2 { 0% { transform: scale(1); filter: brightness(1); } 28% { transform: scale(1.34); filter: brightness(1.9) saturate(1.3); } 100% { transform: scale(1); filter: brightness(1); } }
 
 .mech-id { flex: 1 1 auto; min-width: 0; }
 .mech-nm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; row-gap: 3px; min-width: 0; }   /* a long metal tag (STAR-IRON ★1.23K) drops under the name rather than cutting it */
@@ -203,6 +233,8 @@
   text-shadow: 0 1px 0 rgba(0, 0, 0, 0.8);
 }
 .mech-tag { flex: 0 0 auto; font-size: 11px; line-height: 1.5; padding: 0 8px; }
+/* a row well outside the list's window (32-mech.js): its Star-Iron glint, the one animation that has to be painted, stops */
+.mech-far .tag-metal-4 { animation: none; }
 
 .mech-lvrow { display: flex; align-items: center; gap: 9px; margin-top: 6px; }
 .mech-lv, .mech-tlv {
@@ -229,6 +261,7 @@
   background: linear-gradient(90deg, #6e4612, var(--mt) 60%, var(--mt-hi));
   box-shadow: inset 0 1px 0 rgba(255, 250, 220, 0.5);
   transition: transform 240ms linear;
+  will-change: transform;   /* auto-buyers move it many times a second after a Rewind: a 5 px layer that stays, not one made and dropped per step */
 }
 .mech-row.is-cap .mech-lv { color: var(--mt-hi); }
 .mech-row.is-cap .mech-lvbar i { box-shadow: inset 0 1px 0 rgba(255, 250, 220, 0.6), 0 0 8px var(--mt); }
@@ -268,6 +301,11 @@
 .mech-slot { margin-top: 10px; }
 /* the gear buy button states its levels in its title; the shell's own ×n marker would repeat it */
 .mech-row .buy-n { display: none; }
+/* The price sliver under a gear's Level-up button shows, hides and steps several times a second while the auto-buyers
+   race back up after a Rewind, and each of those transitions used to make a layer and drop it. Both parts keep a
+   3 px layer instead. Gear rows only: on a Movement the Auto plate beside the button would be lifted with it. */
+.mech-row .buy-bar { will-change: opacity; }
+.mech-row .buy-bar i { will-change: transform; }
 
 /* Temper: a forge-lit plate that is plainly not a purchase */
 .mech-temper {
@@ -282,25 +320,49 @@
   border: 1px solid rgba(226, 89, 59, 0.55);
   text-align: left;
   color: var(--ivory-2);
-  overflow: hidden;
   isolation: isolate;
   background:
     radial-gradient(90% 140% at 100% 0%, rgba(226, 89, 59, 0.2), rgba(226, 89, 59, 0) 60%),
     linear-gradient(180deg, #3a1d12 0%, #2a150d 55%, #1d0f09 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 190, 150, 0.2), 0 2px 0 #0a0603, 0 8px 16px -8px rgba(0, 0, 0, 0.8), 0 0 18px -4px rgba(226, 89, 59, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 190, 150, 0.2), 0 0 18px -4px rgba(226, 89, 59, 0.45);
   touch-action: manipulation;
   -webkit-touch-callout: none;
   transition: transform 90ms var(--mech-ease), filter 120ms;
-  animation: mech-forge 2.6s ease-in-out infinite;
 }
-@keyframes mech-forge {
-  50% { box-shadow: inset 0 1px 0 rgba(255, 190, 150, 0.3), 0 2px 0 #0a0603, 0 8px 16px -8px rgba(0, 0, 0, 0.8), 0 0 26px -2px rgba(255, 120, 80, 0.75); border-color: rgba(255, 150, 110, 0.85); }
+/* The forge pulse. It used to animate the plate's own box-shadow and border-color, which made the browser repaint and
+   re-rasterise the whole gear row on every frame for as long as a plate was on show. The plate now rests in the dim
+   state and two layers do the rest:
+     ::before  what the bright state adds: a border colour, a top highlight and a glow chosen so that, laid over the
+               dim ones, they give the bright ones: to within a few levels of 255 along the 1 px edge and in the glow, and
+               more only on the anti-aliased pixels of the four corners, measured with tools/perf2-mech-shots.js).
+               Only its opacity moves, with the old timing, which the compositor does without painting anything.
+     ::after   the plate's lip and drop shadow, which have to stay above the glow as they always were.
+   So the plate no longer clips its children (the overlay reaches past the border); the stripe clips itself below. */
+.mech-temper::before, .mech-temper::after {
+  content: "";
+  position: absolute; inset: -1px;
+  border-radius: 12px;
+  pointer-events: none;
 }
+.mech-temper::before {
+  z-index: -2;
+  border: 1px solid rgba(255, 167, 124, 0.6667);
+  box-shadow: inset 0 1px 0 rgba(255, 190, 150, 0.125), 0 0 26.7px 0.7px rgba(229, 114, 76, 0.515);
+  opacity: 0;
+  animation: mech-forge 2.6s ease-in-out var(--mt-d, 0s) infinite;   /* --mt-d: 32-mech.js keeps every plate in step */
+}
+.mech-temper::after {
+  z-index: -1;
+  box-shadow: 0 2px 0 #0a0603, 0 8px 16px -8px rgba(0, 0, 0, 0.8);
+}
+@keyframes mech-forge { 50% { opacity: 1; } }
 .mech-temper[data-n="1"] { --tm: #9fb3c8; --tm-hi: #e4efff; }
 .mech-temper[data-n="2"] { --tm: #4f9be0; --tm-hi: #a8e3ff; }
 .mech-temper[data-n="3"] { --tm: #a58cff; --tm-hi: #8fe9d8; }
 .mech-temper[data-n="4"] { --tm: #e8c76a; --tm-hi: #fff1c8; }
-.mt-stripe {
+.mt-stripe { position: absolute; inset: 0; border-radius: 11px; overflow: hidden; pointer-events: none; }
+.mt-stripe::before {
+  content: "";
   position: absolute; left: 0; top: 0; bottom: 0; width: 6px;
   background: linear-gradient(180deg, var(--tm-hi), var(--tm) 45%, #10151c);
   box-shadow: 1px 0 0 rgba(0, 0, 0, 0.5);
@@ -330,6 +392,7 @@
 .mt-l3 { display: block; margin-top: 1px; font-size: 11.5px; line-height: 1.3; color: var(--ivory-3); }
 .mech-temper:active { transform: translateY(1px) scale(0.992); filter: brightness(0.94); }
 .mech-temper.is-deny { animation: mech-deny 300ms var(--mech-ease); }
+.mech-temper.is-deny::before { animation: none; }   /* as before: the shake replaced the pulse while it ran */
 @keyframes mech-deny { 0%, 100% { transform: none; } 18% { transform: translateX(-5px); } 45% { transform: translateX(4px); } 72% { transform: translateX(-2px); } }
 @media (hover: hover) { .mech-temper:hover { filter: brightness(1.08); } }
 
@@ -339,6 +402,7 @@
   border: 1px dashed rgba(226, 89, 59, 0.38);
   box-shadow: inset 0 1px 0 rgba(255, 190, 150, 0.08), 0 2px 0 #0a0603;
 }
+.mech-temper.is-locked::before, .mech-temper.is-locked::after { content: none; }
 .mech-temper.is-locked .mt-l2 { color: var(--ember-300); }
 .mt-l1 { flex-wrap: wrap; row-gap: 2px; }
 
@@ -389,11 +453,28 @@
   mix-blend-mode: screen;
   opacity: 0;
   animation: mech-flash 1000ms ease-out;
+  will-change: transform, opacity;   /* see .mech-flash-off */
 }
 @keyframes mech-flash {
   0% { opacity: 0.95; transform: translateX(-70%); }
   100% { opacity: 0; transform: translateX(70%); }
 }
+/* the same keyframes under two more names: 32-mech.js restarts the flash by moving to the next name, with no layout read */
+.mech-flash.mech-flash-1::after { animation-name: mech-flash-1; }
+.mech-flash.mech-flash-2::after { animation-name: mech-flash-2; }
+@keyframes mech-flash-1 {
+  0% { opacity: 0.95; transform: translateX(-70%); }
+  100% { opacity: 0; transform: translateX(70%); }
+}
+@keyframes mech-flash-2 {
+  0% { opacity: 0.95; transform: translateX(-70%); }
+  100% { opacity: 0; transform: translateX(70%); }
+}
+/* (after the two names above, so that it wins over them) A flash blends over its whole row, so the row is drawn on a layer of its own while the sweep is there. After a
+   Rewind every gear is Tempered several times a few seconds apart, and each flash used to make that row-sized layer
+   and drop it a second later. 32-mech.js now leaves the finished sweep in place, switched off and invisible, for a
+   few seconds after the last flash, so the next one starts on the layer that is already there. */
+.mech-flash.mech-flash-off::after { animation: none; }
 
 /* ---------- per-item auto-buyer plate ----------
    A small machined brass plate: priced while unfitted (tap to buy with Cogs), a lit/unlit switch once installed.
@@ -564,11 +645,11 @@
 }
 
 /* reduced motion: gears still turn (contract), but the decorative loops stop */
-body.reduced-motion .mech-temper, body.reduced-motion .mech-ow[data-st="ready"] { animation: none; }
+body.reduced-motion .mech-temper::before, body.reduced-motion .mech-ow[data-st="ready"]::before { animation: none; }
 body.reduced-motion .mech-pawl-wheel { animation: none; }
 body.reduced-motion .mech-auto { transition: none; }
 @media (prefers-reduced-motion: reduce) {
-  .mech-temper, .mech-ow[data-st="ready"], .mech-pawl-wheel { animation: none; }
+  .mech-temper::before, .mech-ow[data-st="ready"]::before, .mech-pawl-wheel { animation: none; }
 }
 
 /* the gear's name keeps its full width; a long metal tag (STAR-IRON ★12) wraps under it instead of cutting it */
@@ -579,6 +660,8 @@ body.reduced-motion .mech-auto { transition: none; }
 .mech-slots { display: grid; }
 .mech-slots > * { grid-area: 1 / 1; min-width: 0; }
 .mech-slots > .is-off { visibility: hidden; pointer-events: none; }
+/* nothing pulses unseen: the hidden half of the cell used to keep its endless animation ticking */
+.mech-slots > .is-off::before, .mech-slots > .is-off .buy::after { animation: none; }
 /* the metal tag always sits on its own line under the name, whatever its length (BRASS … STAR-IRON ★1.23K) */
 .mech-nm { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 3px; }
 /* the Temper plate's title line is always exactly one row: a wrapped name changed the row's height for some metals only */

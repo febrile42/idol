@@ -712,13 +712,17 @@ button {
   transition: width 240ms linear;
 }
 
-/* moving sheen across the fill */
+/* moving sheen across the fill: the band is painted once on a strip two and a half times the fill's width and the
+   strip slides under the fill's own clip. Sliding is a transform, which the compositor does without repainting;
+   it used to be a background-position animation, which repainted the bar's whole layer on every frame. */
 .progress > i::after {
   content: "";
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 0;
+  width: 250%;
+  height: 100%;
   background-image: linear-gradient(100deg, transparent 38%, rgba(255, 252, 232, 0.55) 50%, transparent 62%);
-  background-size: 250% 100%;
   background-repeat: no-repeat;
   animation: sheen 2.6s linear infinite;
   pointer-events: none;
@@ -800,7 +804,10 @@ button {
   background-repeat: no-repeat, repeat, repeat, no-repeat;
   border-color: #2b2014;
   box-shadow: inset 0 0 0 1px rgba(255, 232, 170, 0.18);
-  animation: starGlint 4.2s linear infinite;
+  animation: starGlint 4.2s linear var(--tg-d, 0s) infinite;   /* --tg-d: 32-mech.js restarts a stopped tag in step with the rest */
+  /* The glint moves a background clipped to the letters, which only the painter can do: it is repainted on every
+     frame. On its own small layer that repaint is the tag alone, not the whole card or list it sits in. */
+  will-change: transform;
 }
 
 /* ---------- 13. Resource colour utilities ---------- */
@@ -841,8 +848,8 @@ button {
 }
 
 @keyframes sheen {
-  from { background-position: 100% 0; }
-  to   { background-position: 0% 0; }
+  from { transform: translateX(-60%); }
+  to   { transform: translateX(0); }
 }
 
 @keyframes starGlint {

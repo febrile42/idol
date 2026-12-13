@@ -311,10 +311,12 @@ body::before {
   max-width: calc(100% - 32px);
   padding: 7px 16px;
   border-radius: 999px;
-  background: rgba(10, 6, 3, 0.62);
+  /* A plain fill, no backdrop blur: a blur made the browser re-blur the gear canvas under the pill on every frame for
+     as long as a hint showed. This is the old fill (10, 6, 3 at 62%) over the average of the dark stage behind it,
+     made opaque enough (90%) that the gears no longer need softening to keep the words clear. */
+  background: rgba(19, 16, 14, 0.9);
+  will-change: transform;   /* its own small layer over the gear canvas: the hint's colour pulse repaints the pill alone */
   border: 1px solid rgba(217, 164, 65, 0.32);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
   color: var(--sh-ivory-2);
   font-size: 13px;
   font-weight: 600;
@@ -338,6 +340,23 @@ body::before {
 .hint-text { overflow: hidden; text-overflow: ellipsis; }
 .hint[data-k="active"] { color: #fff4cf; border-color: rgba(244, 210, 122, 0.8); box-shadow: 0 0 22px rgba(244, 210, 122, 0.4); }
 @keyframes sh-hint { 50% { color: var(--sh-gold-hi); border-color: rgba(244, 210, 122, 0.6); } }
+/* "ready" (Hold to Overwind: on show for as long as the charge waits). Its pulse only ever moved the border, between
+   70% and 60% gold; the text is already the pulse's colour. As a border-color animation that repainted the pill on
+   every frame, for ever. The pill now rests at the 60% border and a ring laid over the border (25% of the same gold:
+   60% and 25% of what is left make 70%) fades out and back in with the same timing, which needs no painting. The
+   pill clips one pixel further out, at its border edge, so the ring is not cut off. */
+@supports (overflow-clip-margin: 1px) {
+  .hint[data-k="ready"] { animation: none; border-color: rgba(244, 210, 122, 0.6); overflow: clip; overflow-clip-margin: 1px; }
+  .hint[data-k="ready"]::before {
+    content: "";
+    position: absolute; inset: -1px;
+    border-radius: 999px;
+    border: 1px solid rgba(244, 210, 122, 0.25);
+    pointer-events: none;
+    animation: sh-hint-ring 1.6s ease-in-out infinite;
+  }
+}
+@keyframes sh-hint-ring { 50% { opacity: 0; } }
 
 /* ---------- panel host ---------- */
 #panel {
@@ -728,6 +747,7 @@ body::before {
 
 /* reduced motion: the in-game switch adds body.reduced-motion, which 30-base.css already neutralises globally */
 body.reduced-motion .hint[data-k] { animation: none; }
+body.reduced-motion .hint[data-k]::before { animation: none; }
 
 /* compact HUD controls keep their slim look but get a 44 px hit area */
 .hud-warp, .chal-leave { position: relative; }

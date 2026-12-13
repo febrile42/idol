@@ -28,6 +28,8 @@
   var tap = { x: 0, y: 0, t: -1e9, down: false };
   var rectCache = { t: -1e9, r: null };
   var wired = false, dirtyClear = false;
+  var fno = 0;                       // rendered-frame counter: events between two frames share one value
+  var A_MIN = 1 / 512;               // an alpha below this cannot change an 8-bit pixel: such draws are skipped
 
   function Q() { return qAuto * (rm() ? 0.25 : 1); }
   function qty(n) { return Math.max(n > 0 ? 1 : 0, Math.round(n * Q())); }
@@ -201,15 +203,25 @@
 
   function setBase() { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
 
+  /* the furthest any glint, shaving, cog or puff reaches from its own centre is 74 css px (a puff's final radius, set
+     where it is made); a particle further than this outside the canvas draws nothing */
+  var PCULL = 96;
+
   function drawParticles(additive) {
     var i, p, k, a, s, e, spr, cg;
     for (i = 0; i < MAXP; i++) {
       p = P[i];
       if (!p.on || p.add !== additive) continue;
       k = p.age / p.life;
+      /* off the canvas: nothing of it can land on a pixel (rings and glows are tested by their own radius below) */
+      if (p.type < T_RING) {
+        s = PCULL + (abs(p.vx) + abs(p.vy)) * 0.04;      // a spark's streak trails 0.04 s behind it
+        if (p.x < -s || p.y < -s || p.x > W + s || p.y > H + s) continue;
+      }
       switch (p.type) {
         case T_SPARK:
           a = Math.pow(1 - k, 1.4) * p.a0; s = p.size * (1 - 0.45 * k);
+          if (a < A_MIN) break;
           ctx.globalAlpha = a;
           ctx.drawImage(glowSprite(p.c), p.x - s * 2.6, p.y - s * 2.6, s * 5.2, s * 5.2);
           ctx.strokeStyle = p.c.css; ctx.lineWidth = Math.max(1, s * 0.75); ctx.lineCap = 'round';
@@ -229,7 +241,8 @@
           ctx.fill();
           break;
         case T_SHAVE:
-          a = k < 0.7 ? 1 : (1 - (k - 0.7) / 0.3); ctx.globalAlpha = a * p.a0;
+          a = k < 0.7 ? 1 : (1 - (k - 0.7) / 0.3); if (a * p.a0 < A_MIN) break;
+          ctx.globalAlpha = a * p.a0;
           s = p.size; cg = cos(p.r * 0.9); e = sin(p.r * 0.9);
           var wd = s * (0.3 + 0.7 * abs(cos(p.r * 1.7)));
           ctx.setTransform(cg * dpr, e * dpr, -e * dpr, cg * dpr, p.x * dpr, p.y * dpr);
@@ -238,7 +251,8 @@
           setBase();
           break;
         case T_COG:
-          a = k < 0.75 ? 1 : (1 - (k - 0.75) / 0.25); ctx.globalAlpha = a * p.a0;
+          a = k < 0.75 ? 1 : (1 - (k - 0.75) / 0.25); if (a * p.a0 < A_MIN) break;
+          ctx.globalAlpha = a * p.a0;
           spr = getCogSprites()[p.v | 0]; s = p.size; cg = cos(p.r); e = sin(p.r);
           ctx.setTransform(cg * dpr, e * dpr, -e * dpr, cg * dpr, p.x * dpr, p.y * dpr);
           ctx.drawImage(spr, -s / 2, -s / 2, s, s);
@@ -246,11 +260,13 @@
           break;
         case T_PUFF:
           a = p.a0 * Math.min(1, k / 0.14) * Math.pow(1 - k, 1.25); s = lerp(p.size, p.size1, eo3(k));
+          if (a < A_MIN) break;
           ctx.globalAlpha = a;
           ctx.drawImage(softSprite(p.c), p.x - s, p.y - s, s * 2, s * 2);
           break;
         case T_RING:
           a = p.a0 * Math.pow(1 - k, 1.3); s = p.size + (p.size1 - p.size) * eo3(k);
+          if (a < A_MIN) break;
           ctx.strokeStyle = p.c.css; ctx.lineCap = 'butt';
           ctx.globalAlpha = a * 0.35; ctx.lineWidth = p.lw * (1 - k * 0.6) * 3.2;
           ctx.beginPath(); ctx.arc(p.x, p.y, s, 0, TAU); ctx.stroke();
@@ -259,6 +275,7 @@
           break;
         case T_GLOW:
           a = p.a0 * Math.pow(1 - k, 2); s = lerp(p.size, p.size1, eo3(k));
+          if (a < A_MIN) break;
           ctx.globalAlpha = a;
           ctx.drawImage(glowSprite(p.c), p.x - s, p.y - s, s * 2, s * 2);
           break;
@@ -336,6 +353,7 @@
         a = k < 0.07 ? k / 0.07 : (k > 0.9 ? (1 - k) / 0.1 : 1);
       } else
       if (y - p.sz * 0.6 < p.minY + 18) a *= clamp((y - p.sz * 0.6 - p.minY) / 18, 0, 1);
+      if (a < A_MIN) continue;                         // faded out (or not yet in): six text draws that change no pixel
       /* a Heart payout slides up UNDER the header on its way to the total, instead of crossing the goal line and rate */
       var under = !!(p.home && p.home.clipY > 0);
       if (under) { ctx.save(); ctx.beginPath(); ctx.rect(-1e4, p.home.clipY, 2e5, 1e5); ctx.clip(); }
@@ -428,6 +446,7 @@
   function drawFlashes() {
     for (var i = 0; i < FL.length; i++) {
       var f = FL[i], k = f.t / f.d, a = f.a * Math.pow(1 - k, 2);
+      if (a < A_MIN) continue;                         // the tail of a flash: a full-canvas fill too faint to change a pixel
       if (f.rad) { ctx.globalAlpha = 1; ctx.fillStyle = rgba(f.c, a); ctx.fillRect(0, 0, W, H); }
       else {
         var R = Math.max(W, H) * 1.1;
@@ -1744,7 +1763,15 @@
       if (a.a <= 0.01) continue;
       var pulse = 0.62 + 0.28 * sin(clock * 2.3 + n * 1.7), warn = a.target && a.left != null && a.left < 4 ? 0.7 + 0.3 * sin(clock * 14) : 1;
       ctx.globalAlpha = a.a * pulse * warn * (rm() ? 0.5 : 1);
-      ctx.drawImage(vigSprite(a.col, 0.55, 0.55), 0, 0, W, H);
+      /* this vignette is clear inside 0.55 of its radius, which leaves rows 45 to 122 of the 168-row sprite empty
+         from edge to edge. Draw it clipped to the bands above row 47 and below row 121 (whole canvas pixels, so the
+         clip is a plain scissor): the same stretch, the same texels, and the 44% of the screen between is not filled */
+      if (ctx.globalAlpha >= A_MIN) {
+        var vg = vigSprite(a.col, 0.55, 0.55), vk = H / 168;
+        var vy0 = Math.floor(47 * vk * dpr) / dpr, vy1 = Math.ceil(121 * vk * dpr) / dpr;
+        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W + 1, vy0); ctx.clip(); ctx.drawImage(vg, 0, 0, W, H); ctx.restore();
+        ctx.save(); ctx.beginPath(); ctx.rect(0, vy1, W + 1, H - vy1 + 1); ctx.clip(); ctx.drawImage(vg, 0, 0, W, H); ctx.restore();
+      }
       n++;
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
@@ -1895,7 +1922,11 @@
         var R = Math.max(40, maxR * k);
         var gr = g.createRadialGradient(x, y, 0, x, y, R);
         gr.addColorStop(0, 'rgba(255,255,255,' + i + ')'); gr.addColorStop(0.28, rgba(core, i * 0.92)); gr.addColorStop(0.62, rgba(mid, i * 0.5)); gr.addColorStop(1, rgba(mid, 0));
-        g.globalCompositeOperation = 'lighter'; g.fillStyle = gr; g.fillRect(0, 0, W, H);
+        /* the gradient ends clear at R and is added ('lighter'), so beyond its bounding box it adds nothing */
+        var bx0 = Math.max(0, Math.floor(x - R) - 1), by0 = Math.max(0, Math.floor(y - R) - 1);
+        var bx1 = Math.min(W, Math.ceil(x + R) + 1), by1 = Math.min(H, Math.ceil(y + R) + 1);
+        g.globalCompositeOperation = 'lighter'; g.fillStyle = gr;
+        if (bx1 > bx0 && by1 > by0) g.fillRect(bx0, by0, bx1 - bx0, by1 - by0);
         // slow rotating god-rays
         var rays = 14, ra = (0.5 * i) * (1 - clamp((t - 0.4) / 2, 0, 1) * 0.6), q2;
         g.fillStyle = rgba(core, ra * 0.16);
@@ -1944,7 +1975,7 @@
   function isZero(x) { return x == null || (x.isZero ? x.isZero() : !(+x > 0)); }
   function skip() { return !ctx || !!(I.S && I.S._offline); }
 
-  var hr = { sum: null, cd: 0, last: -9, rps: 1, budget: 80, glowCd: 0 };
+  var hr = { sum: null, cd: 0, last: -9, rps: 1, budget: 80, glowCd: 0, fno: -1 };
   function onHeartRev(d) {
     if (skip() || !d || cine) return;   // the cinematic owns the screen: no Heart sparks or popups drawn over it
     if (I.view && I.view.train && I.view.train !== 'main') return;   // a body train is on stage: the Heart Gear is not visible
@@ -1961,6 +1992,10 @@
     var inst = gap > 0.001 ? n / gap : n * 20;
     hr.rps = hr.rps * 0.6 + clamp(inst, 0.2, 400) * 0.4;
     var cnt = clamp(Math.round(1.5 + Math.log(1 + hr.rps) / Math.LN2 * 0.9), 2, 7);
+    /* one spray per rendered frame: a catch-up frame runs up to 16 sim steps, and their sprays would all start on
+       the same pixels at the same instant (the payout sum and the rate above still count every event) */
+    if (hr.fno === fno) return;
+    hr.fno = fno;
     if (hr.budget < 1) return;
     var a = heartAnchor(), i, an, sp, p;
     var vis = Math.max(1, Math.round(cnt * Q())); hr.budget -= vis;
@@ -2019,32 +2054,57 @@
     ['#f4d27a', '#d9a441', '#fff1c4'], ['#e8f2ff', '#a9c9ea', '#ffffff'], ['#4aa8ff', '#7ff0ff', '#cfe8ff'],
     ['#b58cff', '#46e0c8', '#f0e4ff'], ['#fff1c4', '#ffffff', '#9fb6ff']
   ];
-  var tw = { t: -9, n: 0, p: null, tier: 0 };
+  /* Tempers are counted as they happen and drawn once per rendered frame (temperFlush, first thing in frame()).
+     In an ordinary frame a gear Tempers once and this draws exactly what the handler used to. A catch-up frame
+     runs up to 16 sim steps, and auto-Temper can walk one gear up several metals inside one step: each of those
+     events used to stack another burst and ring on the same point at the same instant. Now each gear gets one
+     burst and one ring per frame, in the colours of the highest metal it reached; the count still has every event. */
+  var tw = { t: -9, n: 0, p: null, tier: 0, q: [], upd: false };
   function onTemper(d) {
     if (skip() || !d) return;
-    var tier = d.tier | 0, set = metalSet(tier), a = gearAnchor('main', d.i | 0);
-    var sr = stageRect(), top = sr ? sr.top : -1e9;
-    if (clock - tw.t < 0.4) {
-      /* auto-Temper fires several gears in one pass: one burst each (lite), one shared engraved popup */
-      tw.n++; tw.t = clock;
-      burst(a.x, a.y, { n: 14, color: set, speed: 260, life: 0.7, gravity: 300, glints: 2, shavings: 2 });
-      ring(a.x, a.y, a.r * 0.4, a.r * 2, 0.5, set[0], 2.5, 0.8);
-      if (tier > tw.tier) tw.tier = tier;
+    var tier = d.tier | 0, gi = d.i | 0, q = tw.q, k, e = null;
+    var first = !(clock - tw.t < 0.4);                 // opens a new group: flash, big burst, shake, engraved popup
+    if (first) { tw.n = 1; tw.tier = tier; tw.p = null; }
+    else { tw.n++; if (tier > tw.tier) tw.tier = tier; tw.upd = true; }
+    tw.t = clock;
+    for (k = 0; k < q.length; k++) if (q[k].i === gi) { e = q[k]; break; }
+    if (!e) {                                          // where the gear is now, as the handler always read it
+      var sr = stageRect();
+      q.push({ i: gi, tier: tier, tier0: tier, big: first, a: gearAnchor('main', gi), top: sr ? sr.top : -1e9 });
+    } else if (tier > e.tier) e.tier = tier;
+  }
+  function temperFlush() {
+    var q = tw.q, k, e, a, set, top, names;
+    if (!q.length) return;
+    for (k = 0; k < q.length; k++) {
+      e = q[k]; set = metalSet(e.tier); a = e.a; top = e.top;
+      if (e.big) {
+        flash(metalSet(e.tier0)[0], 420, a.x, a.y);
+        burst(a.x, a.y, { n: 62, color: set, speed: 340, life: 0.95, gravity: 300, glints: 8, shavings: e.tier0 ? 6 : 10 });
+        ring(a.x, a.y, a.r * 0.5, a.r * 2.8, 0.7, set[0], 3.5, 0.95);
+        ring(a.x, a.y, a.r * 0.3, a.r * 1.7, 0.5, '#ffffff', 2, 0.7);
+        shake(0.26 + 0.06 * e.tier0);
+        names = bal().METALS || [];
+        if (names[e.tier0]) tw.p = popup(a.x, Math.max(a.y - a.r - 6, top + 22), names[e.tier0].toUpperCase(), 'gold', top);
+      } else {
+        /* auto-Temper fires several gears in one pass: one burst each (lite), one shared engraved popup */
+        burst(a.x, a.y, { n: 14, color: set, speed: 260, life: 0.7, gravity: 300, glints: 2, shavings: 2 });
+        ring(a.x, a.y, a.r * 0.4, a.r * 2, 0.5, set[0], 2.5, 0.8);
+      }
+    }
+    q.length = 0;
+    if (tw.upd) {
+      tw.upd = false;
       var nm = (bal().METALS || [])[tw.tier];
       if (tw.p && tw.p.on) { tw.p.txt = 'TEMPERED ×' + tw.n + (nm ? ' · ' + nm.toUpperCase() : ''); tw.p.age = Math.min(tw.p.age, 0.2); }
-      return;
     }
-    tw.t = clock; tw.n = 1; tw.tier = tier; tw.p = null;
-    flash(set[0], 420, a.x, a.y);
-    burst(a.x, a.y, { n: 62, color: set, speed: 340, life: 0.95, gravity: 300, glints: 8, shavings: tier ? 6 : 10 });
-    ring(a.x, a.y, a.r * 0.5, a.r * 2.8, 0.7, set[0], 3.5, 0.95);
-    ring(a.x, a.y, a.r * 0.3, a.r * 1.7, 0.5, '#ffffff', 2, 0.7);
-    shake(0.26 + 0.06 * tier);
-    var names = bal().METALS || [];
-    if (names[tier]) tw.p = popup(a.x, Math.max(a.y - a.r - 6, top + 22), names[tier].toUpperCase(), 'gold', top);
   }
+  var guSeen = {};
   function onGearUnlock(d) {
     if (skip() || !d) return;
+    var gk = (d.t || 'main') + ':' + (d.i | 0);
+    if (guSeen[gk] === fno) return;                    // the same gear again inside one frame: the same burst on the same spot
+    guSeen[gk] = fno;
     var a = gearAnchor(d.t || 'main', d.i | 0);
     burst(a.x, a.y, { n: 18, color: ['#7fe3d2', '#f4d27a', '#fff1c4'], speed: 210, life: 0.7, glints: 4, shavings: 0 });
     ring(a.x, a.y, a.r * 0.4, a.r * 1.9, 0.6, '#7fe3d2', 2.5, 0.85);
@@ -2106,8 +2166,11 @@
     var a = heartAnchor(), txt = '+' + fmtNum(d.gain) + label;
     later(rm() ? 0.2 : (d.tier === 'rewind' ? 0.8 : (d.tier === 'overhaul' ? 0.9 : 1.6)), function () { popup(a.x, a.y - a.r - 10, txt, kind); });
   }
+  var onceF = { unlock: -1, buffEnd: -1 };
   function onUnlock() {
     if (skip()) return;
+    if (onceF.unlock === fno) return;                  // several unlocks in one frame land on the same point
+    onceF.unlock = fno;
     var x = tapAge() < 1.2 ? tap.x : W / 2, y = tapAge() < 1.2 ? tap.y : H - 60;
     flash('#3fb8a6', 300, x, y);
     burst(x, y, { n: 30, color: ['#7fe3d2', '#fff1c4', '#3fb8a6'], speed: 260, life: 0.8, glints: 6, shavings: 0 });
@@ -2120,6 +2183,8 @@
   }
   function onBuffEnd() {
     if (skip()) return;
+    if (onceF.buffEnd === fno) return;
+    onceF.buffEnd = fno;
     burst(W / 2, 40, { n: 14, color: ['#f4d27a', '#fff1c4'], speed: 100, life: 0.7, gravity: 120, glints: 2, shavings: 0 });
   }
 
@@ -2173,10 +2238,14 @@
   }
 
   function anyActive() {
-    return live > 0 || popLive > 0 || FL.length > 0 || SC.length > 0 || !!cine || ow.k > 0 || auraAny || !!gold || sh.on;
+    /* only what draws on this canvas: a Golden Cog that has not faded in yet and a shake (which moves #app, not
+       this canvas) used to force a full clear and a re-presented canvas with nothing on it */
+    return live > 0 || popLive > 0 || FL.length > 0 || SC.length > 0 || !!cine || ow.k > 0 || auraAny || !!(gold && gold.al);
   }
   function frame(nowMs, dtMs) {
     if (!ctx) return;
+    temperFlush();                                    // before the clock moves: these belong to the instant they happened
+    fno++;
     now = nowMs || now;
     var dt = clamp((dtMs || 16.7) / 1000, 0.0005, 0.1);
     clock += dt;

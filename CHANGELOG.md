@@ -1,5 +1,38 @@
 # Changelog
 
+## v0.4.3 — 2026-12-12
+
+### Changed
+
+- **Rewinds no longer freeze the screen.** Late in the game, when a Rewind drops the gears back to Brass and the
+  auto-buyers Temper them up again, the game used to stop for about a second at every Rewind, and stutter through the
+  climb. It now keeps moving. Nothing about the Rewind itself, what it pays or how fast the gears come back has changed,
+  and the picture is the same.
+- **The Mechanism list is lighter while it sits open.** Its moving highlights (the sheen on progress bars, the glint on
+  Star-Iron tags, the pulse on the hint over the gears) used to make the browser redraw whole cards many times a
+  second. They now move without that redrawing, which should mean less heat and battery use on a phone.
+- The hint pill over the gears has a plain dark fill in place of a blurred one. It reads the same, and the gears
+  behind it no longer have to be blurred again on every frame.
+- When the browser will not copy a save code, the code now stays selected in the Export sheet, ready to copy by
+  hand.
+
+### Under the hood
+
+- A gear's new metal is drawn in the background over several frames while the gear keeps showing its last metal, at
+  most a moment longer. A metal the gear only passes through during a cascade is not drawn at all. Six Rewinds used
+  to draw about 190 gear pictures; they now draw one or two.
+- Gear pictures are reused instead of thrown away and re-made: about 2 megapixels of canvas are created in six
+  Rewinds where it was about 90.
+- When the game changes its drawing resolution to suit the device, it prepares the new pictures first and switches
+  when they are ready, instead of rebuilding the whole stage inside one frame.
+- The Mechanism list stops the animations of rows scrolled out of view, reads layout far less often after a Rewind,
+  and keeps its animated pieces on small layers of their own.
+- Effects fill less of the screen per frame for the same picture.
+- **Performance lab.** The dev panel (tap the title seven times) has a Performance lab: it records 15 seconds of
+  play with the panel closed and reports frame times, and can switch single layers of the picture off to see what
+  each costs. It does nothing until it is used. `tools/perf2-bench.js` is the matching benchmark for a desktop.
+- Measured in headless Chromium at phone size, not yet on a phone's own graphics chip.
+
 ## v0.4.2 — 2026-12-11
 
 ### Changed
