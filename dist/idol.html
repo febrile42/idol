@@ -5030,7 +5030,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
 /* idol — the release version, shown in Settings and the dev benchmark. Bump with each tagged release. */
 (function (I) {
   'use strict';
-  I.VERSION = '0.4.3';
+  I.VERSION = '0.4.4';
 })(globalThis.IDOL = globalThis.IDOL || {});
 
 ;
@@ -5479,22 +5479,27 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     { id: 'moth',   name: 'Moth',   cost: 1,   desc: 'Drawn to the lamp. Body trains ×5 faster, and it buys their gears for you.',      eff: [['trainSpeed', function () { return 5; }], ['autoTrains', function () { return 1; }]] },
     { id: 'beetle', name: 'Beetle', cost: 4,   desc: 'Patient and armoured. Blueprints ×10, and it builds body parts the moment you can afford them.', eff: [['blueprints', function () { return 10; }], ['autoParts', function () { return 1; }]] },
     { id: 'owl',    name: 'Owl',    cost: 60,  desc: 'It remembers. Awaken keeps the Mind and your Vertebrae; Thought ×25.',            eff: [['keepMind', function () { return 1; }], ['keepSpine', function () { return 1; }], ['thought', function () { return 25; }]] },
-    { id: 'fox',    name: 'Fox',    cost: 25,  desc: 'Quick paws. Awaken keeps the Chambers, the Workshop and every fitted auto-buyer.', eff: [['keepChambers', function () { return 1; }], ['keepWorkshopAw', function () { return 1; }]] },
+    { id: 'fox',    name: 'Fox',    cost: 30,  desc: 'Quick paws. Awaken keeps the Chambers, the Workshop and every fitted auto-buyer.', eff: [['keepChambers', function () { return 1; }], ['keepWorkshopAw', function () { return 1; }]] },
     { id: 'hare',   name: 'Hare',   cost: 128, desc: 'Never still. The whole mechanism runs ×3 faster, forever.',                       eff: [['gameSpeed', function () { return 3; }]] },
     { id: 'whale',  name: 'Whale',  cost: 400, desc: 'Vast and slow. Sparks ×5, and every Spark you have ever struck multiplies Ticks.', eff: [['sparks', function () { return 5; }], ['tick', function (n, s) { return s.tot.sparks.add(1).pow(B.WHALE_POW); }]] }
   ];
   /* Dreams, in menu (tier) order: started from the Menagerie after the first Awaken. Clearing = reaching goalE Ticks inside the Dream. Each clear: every later Awaken pays Sparks ×2, plus eff.
      goalE retuned in v0.3 for players who chain Dreams (PACING.md "v0.3"): One Hand 170 -> 205, Silence 75 -> 77, Stillness 100 -> 104,
-     Lead 215 -> 230, Rust 210 -> 215. Silence and Stillness are steep: a few more orders turn them into multi-hour plateaus. */
+     Lead 215 -> 230, Rust 210 -> 215. Silence and Stillness are steep: a few more orders turn them into multi-hour plateaus.
+     Retuned again in v0.4.4 for the greedy player (PACING.md "v0.4.4"), whose late Dreams were a 2 h Stillness and then five near-skips:
+     Stillness 104 -> 100.5 (reverses the v0.3 raise; 104 ran over 2 h), the Small 90 -> 110, Fog 67 -> 77, Rust 215 -> 217,
+     Waking 150 -> 166, with the Fox at 30 Sparks (was 25) so Lead is no longer cleared in seconds. Now two climbs (Stillness ~1 h,
+     the Small ~80 min) then bursts of 7-30 min into Lucid. Walls: Fog at 80-84, the Small plateaus near 115, Waking is steep
+     (165 ~3 min, 167 ~17, chained play stalls near 169). Chained Stillness and Rust still run over 2 h; that needs a non-goal lever. */
   B.DREAMS = [
     { id: 'd3', needDone: 0, name: 'Dream of One Hand',  rule: 'No automation of any kind.',                         goalE: 205, rules: [['noAuto', 1]],                                         reward: 'The whole mechanism ×1.5 faster', eff: [['gameSpeed', function () { return 1.5; }]] },
     { id: 'd2', needDone: 0, name: 'Dream of Silence',   rule: 'No Bell Cams, Ratchets, Oil or Escapements.',        goalE: 77, rules: [['noGlobals', 1]],                                      reward: 'Ticks ×1e6',              eff: [['tick', function () { return 1e6; }]] },
-    { id: 'd7', needDone: 2, name: 'Dream of Stillness', rule: 'No cascade teeth. No Overwind. No time warp.',       goalE: 104, rules: [['noTeeth', 1], ['noOverwind', 1], ['noWarp', 1]],      reward: 'Cascade teeth ×1000',     eff: [['teeth', function () { return 1e3; }]] },
-    { id: 'd5', needDone: 2, name: 'Dream of the Small', rule: 'Only 4 gears turn, and body trains have 3.',         goalE: 90, rules: [['gearLimit', 4], ['trainGearLimit', 3]],               reward: 'Gear caps +10',           eff: [['capAdd', function () { return 10; }]] },
-    { id: 'd4', needDone: 2, name: 'Dream of Fog',       rule: 'No Workshop. No Chambers.',                          goalE: 67, rules: [['noWorkshop', 1], ['noChambers', 1]],                  reward: 'Cogs ×1e6',               eff: [['cogs', function () { return 1e6; }]] },
+    { id: 'd7', needDone: 2, name: 'Dream of Stillness', rule: 'No cascade teeth. No Overwind. No time warp.',       goalE: 100.5, rules: [['noTeeth', 1], ['noOverwind', 1], ['noWarp', 1]],      reward: 'Cascade teeth ×1000',     eff: [['teeth', function () { return 1e3; }]] },
+    { id: 'd5', needDone: 2, name: 'Dream of the Small', rule: 'Only 4 gears turn, and body trains have 3.',         goalE: 110, rules: [['gearLimit', 4], ['trainGearLimit', 3]],               reward: 'Gear caps +10',           eff: [['capAdd', function () { return 10; }]] },
+    { id: 'd4', needDone: 2, name: 'Dream of Fog',       rule: 'No Workshop. No Chambers.',                          goalE: 77, rules: [['noWorkshop', 1], ['noChambers', 1]],                  reward: 'Cogs ×1e6',               eff: [['cogs', function () { return 1e6; }]] },
     { id: 'd6', needDone: 2, name: 'Dream of Lead',      rule: 'Every gear cost is squared.',                        goalE: 230, rules: [['costPow', 2]],                                        reward: 'Blueprints ×100',         eff: [['blueprints', function () { return 100; }]] },
-    { id: 'd1', needDone: 6, name: 'Dream of Rust',      rule: 'Every payout is raised to the power 0.75.',          goalE: 215, rules: [['tickPow', 0.75]],                                     reward: 'Ticks ×1e10',             eff: [['tick', function () { return 1e10; }]] },
-    { id: 'd8', needDone: 6, name: 'Dream of Waking',    rule: 'Rust and Lead together, with no Menagerie and no Journey rewards.', goalE: 150, rules: [['tickPow', 0.75], ['costPow', 2], ['noMenagerie', 1], ['noJourneyRewards', 1]], reward: 'Sparks ×10', eff: [['sparks', function () { return 10; }]] }
+    { id: 'd1', needDone: 6, name: 'Dream of Rust',      rule: 'Every payout is raised to the power 0.75.',          goalE: 217, rules: [['tickPow', 0.75]],                                     reward: 'Ticks ×1e10',             eff: [['tick', function () { return 1e10; }]] },
+    { id: 'd8', needDone: 6, name: 'Dream of Waking',    rule: 'Rust and Lead together, with no Menagerie and no Journey rewards.', goalE: 166, rules: [['tickPow', 0.75], ['costPow', 2], ['noMenagerie', 1], ['noJourneyRewards', 1]], reward: 'Sparks ×10', eff: [['sparks', function () { return 10; }]] }
   ];
   B.DREAM_SPARK_MULT = 2;     // per Dream cleared: every LATER Awaken strikes this many times the Sparks (a clear strikes none itself)
   /* Dream tiers: the menu is in tier order and a Dream's `needDone` is how many Dreams must be cleared before it can be started
@@ -20557,7 +20562,8 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
   function icon(name) { return ui.icon ? ui.icon(name) : ''; }
   function haptic(k) { try { if (I.haptic) I.haptic(k); } catch (e) { /* optional */ } }
   function emitUi(type) { try { I.emit('ui', { type: type }); } catch (e) { errOnce('emit', e); } }
-  function expStr(e) { return '1e' + (Math.round(e * 100) / 100); }
+  /* a goal of 1e<e> Ticks. A fractional exponent (Stillness, 1e100.5) is written as the number it is (3.16e100), not as 1e100.5 */
+  function expStr(e) { return e === Math.round(e) ? '1e' + e : fmt(BN.pow10(e)); }
   function nowSec() { return (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000; }
   function isReduced() {
     var s = I.S;

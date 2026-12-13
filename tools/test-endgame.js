@@ -618,8 +618,9 @@ section('Dream tiers: menu order, truthful locks, a Dream always startable');
   const ids = B.DREAMS.map(d => d.id);
   eq(ids.join(), 'd3,d2,d7,d5,d4,d6,d1,d8', 'the menu is in tier order');
   eq(B.DREAMS.map(d => d.needDone).join(), '0,0,2,2,2,2,6,6', 'needDone per Dream: 0, 0, 2, 2, 2, 2, 6, 6');
-  // the tiers leave the rewards alone; the goals are the v0.3 pacing retune for chained Dreams (PACING.md "v0.3")
-  eq(B.DREAMS.map(d => d.goalE).join(), '205,77,104,90,67,230,215,150', 'goals as tuned in v0.3');
+  // the tiers leave the rewards alone; the goals are the v0.3 retune for chained Dreams, then the v0.4.4 retune of the late Dreams (PACING.md "v0.3", "v0.4.4")
+  eq(B.DREAMS.map(d => d.goalE).join(), '205,77,100.5,110,77,230,217,166', 'goals as tuned in v0.4.4');
+  eq(B.CREATURES.find(c => c.id === 'fox').cost, 30, 'the Fox costs 30 Sparks (v0.4.4; was 25)');
   let s = fresh();
   ids.forEach(id => eq(I.info(s, { k: 'dream', id }).locked, 'Awaken once first', id + ': the Awaken check comes first'));
   s.counts.awakens = 1; I.dirty(s);
