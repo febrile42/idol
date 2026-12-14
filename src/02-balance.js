@@ -282,7 +282,7 @@
   /* Dream tiers: the menu is in tier order and a Dream's `needDone` is how many Dreams must be cleared before it can be started
      (locks apply only at start). 0: open after the first Awaken, 2: open at 2 Dreams cleared, 6: open at 6 Dreams cleared. */
   B.TEASERS = [
-    { id: 'clocktower', name: 'Clocktower', hint: 'Beyond Lucid, something far larger is keeping time.', req: 'Requires 1e1000 Ticks' },
+    { id: 'clocktower', name: 'Clocktower', hint: 'Beyond Lucid, something far larger is keeping time. A future expansion, not built yet.', req: 'Locked, for now…' },
     { id: 'orrery',     name: 'Orrery',     hint: 'The stars are gears too.',                             req: '???' }
   ];
 
