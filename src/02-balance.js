@@ -283,7 +283,7 @@
      (locks apply only at start). 0: open after the first Awaken, 2: open at 2 Dreams cleared, 6: open at 6 Dreams cleared. */
   B.TEASERS = [
     { id: 'clocktower', name: 'Clocktower', hint: 'Beyond Lucid, something far larger is keeping time. A future expansion, not built yet.', req: 'Locked, for now…' },
-    { id: 'orrery',     name: 'Orrery',     hint: 'The stars are gears too.',                             req: '???' }
+    { id: 'orrery',     name: 'Orrery',     hint: 'The stars are gears too. A future expansion, not built yet.', req: 'Locked, for now…' }
   ];
 
   /* ---------- Golden Cog ---------- */

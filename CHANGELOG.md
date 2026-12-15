@@ -16,8 +16,9 @@
   to Lucid is spread over about four and a half hours instead of being crammed into the end, and Awakenings are at least about 20
   minutes apart.
 - A Dream goal that is not a whole power of ten is written as a number (3.16e100 Ticks) on its card.
-- **The Clocktower door no longer names a Tick target.** It used to say "Requires 1e1000 Ticks", which read as a goal, but
-  nothing is built behind it yet. It now says "Locked, for now…" and that what lies beyond is a future expansion.
+- **The two sealed doors in the Menagerie say what they are.** The Clocktower used to say "Requires 1e1000 Ticks", which read
+  as a goal, but nothing is built behind it yet. Both it and the Orrery now say "Locked, for now…" and that what lies beyond
+  is a future expansion. The Guide says the same.
 
 ### Known issues
 
