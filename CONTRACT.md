@@ -458,7 +458,7 @@ Endgame API (07): `I.challenge.active(s)` -> `{kind:'journey'|'dream', def}`|nul
 `awakens >= 1` check ("Awaken once first"), `I.challenge.reason`/`I.info(dream).locked` is "Requires N Dreams cleared" while fewer than `needDone` Dreams are done. Locks apply only at the start:
 a Dream underway runs on. Every not-all-done subset of cleared Dreams leaves one startable. Clearing a Dream increments `dreams.aw` and sets `dreams.at = built`. Starting a
 Journey = Overhaul reset with `noGain`; a Dream = Awaken reset with `noGain` (Dreams need
-`counts.awakens >= 1`). Every Journey and Dream has its own `goalE` in BAL (Dreams 67–230, not the cap); after a
+`counts.awakens >= 1`). Every Journey and Dream has its own `goalE` in BAL (Dreams 77–230, not the cap); after a
 Dream clears, the run continues to the cap for its Awaken. Whale: Ticks × `(1 + tot.sparks)^WHALE_POW`. Reaching `10^goalE` Ticks (`tot.ticksOverhaul` for Journeys, `tot.ticksAwaken`
 for Dreams) completes it: mark done, clear active, emit `challenge {type:'done', kind, id}`, and the run
 simply continues. When all 8 Dreams are done: `s.lucid = true`, emit `lucid`. Golden Cog: `golden.next`

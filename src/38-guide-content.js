@@ -1208,7 +1208,8 @@
         }),
         para(function () { return 'Lucid: clear all ' + B.DREAMS.length + ' Dreams and the Tick limit lifts for good; auto-Overhaul stops waiting at it, and Sparks gain a factor from the Ticks you earn. Awaken still needs ' + F(BN.pow10(B.CAP_E)) + ' Ticks held.'; }),
         para(function () {
-          return 'Beyond: the Menagerie shows ' + B.TEASERS.length + ' sealed doors. ' + B.TEASERS.map(function (t) { return t.name + ': "' + t.hint + '" (' + t.req + ').'; }).join(' ') + '';
+          /* the doors are future expansions: say so plainly, and never quote a requirement as a goal to grind toward */
+          return 'Beyond: the Menagerie shows ' + B.TEASERS.length + ' sealed doors, ' + joinAnd(B.TEASERS.map(function (t) { return 'the ' + t.name; })) + '. They are future expansions: nothing is built behind them yet, and no number of Ticks opens them.';
         }),
         now([
           ['Dreams cleared', function () { return done() + ' of ' + B.DREAMS.length + (s.lucid ? '; you are Lucid' : ''); }],

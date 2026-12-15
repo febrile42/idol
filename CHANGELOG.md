@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.4.4 — 2026-12-13
+
+### Changed
+
+- **The late Dreams no longer fall in one evening.** Once the Beetle arrived, the last five Dreams used to clear in under two
+  hours, some in seconds. They now have a rhythm: two real climbs first, then a run of quick payoffs into Lucid.
+  - **Longer:** the Dream of the Small now asks for 1e110 Ticks (was 1e90), a climb of about an hour and a quarter. The Dream of
+    Fog asks for 1e77 (1e67), about 10 minutes instead of 7. The Dream of Rust asks for 1e217 (1e215). The Dream of Waking asks for
+    1e166 (1e150): a short last push of a few minutes instead of under one, so the final Dream is a moment, not a skipped screen.
+  - **Quicker:** the Dream of Stillness asks for 3.16e100 Ticks (was 1e104), about an hour instead of over two.
+  - **The Fox now costs 30 Sparks** (was 25). Bought one Awaken later, it no longer makes the Dream of Lead pass in half a minute;
+    Lead now takes about 11.
+- Lucid comes at about the same time overall (about 31 to 32 hours for an attentive player), but the stretch from the third Awaken
+  to Lucid is spread over about four and a half hours instead of being crammed into the end, and Awakenings are at least about 20
+  minutes apart.
+- A Dream goal that is not a whole power of ten is written as a number (3.16e100 Ticks) on its card.
+- **The two sealed doors in the Menagerie say what they are.** The Clocktower used to say "Requires 1e1000 Ticks", which read
+  as a goal, but nothing is built behind it yet. Both it and the Orrery now say "Locked, for now…" and that what lies beyond
+  is a future expansion. The Guide says the same.
+
+### Known issues
+
+- If you start the next Dream straight after each clear, Stillness and Rust can each still take over two hours, because you enter
+  them with few creatures. That needs a different fix than the goals.
+
 ## v0.4.3 — 2026-12-12
 
 ### Changed

@@ -991,7 +991,8 @@
   function icon(name) { return ui.icon ? ui.icon(name) : ''; }
   function haptic(k) { try { if (I.haptic) I.haptic(k); } catch (e) { /* optional */ } }
   function emitUi(type) { try { I.emit('ui', { type: type }); } catch (e) { errOnce('emit', e); } }
-  function expStr(e) { return '1e' + (Math.round(e * 100) / 100); }
+  /* a goal of 1e<e> Ticks. A fractional exponent (Stillness, 1e100.5) is written as the number it is (3.16e100), not as 1e100.5 */
+  function expStr(e) { return e === Math.round(e) ? '1e' + e : fmt(BN.pow10(e)); }
   function nowSec() { return (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000; }
   function isReduced() {
     var s = I.S;

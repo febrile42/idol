@@ -839,7 +839,7 @@ Sloppy: Legs + 10 min 2 / 14; Head + 10 min 0 / 26; first Awaken 256 / 35.
 | Vertebra "Ticks ×1e8" | ×1e8 at 450 | ×1e3 at 900 (desc updated) |
 | Dream of One Hand reward | game speed ×2 | ×1.5 (reward text updated) |
 | Dream of Waking `goalE` | 200 | 150 |
-| `CREATURES` cost: Beetle / Owl / Fox | 2 / 40 / 64 | 4 / 60 / 25 (Moth 1, Hare 128 and Whale 400 unchanged) |
+| `CREATURES` cost: Beetle / Owl / Fox | 2 / 40 / 64 | 4 / 60 / 25 (Moth 1, Hare 128 and Whale 400 unchanged; the Fox is 30 since v0.4.4) |
 
 Why each lever moved (seed 1 unless noted):
 
@@ -976,7 +976,7 @@ Same commands as above (`greedy --until lucid --max-hours 70 --line --quiet`):
 | Journeys / Dreams / creatures | 6 / 8 / 5 | 6 / 8 / 5 |
 
 Lucid stays inside its 30–45 h window, but it moved more than 5%. Not retuned. The Fox's price (25 Sparks, bought at the
-5th Awaken) is the obvious lever if the old time is wanted back.
+5th Awaken) is the obvious lever if the old time is wanted back. (v0.4.4 raised it to 30, for a different reason: see "v0.4.4".)
 
 
 ## v0.3: automation that holds, the Governor, Dream tiers and chaining (2026-12-06)
@@ -1265,3 +1265,100 @@ every sample after the Pawl, and the Awaken countdown never rises. The pace line
 the check counts only samples with an ETA, so the within-×2 share rises where the far ETAs were: sloppy Legs 23% → 29% (453 of 586
 samples keep an ETA), Spine 43% → 61% (313 of 443); auto Legs 43% → 50%, Spine 29% → 52%; greedy Legs/Spine/Head 53–81%. After a
 Dream clear the strip now goes back to the climb once a part is built, so the logs show `awaken` goals where they showed `dreams`.
+
+## v0.4.4: the late Dreams get a rhythm (2026-12-13)
+
+**The problem.** A beta tester: "Once I had a couple of dreams and animals unlocked, basically all of the rest fell in one day,
+without even a ton of attention." The bot agreed. Greedy seed 1 at v0.4.3 numbers: Stillness took 2:13, then the Small 12 min,
+Fog 7 min, Lead 26 s, Rust 17 min and Waking 1 min. Five Awakenings and five Dreams in 1 h 40 m, with Awakenings 4.6–7.8 min apart.
+Each clear doubles later Sparks, creatures arrived back to back, and the Lead and Rust rewards fed the next Dream.
+
+**Direction:** some late Dreams faster, some slower, never a slog. Only late-Dream numbers and creature prices moved; nothing before
+Awaken #2 changed.
+
+### Changes (everything in `src/02-balance.js`)
+
+| Constant | v0.4.3 | now | Why |
+|---|---|---|---|
+| `CREATURES` Fox cost | 25 | 30 | The greedy player buys the Fox at Awaken #6 instead of #5, which takes Lead from 30 s (a skipped screen) to about 11 min with its goal unchanged. A chainer still gets it at Awaken #3. |
+| Dream of Stillness (d7) `goalE` | 104 | 100.5 | Was 2:08–2:33, over the 2 h ceiling. Now 54–72 min, the first climb. Reverses the v0.3 raise. |
+| Dream of the Small (d5) `goalE` | 90 | 110 | Was 11–13 min. Now 75–80 min, the second climb. The Small plateaus near 115. |
+| Dream of Fog (d4) `goalE` | 67 | 77 | Was 6–8 min. Now a 9–15 min burst. Fog hits a wall at 80–84. |
+| Dream of Lead (d6) `goalE` | 230 | 230 (unchanged) | 10.8–12.1 min from the Fox move alone. |
+| Dream of Rust (d1) `goalE` | 215 | 217 | A medium Dream, 22–31 min; about 6 min more margin on the 4 h floor. |
+| Dream of Waking (d8) `goalE` | 150 | 166 | Was 0.7–1.0 min. Now a burst into Lucid, 6.7–14.1 min in full runs. |
+
+No reward, reward text, menu order, `needDone`, `DREAM_SPARK_MULT`, Spine or early-tier change. The late game now runs: Stillness
+climb, Small climb, then Fog, Lead, Rust and Waking as quick payoffs into Lucid.
+
+Stillness's goal is 1e100.5 because 100 thinned both margins (Awaken #3 → Lucid 4:10–4:19 on seeds 1–3, and upstream drift took Waking
+to 2.7 min on seed 1). The Menagerie card writes a fractional goal as the number it is (3.16e100 Ticks), not as "1e100.5".
+
+### Greedy, full runs (`NO_STALL_STOP=1`, minutes)
+
+Seeds 4–6 are out of sample: the numbers were chosen on seeds 1–3.
+
+| seed | Stillness | Small | Fog | Lead | Rust | Waking | min late Awaken gap | Aw#3 → Lucid | Lucid |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 61.2 | 75.9 | 10.1 | 11.7 | 23.8 | 7.8 | 21.6 | 4:19:59 | 31:43:24 |
+| 2 | 54.0 | 80.2 | 9.8 | 11.4 | 30.9 | 6.7 | 19.5 | 4:22:08 | 31:27:23 |
+| 3 | 57.2 | 78.3 | 12.0 | 10.9 | 22.1 | 12.8 | 20.5 | 4:24:54 | 31:22:15 |
+| 4 | 71.6 | 79.5 | 9.4 | 12.1 | 22.4 | 13.1 | 22.8 | 4:42:24 | 32:23:47 |
+| 5 | 68.3 | 75.1 | 9.3 | 11.7 | 22.9 | 14.1 | 20.7 | 4:29:28 | 31:31:52 |
+| 6 | 66.6 | 80.1 | 9.7 | 11.4 | 24.7 | 8.4 | 21.7 | 4:33:52 | 32:18:57 |
+| v0.4.3, seed 1 | 133.1 | 12.4 | 6.7 | 0.4 | 16.8 | 1.0 | 6.6 | 3:53:18 | 31:16:43 |
+
+No greedy run abandoned a Dream or raised a STALL inside a late Dream. The STALLs at 17:57 (seed 2) and 17:47 (seed 4) are before
+Awaken #2, in the early tier, and were there before. Replays from the Awaken #2 checkpoints give the same shape (Waking 2.8–4.9 min).
+
+Against the targets: Awaken #3 → Lucid 4:20–4:42 (target 4–8 h); Lucid 31.4–32.4 h (30–45 h); three bursts of 3–15 min (Fog, Lead,
+Waking, shortest 6.7); two climbs of 40–100 min (Stillness, Small); nothing over 80.2 min; late Awakenings at least 19.5 min apart
+(was 4.6–7.8). Logs are line-identical through Awaken #2 on seeds 1–3.
+
+### Chained play (`CHAIN=2`, full runs, minutes)
+
+| run | Stillness | Small | Fog | Lead | Rust | Waking | Lucid |
+|---|---|---|---|---|---|---|---|
+| seed 1 | 197.6 | 77.1 | 14.0 | 16.4 | 174.9 | 5.9 | 25:37 |
+| seed 2 | 192.5 | 76.7 | 10.5 | 16.7 | 185.8 | 23.8 | 25:59 |
+| v0.4.3, seed 1 / 2 | 314 / 307 | 11 / 11 | 7 / 7 | 14 / 16 | 150 / 178 | 12 / 2.8 | 26:00 / 26:17 |
+
+**Known gap.** A chainer runs Stillness and Rust with almost no creatures, so both still take over 2 h (Stillness about 115 min
+shorter than before, Rust 8–25 min longer). No STALL and no abandoned Dream. Chained Lucid, 25:37–25:59, was already under the 30 h
+window before this change. Fixing it needs a lever other than goals (a `needDone` tier, or a Rust rule or reward); that is the main
+follow-up.
+
+### Sloppy and auto
+
+Byte-identical to v0.4.3 at seed 12345, 80 h (apart from wall-clock ms). Neither reaches a late Dream or Lucid, before or after: the
+pre-existing early-tier problem, not touched here.
+
+### Tried and rejected
+
+- **Fog before the Small** in the menu, retuned (seven variants on checkpoint replays). It alternates better, but after Fog's Cogs
+  ×1e6 the Small sits on a step: flat at 63–73 min for goals 110–117, then 84–94 at 119 and 115–125 at 121. At 117, Awaken #3 → Lucid
+  was 4:08–4:21, below this set's floor. Worth revisiting if a smaller Fog reward flattens the step.
+- **Stillness 100** (see above). **Waking 171:** a 37–47 min climb for greedy, and in `CHAIN=2` seed 2 it crawled at log10 169.4,
+  raised 4 STALLs and was abandoned after 6.75 h.
+- Owl 38 (Fox 30 + Owl 38 is more than a chainer's 64 Sparks); Lead 261/263 and Rust 259 (knee settings: chained Lead over 2 h,
+  Rust 5–6 h).
+
+### Fragile knobs
+
+- **Waking 166** sits on a steep slope: 165 gives about 3 min, 167 about 17, 169 about 38, and chained play hits a wall near 169.
+  If anything upstream changes, re-measure Waking first.
+- Fog has a wall at 80–84; the Small plateaus near 115.
+
+### Commands
+
+From the worktree, each with `NO_STALL_STOP=1`:
+- greedy full run: `node tools/bot.js --policy greedy --until lucid --max-hours 70 --line --seed N` (about 95 s); `CHAIN=2` for chained.
+- sloppy / auto: `--policy sloppy|auto --max-hours 80 --seed 12345`.
+- late-game replay from an Awaken #2 checkpoint: add `--load aw2-sN.json --seed N` (checkpoints and the scratch runner live outside the
+  repo, in `~/idol-scratch/late-dreams/`).
+- the v0.4.3 numbers for comparison: `--set CREATURES.3.cost=25 --set DREAMS.2.goalE=104 --set DREAMS.3.goalE=90 --set DREAMS.4.goalE=67
+  --set DREAMS.6.goalE=215 --set DREAMS.7.goalE=150`.
+
+### Test expectations updated (numbers only)
+
+- **test-endgame:** the Dream tiers section states the new goals (`205,77,100.5,110,77,230,217,166`) and the Fox's 30 Sparks.
