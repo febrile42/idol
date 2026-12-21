@@ -1122,7 +1122,7 @@
       return [
         para(function () {
           var c = moth();
-          return 'The ' + c.name + cost(c) + ': body trains turn ' + ev(c, 'trainSpeed') + ' faster (not the main train), and it buys body-train gears with your Blueprints: each auto-buyer pass, one level of every open gear in every built train it feeds, or with bulk buying an equal share of its budget each.';
+          return 'The ' + c.name + cost(c) + ': body trains turn ' + ev(c, 'trainSpeed') + ' faster (not the main train), and it buys body-train gears with your Blueprints: each auto-buyer pass, one level of every open gear in every built train it feeds, or with bulk buying, cheapest levels first until none fits.';
         }),
         para(function () {
           return 'It is directed on the Train auto-buyer row in the Workshop: an on/off switch, one per built train, and "Keep the next part\'s cost in hand". With that off, the ' + moth().name +

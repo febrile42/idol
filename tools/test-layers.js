@@ -2074,6 +2074,26 @@ section('ohRule opts.asIf, ohRule conds, L.bpOutlook');
   for (let k = 0; k < 60; k++) I.sim.step(s, 0.05);
   ok(s.res.blueprints.eq(1e6), 'switched off altogether, it spends nothing');
 }
+/* bulk Moth buys cheapest-first: a player's Head train (2026-12-21) held 1.48e13 Blueprints and bought nothing, because an
+   even split gave each of six similarly priced gears a sixth of the purse, less than any one level */
+{
+  const s = I.newState(0); s.pawl = true; s.creatures.moth = true; s.built = B.PARTS.length; s.res.grip = BN.from(1e6);
+  for (const id in s.auto.trains.feed) s.auto.trains.feed[id] = id === 'head';
+  s.auto.trains.reserve = false;
+  const lv0 = [26, 22, 18, 14, 11, 8];
+  lv0.forEach((l, i) => { s.trains.head[i].lvl = l; });
+  s.res.blueprints = BN.from(1.48e13); I.dirty(s);
+  ok(I.mods(s).autoBulk === 1, 'cheapest-first setup: bulk on');
+  const price = i => I.sim.levelCost(s, 'head', i, s.trains.head[i].lvl);
+  ok(lv0.every((l, i) => price(i).gt(BN.from(1.48e13).div(6))), 'every next level costs more than an even sixth of the purse');
+  I.layers.autoStep(s, I.layers.autoInterval(s) * 1.01);      // one pass
+  const bought = s.trains.head.map((g, i) => g.lvl - lv0[i]);
+  ok(bought[0] === 1 && bought[1] === 1 && bought.reduce((a, b) => a + b, 0) === 2, 'one pass buys the two cheapest levels (' + bought.join(',') + ')');
+  const cheapest = Math.min(...[0, 1, 2, 3, 4, 5].map(i => price(i).toNumber()));
+  ok(s.res.blueprints.toNumber() < cheapest, 'and leaves less than the cheapest next level (' + I.fmt(s.res.blueprints) + ' < ' + I.fmt(BN.from(cheapest)) + ')');
+  ok(s.trains.head[5].lvl === 8 && s.trains.head[4].lvl === 11, 'the dear outer gears wait their turn rather than take the purse');
+  ok(s.res.blueprints.gte(0) && I.sim.levelCost(s, 'head', 0, 1).gt(0), 'levelCost: a positive price');
+}
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

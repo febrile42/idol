@@ -589,6 +589,11 @@
     return { n: n, max: max, locked: locked, res: res, cost: cost, next: next, batch: batch };
   }
   sim.plan = function (s, t, i, want) { return gearPlan(s, t, i, want === undefined ? s.buyMode : want); };
+  /* price of the single level L -> L+1 of gear i on train t (no lock or cap checks: for planners that look ahead) */
+  sim.levelCost = function (s, t, i, L) {
+    var g = s.trains[t][i];
+    return costAt(gearParams(defsOf(t)[i], g, I.mods(s)), L);
+  };
 
   function globalPlan(s, id, want) {
     var def = B.GLOBALS[id];
