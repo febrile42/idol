@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.4.5 — 2026-12-21
+
+### Fixed
+
+- **The Moth no longer sits on a pile of Blueprints.** With bulk buying it used to split its budget evenly across every gear it
+  feeds, and a gear could spend only its share. On a train whose gears cost about the same, such as the Head, every share fell
+  short of one level, so it held several times a level's price before buying anything (one save held 1.48e13 Blueprints with
+  every Head level priced 4.3e12 or more, and bought nothing). It now buys the cheapest next level among the gears it feeds,
+  again and again, until nothing more fits: it spends nearly everything each pass and keeps the gears level with each other.
+
 ## v0.4.4 — 2026-12-13
 
 ### Changed

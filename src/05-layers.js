@@ -562,8 +562,38 @@
     /* spend from the budget only: lend the buyer that much, then put the rest of the purse back */
     var real = s.res.blueprints;
     s.res.blueprints = budget;
-    try { buyEach(s, 'blueprints', acts, !!M.autoBulk); }
+    try { if (M.autoBulk) buyCheapest(s, acts); else buyEach(s, 'blueprints', acts, false); }
     finally { s.res.blueprints = real.sub(budget.sub(s.res.blueprints)); }
+  }
+  /* Bulk Moth: one level at a time, always the cheapest next level among the fed gears, until none fits. An even split
+     (buyEach) starves body trains whose gears cost about the same: with six gears each share is a sixth of the purse, so
+     nothing is bought until it holds several times one level's price. Cheapest-first spends nearly all of it and keeps
+     the gears level; no gear can swallow the budget, because every level bought raises that gear's next price. The plan
+     is made on paper, then each gear is bought once with its count (one 'buy' event per gear, not per level). */
+  var MOTH_PLAN_MAX = 2000;                      // levels planned per pass at most; the next pass carries on
+  function buyCheapest(s, acts) {
+    var sim = I.sim, left = s.res.blueprints, j;
+    var cnt = [], price = [];
+    for (j = 0; j < acts.length; j++) {
+      cnt.push(0);
+      price.push(sim.levelCost(s, acts[j].t, acts[j].i, s.trains[acts[j].t][acts[j].i].lvl));
+    }
+    for (var guard = 0; guard < MOTH_PLAN_MAX; guard++) {
+      var best = -1;
+      for (j = 0; j < acts.length; j++) if (best < 0 || price[j].lt(price[best])) best = j;
+      if (best < 0 || price[best].gt(left)) break;
+      left = left.sub(price[best]);
+      cnt[best]++;
+      var a = acts[best];
+      price[best] = sim.levelCost(s, a.t, a.i, s.trains[a.t][a.i].lvl + cnt[best]);
+    }
+    for (j = 0; j < acts.length; j++) {
+      /* the closed-form sum can round a hair above the per-level sum: step down rather than buy nothing */
+      for (var n = cnt[j]; n > 0; n--) {
+        acts[j].n = n;
+        if (I.act(s, acts[j])) break;
+      }
+    }
   }
 
   function autoParts(s) {
