@@ -7,14 +7,14 @@
        when the clipboard is refused, leaves the text selected;
      - I.render.perf absent, present (function), and throwing.
    Exits non-zero on any failed check, console error or page error.
-   Run: NODE_PATH=/home/shadows/.gstack/repos/gstack/node_modules node tools/perf2-lab-check.js [--shots=dir] [--src=dir] */
+   Run: NODE_PATH=/path/to/node_modules node tools/perf2-lab-check.js [--shots=dir] [--src=dir] */
 'use strict';
 const fs = require('fs');
 const path = require('path');
 
 let chromium;
 try { ({ chromium } = require('playwright')); }
-catch (e) { ({ chromium } = require(process.env.PW || '/home/shadows/.gstack/repos/gstack/node_modules/playwright')); }
+catch (e) { ({ chromium } = require(process.env.PW || 'playwright')); }
 
 const ROOT = path.join(__dirname, '..');
 const srcArg = process.argv.find(a => a.startsWith('--src='));      // another source tree (main's src plus this lane's two files)

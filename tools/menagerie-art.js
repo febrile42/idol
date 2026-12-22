@@ -1,4 +1,4 @@
-const { chromium } = require('/home/shadows/.gstack/repos/gstack/node_modules/playwright');
+const { chromium } = require(process.env.PW || 'playwright');
 const path = require('path');
 (async () => {
   const [ids, ts, name, w, extra] = [process.argv[2] || '', process.argv[3] || '1', process.argv[4] || 'art', +(process.argv[5] || 640), process.argv[6] || ''];

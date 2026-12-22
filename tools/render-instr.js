@@ -6,7 +6,7 @@
 //   Playwright: NODE_PATH=/path/to/node_modules, or PW=/path/to/node_modules/playwright.
 'use strict';
 function loadPW() {
-  const tries = ['playwright', process.env.PW, '/home/shadows/.gstack/repos/gstack/node_modules/playwright'];
+  const tries = ['playwright', process.env.PW];
   for (const t of tries) { if (!t) continue; try { return require(t); } catch (e) { /* next */ } }
   throw new Error('playwright not found (set NODE_PATH or PW)');
 }

@@ -201,8 +201,8 @@ Competence fixes:
 
 ## Release check: the real built file vs the bot (2026-12-01)
 
-Method: one simple competent player (`policy.js`, kept outside the repo in
-`/home/shadows/idol-release-scratch/`) driven through `I.act` about once per simulated second. It holds the crank
+Method: one simple competent player (`policy.js`, kept outside the repo in a
+scratch directory) driven through `I.act` about once per simulated second. It holds the crank
 until the Pawl, holds for Overwind whenever it is ready, Tempers everything at cap, buys the Hand then the cheapest
 Workshop item, buys Ticks upgrades by best `log10(+%) - log10(cost)` (a new gear's first level counts as +100%),
 Rewinds on a first haul of 2 Cogs and then on ×10 the Cogs earned so far, and Overhauls the first time it can.

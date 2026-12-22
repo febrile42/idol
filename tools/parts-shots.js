@@ -1,4 +1,4 @@
-const { chromium } = require(process.env.PW || '/home/shadows/.gstack/repos/gstack/node_modules/playwright');
+const { chromium } = require(process.env.PW || 'playwright');
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
 const files = fs.readdirSync(path.join(root, 'src')).sort();

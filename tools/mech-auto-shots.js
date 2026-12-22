@@ -3,7 +3,7 @@
    Usage: node tools/mech-auto-shots.js   (run `node build.js` first). Shots land in tools/shots/auto-*.png */
 'use strict';
 const path = require('path');
-const PW = ['playwright', process.env.PW, '/home/shadows/.gstack/repos/gstack/node_modules/playwright'].filter(Boolean);
+const PW = ['playwright', process.env.PW].filter(Boolean);
 let chromium; for (const t of PW) { try { ({ chromium } = require(t)); break; } catch (e) { /* next */ } }
 if (!chromium) { console.error('playwright not found'); process.exit(2); }
 const URL = 'file://' + path.join(__dirname, '..', 'dist', 'idol.html');

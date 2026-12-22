@@ -5,7 +5,7 @@ const {chromium}=require('playwright');
   async function run(label, q, fn){
     const p = await (await b.newContext({viewport:{width:430,height:430},deviceScaleFactor:2})).newPage();
     const errs=[]; p.on('pageerror',e=>errs.push(e.message)); p.on('console',m=>{if(m.type()==='error'||m.type()==='warning')errs.push(m.text())});
-    await p.goto('file:///home/shadows/repos/idol/tools/render-harness.html?'+q);
+    await p.goto('file://'+__dirname+'/render-harness.html?'+q);
     await p.waitForFunction('window.__ready');
     const r = fn? await p.evaluate(fn):null;
     out.push(label+': '+(errs.length?'ERRORS '+errs.join('|'):'ok')+' '+(r==null?'':JSON.stringify(r)));

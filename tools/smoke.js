@@ -9,8 +9,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 function loadPW() {
-  const tries = ['playwright', process.env.PW, '/home/shadows/.gstack/repos/gstack/node_modules/playwright',
-    '/home/shadows/repos/ahead-of-it-tower/node_modules/playwright'];
+  const tries = ['playwright', process.env.PW];
   for (const t of tries) { if (!t) continue; try { return require(t); } catch (e) { /* next */ } }
   console.error('smoke: playwright not found (set PW=/path/to/node_modules/playwright)');
   process.exit(2);

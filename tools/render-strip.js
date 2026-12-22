@@ -6,7 +6,7 @@ const {chromium}=require('playwright');
   for (const hs of speeds){
     const p = await (await b.newContext({viewport:{width:430,height:430},deviceScaleFactor:2})).newPage();
     p.on('pageerror',e=>console.log('pageerror',e.message));
-    await p.goto('file:///home/shadows/repos/idol/tools/render-harness.html?sc=mid2&hs='+hs);
+    await p.goto('file://'+__dirname+'/render-harness.html?sc=mid2&hs='+hs);
     await p.waitForFunction('window.__ready');
     await p.evaluate(()=>window.advance(500));
     const pos = await p.evaluate(()=>IDOL.render.gearPos('main',0));

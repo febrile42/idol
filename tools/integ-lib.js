@@ -3,7 +3,7 @@
 const path = require('path');
 const fs = require('fs');
 function loadPW() {
-  const tries = ['playwright', process.env.PW, '/home/shadows/.gstack/repos/gstack/node_modules/playwright', '/home/shadows/repos/ahead-of-it-tower/node_modules/playwright'];
+  const tries = ['playwright', process.env.PW];
   for (const t of tries) { if (!t) continue; try { return require(t); } catch (e) { /* next */ } }
   throw new Error('playwright not found');
 }

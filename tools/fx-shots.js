@@ -1,4 +1,4 @@
-// throwaway visual harness for the fx lane. NODE_PATH=/home/shadows/.gstack/repos/gstack/node_modules node tools/fx-shots.js [scenario...]
+// throwaway visual harness for the fx lane. NODE_PATH=/path/to/node_modules node tools/fx-shots.js [scenario...]
 const { chromium } = require('playwright');
 const path = require('path');
 const OUT = path.join(__dirname, 'shots');
