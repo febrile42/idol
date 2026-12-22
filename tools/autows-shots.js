@@ -1,6 +1,6 @@
 /* Workshop Automation section, per-item auto-buyer model: early / late screenshots, jump button, console errors. */
 const path = require('path');
-const { chromium } = require(process.env.PW || '/home/shadows/.gstack/repos/gstack/node_modules/playwright');
+const { chromium } = require(process.env.PW || 'playwright');
 const URL = 'file://' + path.join(__dirname, '..', 'dist', 'idol.html');
 let fails = 0;
 const check = (ok, m) => { console.log((ok ? '  ok   ' : '  FAIL ') + m); if (!ok) fails++; };

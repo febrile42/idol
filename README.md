@@ -38,3 +38,7 @@ Branch, open a PR into `main`; CI runs the tests, the build check and the browse
 Merging to `main` deploys to idol.joshgister.com and verifies the live file matches the build.
 The deploy needs a `CLOUDFLARE_API_TOKEN` repo secret; without one the Deploy job is skipped.
 `deploy/publish.sh` does the same by hand.
+
+## Licence
+
+All rights reserved; see `LICENSE`. The source is here to read, not to copy or republish.

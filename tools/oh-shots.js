@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /* Auto-Overhaul readout and the Overhaul card: screenshots (tools/shots/oh-*.png), real touch taps, layout-stability asserts.
-   Usage: node tools/oh-shots.js [--no-build]. Needs Playwright (NODE_PATH=/home/shadows/.gstack/repos/gstack/node_modules). */
+   Usage: node tools/oh-shots.js [--no-build]. Needs Playwright (NODE_PATH=/path/to/node_modules). */
 'use strict';
 const path = require('path');
 const fs = require('fs');
 const { execFileSync } = require('child_process');
 function loadPW() {
-  for (const t of ['playwright', process.env.PW, '/home/shadows/.gstack/repos/gstack/node_modules/playwright']) { if (!t) continue; try { return require(t); } catch (e) { /* next */ } }
+  for (const t of ['playwright', process.env.PW]) { if (!t) continue; try { return require(t); } catch (e) { /* next */ } }
   console.error('oh-shots: playwright not found'); process.exit(2);
 }
 const ROOT = path.join(__dirname, '..');

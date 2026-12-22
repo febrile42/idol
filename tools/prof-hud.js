@@ -1,5 +1,5 @@
 const path=require('path');const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();const c=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,isMobile:true});const p=await c.newPage();
-await p.goto('file://'+path.resolve('/home/shadows/repos/idol/dist/idol.html'));await p.waitForTimeout(600);
+await p.goto('file://'+path.resolve(__dirname,'../dist/idol.html'));await p.waitForTimeout(600);
 await p.evaluate(()=>{const I=IDOL,s=I.S;s.pawl=true;s.counts.rewinds=40;s.counts.overhauls=30;s.built=5;['heart','lungs','larm','rarm','legs'].forEach(t=>{s.trains[t][0].lvl=6;s.trains[t][1].lvl=3;});
  I.sim.addRes(s,'reach',I.BN.from(1e7));I.sim.addRes(s,'grip',I.BN.from(1e6));I.sim.addRes(s,'cogs',I.BN.from(1e12));I.sim.addRes(s,'blueprints',I.BN.from(5000));I.sim.addRes(s,'ticks',I.BN.from(1e6));
  for(let i=0;i<8;i++){s.autoOwn.gears[i]=true;s.seen['mech:g'+i]=true;}['bell','ratchet','oil','esc'].forEach(id=>s.autoOwn.globals[id]=true);s.workshop={mainspring:25,fineoil:15,jewels:12,finecut:10,hand:1,apprentice:1,wound:6,cogmemory:1};

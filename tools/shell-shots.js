@@ -1,4 +1,4 @@
-const { chromium } = require(process.env.PW || '/home/shadows/.gstack/repos/gstack/node_modules/playwright');
+const { chromium } = require(process.env.PW || 'playwright');
 const path = require('path');
 (async () => {
   const b = await chromium.launch();

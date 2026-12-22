@@ -1,10 +1,10 @@
-const {chromium}=require(process.env.PW||'/home/shadows/.gstack/repos/gstack/node_modules/playwright');
+const {chromium}=require(process.env.PW||'playwright');
 (async()=>{const b=await chromium.launch();const errs=[];
 async function run(name,vp,hash,fn,mobile){const c=await b.newContext({viewport:vp,deviceScaleFactor:mobile?2:1,hasTouch:!!mobile,isMobile:!!mobile});const p=await c.newPage();
 p.on('console',m=>{if(m.type()==='error')errs.push(name+': '+m.text())});p.on('pageerror',e=>errs.push(name+': '+e.message));
-await p.goto('file:///home/shadows/repos/idol/tools/more-harness.html#'+hash);await p.waitForTimeout(1200);if(fn)await fn(p);
-await p.screenshot({path:'/home/shadows/repos/idol/tools/shots/more-'+name+'.png'});
-if(name==='phone'){await p.evaluate(()=>{document.getElementById('p-more').scrollTop=9999});await p.waitForTimeout(200);await p.screenshot({path:'/home/shadows/repos/idol/tools/shots/more-phone-bottom.png'});}
+await p.goto('file://'+__dirname+'/more-harness.html#'+hash);await p.waitForTimeout(1200);if(fn)await fn(p);
+await p.screenshot({path:__dirname+'/shots/more-'+name+'.png'});
+if(name==='phone'){await p.evaluate(()=>{document.getElementById('p-more').scrollTop=9999});await p.waitForTimeout(200);await p.screenshot({path:__dirname+'/shots/more-phone-bottom.png'});}
 await c.close();}
 await run('phone',{width:390,height:844},'full',null,true);
 await run('scrub',{width:390,height:844},'full',async p=>{const r=await p.locator('.mo-cv').boundingBox();await p.mouse.move(r.x+r.width*0.62,r.y+60);},false);

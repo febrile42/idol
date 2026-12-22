@@ -2,7 +2,7 @@ const {chromium}=require('playwright');
 (async()=>{
   const b = await chromium.launch({executablePath:process.env.HOME+'/.cache/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell'});
   const p = await (await b.newContext({viewport:{width:800,height:800},deviceScaleFactor:3})).newPage();
-  await p.goto('file:///home/shadows/repos/idol/tools/render-harness.html?sc=rest&w=780&h=780');
+  await p.goto('file://'+__dirname+'/render-harness.html?sc=rest&w=780&h=780');
   await p.waitForFunction('window.__ready'); await p.evaluate(()=>window.advance(100));
   const bb = await (await p.$('#stage')).boundingBox();
   const pairs=[[0,1],[2,3],[5,6]]; const out=[];
