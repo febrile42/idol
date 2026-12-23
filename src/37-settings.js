@@ -193,7 +193,7 @@
     var wrap = el('div', 'st-wrap');
     wrap.appendChild(el('p', 'modal-text', 'Paste a save code. Importing replaces the mechanism on this device, and you will be asked to confirm first.'));
     var ta = el('textarea', 'st-code');
-    ta.placeholder = 'idol save code';
+    ta.placeholder = 'Clockwork Idol save code';
     ta.spellcheck = false;
     ta.autocomplete = 'off';
     ta.autocapitalize = 'off';
@@ -394,14 +394,14 @@
       var appCard = card(root, 'App');
       var aRow = el('div', 'row st-row');
       var aText = el('div', 'st-text');
-      aText.appendChild(el('div', 'st-label', 'Install idol'));
+      aText.appendChild(el('div', 'st-label', 'Install Clockwork Idol'));
       var aDesc = el('div', 'st-desc', '');
       aText.appendChild(aDesc);
       aRow.appendChild(aText);
       var aBtn = btn('Install', 'primary', function () {
         if (!I.pwa.install) return;
         I.pwa.install().then(function (outcome) {
-          if (outcome === 'accepted') toast('Installing idol');
+          if (outcome === 'accepted') toast('Installing Clockwork Idol');
           else if (outcome === 'unavailable') toast('Use your browser\'s menu: Add to Home screen');
           syncApp();
         });
@@ -431,8 +431,8 @@
 
     /* Credits */
     var cred = el('p', 'st-credits');
-    cred.appendChild(el('b', '', 'idol'));
-    cred.appendChild(document.createTextNode(' — a clockwork idle'));
+    cred.appendChild(el('b', '', 'Clockwork Idol'));
+    cred.appendChild(document.createTextNode(' — an idle game'));
     if (I.VERSION) cred.appendChild(document.createTextNode('  ·  v' + I.VERSION));
     root.appendChild(cred);
 

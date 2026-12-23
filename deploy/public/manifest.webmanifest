@@ -1,6 +1,6 @@
 {
-  "name": "idol",
-  "short_name": "idol",
+  "name": "Clockwork Idol",
+  "short_name": "Clockwork Idol",
   "description": "A clockwork idle game. You are the mechanism inside a dormant brass automaton.",
   "id": "/",
   "start_url": "/",

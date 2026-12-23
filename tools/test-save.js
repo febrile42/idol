@@ -276,11 +276,11 @@ section('export / import');
   throws(() => I.save.importString(code.slice(0, -12)), /checksum|incomplete|damaged/, 'truncated');
   throws(() => I.save.importString(code.replace(/\.[0-9a-f]{8}$/, '.00000000')), /checksum/, 'wrong checksum');
   throws(() => I.save.importString(code.replace(/\.[0-9a-f]{8}$/, '')), /incomplete/, 'missing checksum');
-  throws(() => I.save.importString('IDOL2:' + code.slice(6)), /idol save code/, 'wrong prefix');
-  throws(() => I.save.importString('hello world'), /idol save code/, 'junk');
+  throws(() => I.save.importString('IDOL2:' + code.slice(6)), /Clockwork Idol save code/, 'wrong prefix');
+  throws(() => I.save.importString('hello world'), /Clockwork Idol save code/, 'junk');
   throws(() => I.save.importString(''), /Paste/, 'empty');
   throws(() => I.save.importString(null), /Paste/, 'null');
-  throws(() => I.save.importString(JSON.stringify(s)), /idol save code/, 'raw JSON rejected');
+  throws(() => I.save.importString(JSON.stringify(s)), /Clockwork Idol save code/, 'raw JSON rejected');
   /* a validly-checksummed payload that is not a save */
   const junkPayload = Buffer.from('this is not json').toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
   throws(() => I.save.importString('IDOL1:' + junkPayload + '.' + checksumOf(junkPayload)), /damaged|not a saved/, 'valid checksum, junk payload');

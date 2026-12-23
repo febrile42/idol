@@ -1,6 +1,6 @@
-# idol
+# Clockwork Idol
 
-Codename for a mobile-first clockwork idle game: you are the mechanism inside a dormant brass automaton.
+A mobile-first clockwork idle game (codename and repo name `idol`): you are the mechanism inside a dormant brass automaton.
 The whole game ships as one self-contained HTML file (vanilla JS, Canvas, WebAudio; no libraries, no assets).
 
 Live: https://idol.joshgister.com

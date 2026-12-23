@@ -17,7 +17,7 @@ const path = require('path'); const http = require('http'); const fs = require('
   const man = await cdp.send('Page.getAppManifest');
   const m = man.data ? JSON.parse(man.data) : {};
   ok(!!man.url && (man.errors || []).length === 0, 'manifest found and parsed without errors (' + man.url + ')');
-  ok(m.display === 'standalone' && m.start_url === '/' && m.name === 'idol', 'manifest: standalone, start_url /, name idol');
+  ok(m.display === 'standalone' && m.start_url === '/' && m.name === 'Clockwork Idol', 'manifest: standalone, start_url /, name Clockwork Idol');
   ok((m.icons || []).some(i => i.sizes === '192x192') && (m.icons || []).some(i => i.sizes === '512x512' && i.purpose === 'any') && (m.icons || []).some(i => i.purpose === 'maskable'), 'manifest lists 192, 512 and a maskable icon');
   for (const ic of (m.icons || [])) { const r = await p.evaluate(async (src) => { const x = await fetch(src); const bm = await createImageBitmap(await x.blob()); return x.status + ' ' + bm.width + 'x' + bm.height; }, ic.src); ok(r === '200 ' + ic.sizes, 'icon ' + ic.src + ' loads at ' + r); }
   const inst = await cdp.send('Page.getInstallabilityErrors');
@@ -33,7 +33,7 @@ const path = require('path'); const http = require('http'); const fs = require('
   await c.setOffline(false);
   await p.evaluate(() => IDOL.ui.go('more')); await p.waitForTimeout(400);
   await p.evaluate(() => { const seg = [...document.querySelectorAll('#panel button')].find(x => /^Settings$/i.test(x.textContent.trim())); seg && seg.click(); }); await p.waitForTimeout(500);
-  const app = await p.evaluate(() => { const l = [...document.querySelectorAll('.st-label')].find(x => x.textContent === 'Install idol'); if (!l) return null; l.scrollIntoView({ block: 'center' }); return l.parentNode.querySelector('.st-desc').textContent; });
+  const app = await p.evaluate(() => { const l = [...document.querySelectorAll('.st-label')].find(x => x.textContent === 'Install Clockwork Idol'); if (!l) return null; l.scrollIntoView({ block: 'center' }); return l.parentNode.querySelector('.st-desc').textContent; });
   ok(!!app, 'Settings shows the App card: "' + app + '"');
   await p.screenshot({ path: path.join(__dirname, 'shots', 'final', 'pwa-settings.png') });
   ok(errs.length === 0, 'no console errors ' + JSON.stringify(errs.slice(0, 3)));
