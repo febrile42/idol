@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.4.6 — 2026-12-23
+
+### Changed
+
+- **The game is called Clockwork Idol.** The header reads "Clockwork" in small capitals above "Idol", taking no more room
+  than the old one-word mark. The browser tab, the installed app's name, Settings ("Install Clockwork Idol", the credits) and
+  the save-code messages say Clockwork Idol too. Saves are untouched: the web address, the save slot and save codes
+  (`IDOL1:`) stay as they were, so nothing needs exporting.
+
 ## v0.4.5 — 2026-12-21
 
 ### Fixed

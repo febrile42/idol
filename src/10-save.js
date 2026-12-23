@@ -336,7 +336,7 @@
     if (typeof str !== 'string') throw new Error('Paste the save code first.');
     var t = str.replace(/[\s"'`]+/g, '');
     if (!t) throw new Error('Paste the save code first.');
-    if (t.indexOf(PREFIX) !== 0) throw new Error('That does not look like an idol save code (it should start with ' + PREFIX + ').');
+    if (t.indexOf(PREFIX) !== 0) throw new Error('That does not look like a Clockwork Idol save code (it should start with ' + PREFIX + ').');
     var body = t.slice(PREFIX.length);
     var dot = body.lastIndexOf('.');
     if (dot < 0) throw new Error('This save code is incomplete: the end of it is missing.');

@@ -106,22 +106,32 @@ body::before {
 
 .wordmark {
   margin: 0;
-  padding: 2px 4px;
+  padding: 0 4px;
   font-family: var(--sh-display);
   font-size: 25px;
   font-weight: 600;
   font-style: italic;
   line-height: 1;
   letter-spacing: 0.06em;
-  color: transparent;
-  background: linear-gradient(180deg, #fff4cf 0%, #f0c564 38%, #a8742a 62%, #d9a441 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex: none;
   filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.95)) drop-shadow(0 -1px 0 rgba(255, 232, 170, 0.14));
   cursor: default;
   touch-action: manipulation;
   transition: transform 120ms var(--sh-ease);
 }
+/* "Clockwork" sits small above "Idol", so the name takes no more of the row than the old one-word mark */
+.wordmark > span {
+  display: block;
+  color: transparent;
+  background: linear-gradient(180deg, #fff4cf 0%, #f0c564 38%, #a8742a 62%, #d9a441 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.wordmark .wm-pre { font-size: 8px; line-height: 1; font-style: normal; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; margin: 0 0 0 1px; }
+.wordmark .wm-name { line-height: 0.92; }
 .wordmark.tap { animation: sh-wm 180ms var(--sh-ease); }
 @keyframes sh-wm { 50% { transform: scale(0.94); } }
 
