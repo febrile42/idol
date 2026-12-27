@@ -64,6 +64,13 @@ const path = require('path'); const { chromium } = require('playwright');
   await p.evaluate(() => { history.back(); history.back(); }); await p.waitForTimeout(700); s = await st();
   ok(!(await sheet()) && s.part === 'main' && s.tab === 'automaton' && s.depth === 1, 'Guide: two quick Backs close the topic and the part screen (' + JSON.stringify(s) + ')');
   await back(); s = await st(); ok(s.tab === 'mech' && s.depth === 0, 'Guide: and one more reaches the Mechanism');
+  // Import closes two sheets, and each gives an entry back: that must not cancel the reload that shows the imported game
+  await p.evaluate(() => { window.__old = 1; IDOL.ui.go('more', 'settings'); const n = IDOL.save.importString(IDOL.save.exportString(IDOL.S)); n.counts.rewinds = 4321; window.__code = IDOL.save.exportString(n); });
+  await p.waitForTimeout(400); await p.getByRole('button', { name: 'Import save' }).click(); await p.waitForTimeout(400);
+  await p.evaluate(() => { document.querySelector('.modal textarea').value = __code; }); await p.locator('.modal .btn.primary').last().click(); await p.waitForTimeout(400);
+  await p.locator('.modal .btn.danger').last().click();
+  const fresh = await p.waitForFunction(() => !window.__old && window.IDOL && IDOL.S && IDOL.S.counts.rewinds === 4321, null, { timeout: 6000 }).then(() => true, () => false);
+  ok(fresh, 'Import reloads into the imported game');
   ok(errs.length === 0, 'no console errors ' + JSON.stringify(errs.slice(0, 3)));
   await b.close(); console.log(fails ? 'back: ' + fails + ' check(s) FAILED' : 'back: all checks passed'); process.exit(fails ? 1 : 0);
 })();

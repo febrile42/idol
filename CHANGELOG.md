@@ -23,6 +23,11 @@
 - **Once Lucid, a climb that runs itself is quiet.** Overhauls, Tempers and rebuilt parts made by the automation no longer
   play a scene or a sound, and new Lungs speeds no longer send a message. What you do by hand looks and sounds as before.
 
+### Fixed
+
+- **An imported save shows at once.** The save was stored, but the old game stayed on screen, frozen, until the page was
+  reloaded by hand.
+
 ### Not built yet
 
 - **Only Hours I to IV are built.** Hours V to XII are engraved on the dial and are still being built; after the fourth

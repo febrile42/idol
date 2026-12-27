@@ -124,7 +124,7 @@ Measured: PACING.md "v0.5: the Clocktower".
 8. **The opening** has a scene of its own at Lucid, which ends on the Clocktower tab (`I.fx.towerOpens`). Toasts wait for it.
 9. **The clock is on the stage** (`src/23-towerstage.js`, `I.view.train = 'tower'`), because the gears are not worth watching once they run
    themselves. Five wheels hug the dial and turn on each swing; a tap on one buys it. The Idol below them spins faster the higher the climb
-   is, and a tap on it goes to the Mechanism. A gauge winds up toward the swing, and a faint hand shows where the swing would land.
+   is, and a tap on it goes to the Mechanism. It carries the automaton's figure. A gauge winds up toward the swing, and a faint hand shows where the swing would land.
    The header reads Strokes a minute (`T.pace`) and the next swing; it stays on Ticks in a Dream, Journey or Peal. The gears keep
    running unseen, so their effects draw nothing over the clock.
 

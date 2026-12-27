@@ -15915,14 +15915,33 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     g.lineWidth = 0.03; g.strokeStyle = 'rgba(20,10,2,0.8)'; g.stroke();
     g.beginPath(); g.arc(0, 0, 0.72, 0, TAU); g.fillStyle = idol ? '#141a28' : '#21150a'; g.fill();
     g.lineWidth = 0.05; g.strokeStyle = 'rgba(255,240,200,0.35)'; g.stroke();
+    if (idol) {                                                               // an open face for the figure; studs on the rim show it turning
+      for (k = 0; k < 5; k++) { a = k * TAU / 5; g.beginPath(); g.arc(cos(a) * 0.79, sin(a) * 0.79, 0.04, 0, TAU); g.fillStyle = '#141a28'; g.fill(); }
+      return;
+    }
     g.lineCap = 'round';
     for (k = 0; k < 5; k++) {
       a = k * TAU / 5 + 0.2;
       g.beginPath(); g.moveTo(cos(a) * 0.3, sin(a) * 0.3); g.quadraticCurveTo(cos(a + 0.28) * 0.52, sin(a + 0.28) * 0.52, cos(a) * 0.76, sin(a) * 0.76);
-      g.lineWidth = 0.13; g.strokeStyle = idol ? '#8c9dbd' : '#b98632'; g.stroke();
+      g.lineWidth = 0.13; g.strokeStyle = '#b98632'; g.stroke();
     }
-    g.beginPath(); g.arc(0, 0, 0.44, 0, TAU); g.fillStyle = idol ? '#0e1422' : '#1a1007'; g.fill();
-    g.lineWidth = 0.06; g.strokeStyle = idol ? '#a9b8d4' : '#e0ad52'; g.stroke();
+    g.beginPath(); g.arc(0, 0, 0.44, 0, TAU); g.fillStyle = '#1a1007'; g.fill();
+    g.lineWidth = 0.06; g.strokeStyle = '#e0ad52'; g.stroke();
+  }
+  /* the automaton, standing: the figure of the Automaton tab (21-fx drawAutomaton) cut down to what reads at 36 px. r = the gear's radius */
+  function figure(c, r) {
+    var k, x;
+    c.save(); c.scale(r, r); c.lineCap = c.lineJoin = 'round';
+    c.fillStyle = c.strokeStyle = '#f4d27a';
+    c.beginPath(); c.moveTo(-0.13, -0.33); c.lineTo(-0.13, -0.47); c.arc(0, -0.47, 0.13, PI, 0); c.lineTo(0.13, -0.33); c.closePath(); c.fill();   // head
+    c.beginPath(); c.moveTo(-0.23, -0.26); c.lineTo(0.23, -0.26); c.lineTo(0.13, 0.12); c.lineTo(-0.13, 0.12); c.closePath(); c.fill();          // chest
+    c.lineWidth = 0.08; c.stroke();
+    for (k = -1; k < 2; k += 2) {
+      x = k * 0.36; c.lineWidth = 0.1; c.beginPath(); c.moveTo(x, -0.22); c.lineTo(k * 0.41, 0.17); c.stroke();
+      x = k * 0.1; c.lineWidth = 0.13; c.beginPath(); c.moveTo(x, 0.24); c.lineTo(k * 0.13, 0.55); c.stroke();
+    }
+    c.fillStyle = '#c8402a'; c.beginPath(); c.arc(0, -0.09, 0.085, 0, TAU); c.fill();                                                          // the Heart
+    c.restore();
   }
   function blit(ctx, c, r, dens) { var n = c.width / dens; ctx.drawImage(c, -n / 2, -n / 2, n, n); }
 
@@ -15950,7 +15969,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     ctx.save(); ctx.rotate(calm ? 0 : v.spin || 0); blit(ctx, sprite('idol', o.r * 0.84, dens), 0, dens); ctx.restore();
     ctx.beginPath(); ctx.arc(0, 0, o.r * 0.99, 0, TAU); ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.stroke();
     ctx.beginPath(); ctx.arc(0, 0, o.r * 0.99, -PI / 2, -PI / 2 + TAU * clamp(+v.climb || 0, 0, 1)); ctx.strokeStyle = v.climb >= 1 ? '#b8fff3' : '#5fc9bb'; ctx.stroke();
-    label(ctx, 'IDOL', max(8, o.r * 0.25), '#dfe8ff');
+    figure(ctx, o.r * 0.84);
     ctx.restore();
 
     /* the wheels, outermost behind */
@@ -24419,6 +24438,12 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     return 'This code holds ' + t + ' Ticks after ' + p + ' of play. Your current mechanism will be overwritten. Export it first if you want to keep it.';
   }
 
+  /* A closing dialog gives its history entry back (31-shell navDrop), and that step cancels a reload asked for in the same moment:
+     the import was stored but the old game stayed on screen. So reload once history has settled, and ask again if it did not take. */
+  function reloadPage() {
+    setTimeout(function go() { setTimeout(go, 5000); location.reload(); }, 400);     // well apart, so a slow page is not started over
+  }
+
   function applyImport(next) {
     if (typeof I.loadState === 'function') {
       try {
@@ -24440,7 +24465,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     }
     I.S = next;
     stopAutosave();
-    location.reload();
+    reloadPage();
     return true;
   }
 
@@ -24536,7 +24561,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
       return false;
     }
     stopAutosave();
-    location.reload();
+    reloadPage();
     return false;
   }
 
