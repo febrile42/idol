@@ -284,10 +284,15 @@
     return { mult: T.mounted(s, 'moonphase') ? W.moonMult(T.strength(s, 'moonphase'), n) : 1, phase: n / W.MOON_SWINGS };
   };
   /* the tower's share of I.mods (04-sim calls it last): [effects, strength] pairs in force */
+  /* what every struck Hour gives back to the Idol: its Ticks are raised to this power. A plain multiplier would
+     not be felt: at Lucid x2 speed adds 3 zeros to a climb of 370, and the climb to the limit takes a second already */
+  T.hourPow = function (n) { return 1 + W.HOUR_POW * n; };
+  var HOUR_EFF = [['tickPow', function (n, s) { return T.hourPow(s.tower.hour); }]];
   T.effects = function (s) {
     var out = [];
     if (!T.open(s)) return out;
     if (hourIs(s, W.PEND_HOUR)) out.push([W.PEND_EFF, 1]);
+    if (s.tower.hour) out.push([HOUR_EFF, 1]);
     for (var k = 0; k < s.tower.slots.length; k++) {
       var d = T.comp(s.tower.slots[k]);
       if (d) out.push([d.eff, T.strength(s, d.id)]);

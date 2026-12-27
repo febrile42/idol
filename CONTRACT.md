@@ -156,7 +156,7 @@ Fold order (each `eff` is `[key, fn(n, s)]`, each `rules` entry is `[key, value]
    `teeth x (1 + log10(1 + Grip))^GRIP_TEETH_POW`; `reachBlueprints` (Right Arm built): `blueprints x (1 + log10(1 + Reach))^REACH_BP_POW`;
    `milesMomentum` (Legs built): `speed x (1 + log10(1 + Miles))^MILES_SPEED_POW`. `gripSpeed` / `gripBulk` and the four Reach thresholds are unchanged.
 10. `BAL.BUFFS` listed in `s.buffs` with `t > 0` and an `eff`.
-11. The Clocktower, once Lucid (`I.tower.effects(s)`): `TOWER.PEND_EFF` from Hour I, then each mounted Complication's `eff` with n = its
+11. The Clocktower, once Lucid (`I.tower.effects(s)`): `tickPow x (1 + TOWER.HOUR_POW * Hours struck)`, `TOWER.PEND_EFF` from Hour I, then each mounted Complication's `eff` with n = its
    strength (0.6..1). A Peal's changes are `rules` and fold in step 1 beside the Dream's; `keepMods` (05) leaves them out like a Dream's,
    so no Peal can wipe what the Menagerie keeps.
 Finally, when `M.noAuto`, every `auto*` flag is forced to 0.

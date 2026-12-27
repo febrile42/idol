@@ -179,6 +179,22 @@ section('the dial and the Strike');
   s.tower.hour = 0; s.res.sparks = c.res.sparks; s.tower.strokes = c.tower.strokes; s.tower.swings = 6; s.tower.wheels = c.tower.wheels; s.res.chimes = c.res.chimes; s.tot.chimes = c.tot.chimes;
   eq(plain(s), plain(c), 'and nothing else changed: creatures, all-time Sparks, Dreams, body, Complications');
 }
+section('every Hour struck raises Ticks to a power, for good');
+{
+  const s = lucid(0), M = () => I.mods(s).tickPow;
+  for (let k = 0; k < W.HOURS_BUILT; k++) {
+    near(M(), 1 + W.HOUR_POW * k, k + ' struck: ^' + (1 + W.HOUR_POW * k));
+    s.tower.strokes = BN.from(W.HOURS[k].at); ok(I.act(s, { k: 'strike' }), 'Strike ' + (k + 1));
+  }
+  const top = 1 + W.HOUR_POW * W.HOURS_BUILT; near(M(), top, 'all struck');
+  ready(s, 0); I.act(s, { k: 'awaken' }); near(M(), top, 'an Awaken keeps it');
+  L.reset(s, 'rewind'); L.reset(s, 'overhaul'); near(M(), top, 'so do a Rewind and an Overhaul');
+  const c = I.save.importString(I.save.exportString(s)); near(I.mods(c).tickPow, top, 'and a save code');
+  const a = lucid(0), b = lucid(0); b.tower.hour = 1; [a, b].forEach(x => { x.trains.main[0].lvl = 200; });
+  near(I.sim.payout(b, 'main').log10(), I.sim.payout(a, 'main').log10() * (1 + W.HOUR_POW), 'a real payout has that many more zeros');
+  s.lucid = false; I.dirty(s); near(M(), 1, 'no effect before Lucid');
+}
+
 section('an unbuilt Hour is never a target');
 {
   const s = lucid(W.HOURS_BUILT); s.tower.strokes = BN.pow10(500); s.tower.wheels[0].lvl = 3;
@@ -325,7 +341,7 @@ section('Hour IV: Change Ringing');
   const before = keep(s); log = [];
   const sent = all.slice(); ok(I.act(s, { k: 'pealStart', changes: sent }), 'a Peal of all changes'); sent.length = 0; eq(s.tower.peal.active.length, all.length, 'the list is copied');
   eq(keep(s), before, 'noMenagerie, noWorkshop and noChambers together wipe no creature, Mind, Workshop, Chamber or Vertebra'); eq(keep(twin), before, 'the same as a Dream\'s wipe'); ok(s.built === 0 && s.tot.ticksAwaken.isZero(), 'the climb starts over');
-  const M = I.mods(s); W.CHANGES.forEach(c => c.rules.forEach(r => ok(B.MODS[r[0]][0] === 'flag' ? M[r[0]] === 1 : M[r[0]] === r[1], 'rule ' + r[0] + ' in force')));
+  const M = I.mods(s); W.CHANGES.forEach(c => c.rules.forEach(r => ok(B.MODS[r[0]][0] === 'flag' ? M[r[0]] === 1 : Math.abs(M[r[0]] - r[1] * (r[0] === 'tickPow' ? T.hourPow(s.tower.hour) : 1)) < 1e-12, 'rule ' + r[0] + ' in force')));
   ok(!M.autoOverhaul && !M.autoRewind, 'One Hand stops the Pendulum\'s automation too');
   ok(evs('peal')[0].type === 'start' && evs('swing').length === 0, 'no swing');
   /* exclusion, both ways */

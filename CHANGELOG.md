@@ -12,6 +12,8 @@
   wheel to buy it. Until the Pendulum runs, Awaken is on this tab too, with a countdown to the
   swing's next step (×1, ×2, ×3).
 - **The opening is a scene.** The dial rises when you become Lucid, and it ends on the new tab.
+- **Every Hour struck speeds the Idol up for good:** each one gives your Ticks 4% more zeros, so later climbs go higher and
+  swings grow with them.
 - **Hour I, the Pendulum:** the tower can Awaken by itself, at one of three lengths.
 - **Hour II, the first Complication slot:** four mechanisms bought with Chimes. Swap them whenever you like; wear-in is
   never lost.

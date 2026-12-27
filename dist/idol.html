@@ -4511,6 +4511,7 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 .tw-sub, .tw-note, .tw-desc { margin: 4px 0 0; font-size: 13px; line-height: 1.42; color: var(--ivory-2); text-wrap: pretty; }
 .tw-note { margin: 0 2px 10px; text-align: center; }
 .tw-list + .tw-note { margin: 10px 2px 0; }
+.tw-pow { margin: 8px 0 0; font-size: 13px; font-weight: 600; color: var(--teal-300); }
 .tw-line { margin: 10px 0 0; font-size: 13px; line-height: 1.42; color: var(--brass-100); }
 
 .tw-figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; text-align: center; }
@@ -5695,13 +5696,14 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     /* The twelve Hours of the dial. at = Strokes to strike it, chimes = its base pay, sym = icon key for the dial painter.
        An Hour past HOURS_BUILT has no `at`: it is engraved on the dial and never offered as a target. */
     HOURS_BUILT: 4,
+    HOUR_POW: 0.04,           // every Hour struck raises all main payouts to the power 1 + this * Hours, for good: 4% more zeros each
     HAND_POW: 0.25,           // the minute hand stands at (strokes / at)^HAND_POW: the first swing shows, and late ones still move it
     PACE_SWINGS: 8,           // Strokes a minute are read over this many swings (two quarters)
     HOURS: [
       { n: 1,  roman: 'I',    name: 'The Pendulum',        sym: 'pendulum',   at: 1e5, chimes: 10,  desc: 'The tower Awakens by itself, at the length you set.' },
-      { n: 2,  roman: 'II',   name: 'First Complication',  sym: 'slot',       at: 3.5e5, chimes: 25,  desc: 'One slot for a Complication. Swap it whenever you like.' },
-      { n: 3,  roman: 'III',  name: 'Quarter Bells',       sym: 'bells',      at: 7e6, chimes: 60,  desc: 'Every 4th swing counts ×5.' },
-      { n: 4,  roman: 'IV',   name: 'Change Ringing',      sym: 'changes',    at: 4e8, chimes: 150, desc: 'Choose your own rules and ring a Peal for more Chimes.' },
+      { n: 2,  roman: 'II',   name: 'First Complication',  sym: 'slot',       at: 1e6, chimes: 25,  desc: 'One slot for a Complication. Swap it whenever you like.' },
+      { n: 3,  roman: 'III',  name: 'Quarter Bells',       sym: 'bells',      at: 5e7, chimes: 60,  desc: 'Every 4th swing counts ×5.' },
+      { n: 4,  roman: 'IV',   name: 'Change Ringing',      sym: 'changes',    at: 1e10, chimes: 150, desc: 'Choose your own rules and ring a Peal for more Chimes.' },
       { n: 5,  roman: 'V',    name: 'Second Complication', sym: 'slot2',      at: null, chimes: 0, desc: '' },
       { n: 6,  roman: 'VI',   name: 'The Procession',      sym: 'procession', at: null, chimes: 0, desc: '' },
       { n: 7,  roman: 'VII',  name: 'The Ninth Gear',      sym: 'ninth',      at: null, chimes: 0, desc: '' },
@@ -8944,10 +8946,15 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     return { mult: T.mounted(s, 'moonphase') ? W.moonMult(T.strength(s, 'moonphase'), n) : 1, phase: n / W.MOON_SWINGS };
   };
   /* the tower's share of I.mods (04-sim calls it last): [effects, strength] pairs in force */
+  /* what every struck Hour gives back to the Idol: its Ticks are raised to this power. A plain multiplier would
+     not be felt: at Lucid x2 speed adds 3 zeros to a climb of 370, and the climb to the limit takes a second already */
+  T.hourPow = function (n) { return 1 + W.HOUR_POW * n; };
+  var HOUR_EFF = [['tickPow', function (n, s) { return T.hourPow(s.tower.hour); }]];
   T.effects = function (s) {
     var out = [];
     if (!T.open(s)) return out;
     if (hourIs(s, W.PEND_HOUR)) out.push([W.PEND_EFF, 1]);
+    if (s.tower.hour) out.push([HOUR_EFF, 1]);
     for (var k = 0; k < s.tower.slots.length; k++) {
       var d = T.comp(s.tower.slots[k]);
       if (d) out.push([d.eff, T.strength(s, d.id)]);
@@ -14517,7 +14524,8 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     n = min(12, floor(n));
     var rmv = rm(), T = bal().TOWER || {}, gap = n > 1 ? min(ST_GAP, ST_COUNT / (n - 1)) : 0, ig = ST_BELL + gap * (n - 1);
     var c = { id: 'hour' + n, strike: n, t: 0, rm: rmv, def: { name: hourDef(n).name, blurb: hourDef(n).desc || '' }, fl: {}, skipped: false, rung: 0, bellT: -9, gap: gap, ig: ig,
-      built: T.HOURS_BUILT || 12, roman: hourDef(n).roman, chimes: isZero(chimes) ? null : chimes };
+      built: T.HOURS_BUILT || 12, roman: hourDef(n).roman, chimes: isZero(chimes) ? null : chimes,
+      pow: T.HOUR_POW && I.tower ? 'Ticks ^' + fmtNum(I.tower.hourPow(n)) : '' };
     c.TL = { bg: 0.6, name: ig + 0.75, orn: ig + 1.35, blurb: ig + 1.55, fade: ig + 4.3, fadeDur: 0.5 };
     c.promise = new Promise(function (res) { c.resolve = res; });
     sceneLayout(c);
@@ -14639,7 +14647,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
       y = drawBlurb(g, c, t, outA) || c.nameY + c.name.S0 * 0.42 + 28;
       if (c.chimes) {
         g.globalAlpha = sm((t - TL.blurb - 0.3) / 0.6) * outA; g.fillStyle = '#ffd36a'; g.textAlign = 'center';
-        g.font = '700 19px ' + SERIF; g.fillText('+' + fmtNum(c.chimes) + (+c.chimes === 1 ? ' Chime' : ' Chimes'), W / 2, y + 12);
+        g.font = '700 19px ' + SERIF; g.fillText('+' + fmtNum(c.chimes) + (+c.chimes === 1 ? ' Chime' : ' Chimes') + (c.pow ? '  ·  ' + c.pow : ''), W / 2, y + 12);
       }
     }
     drawSkipHint(g, c, t, outA);
@@ -23961,9 +23969,9 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     var c = el('section', 'card tw-top');
     c.innerHTML =
       '<div class="tw-cap"><div class="tw-kick"></div><h2 class="tw-h"></h2><p class="tw-sub"></p></div>' +
-      '<p class="tw-line" hidden></p>';
+      '<p class="tw-pow" hidden></p><p class="tw-line" hidden></p>';
     var q = function (x) { return c.querySelector(x); };
-    P.kick = q('.tw-kick'); P.h = q('.tw-h'); P.sub = q('.tw-sub'); P.line = q('.tw-line');
+    P.kick = q('.tw-kick'); P.h = q('.tw-h'); P.sub = q('.tw-sub'); P.line = q('.tw-line'); P.pow = q('.tw-pow');
     /* the swing itself, while the Pendulum does not make it: no trip to the Menagerie between swings */
     P.swing = c.appendChild(btn('btn tw-swing', null, function () { if (ui.askAwaken) ui.askAwaken(); }));
     var sw = P.swing.appendChild(el('span', 'tw-swing-top'));
@@ -23998,6 +24006,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     var h = I.tower.hourDef(s), n = el('div', 'tw-ask');
     n.appendChild(el('p', 'tw-ask-big', 'You will strike ' + whole(I.tower.chimeGain(s)) + ' Chimes.'));
     n.appendChild(el('p', '', h.desc));
+    n.appendChild(el('p', '', 'Your Ticks rise to ' + powText(s.tower.hour + 1) + ' for good: ' + pct() + ' more zeros for every Hour struck.'));
     n.appendChild(el('p', '', 'The Sparks you hold, the tower wheels and the strokes reset.'));
     n.appendChild(el('p', 'tw-ask-keep', 'Kept: every creature, Dreams, Journeys, the body, this Awakening and your Complications.'));
     ui.modal({ title: 'Strike Hour ' + h.roman + '?', node: n, buttons: [{ label: 'Cancel', kind: 'ghost' }, { label: 'Strike', kind: 'primary', onTap: function () { act({ k: 'strike' }); } }] });
@@ -24127,8 +24136,13 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     return (at ? '×' + at + ' swing · ' : '') + '×' + (at + 1) + (at ? ' in ' : ' swing in ') + I.fmtTime(left);
   }
 
+  /* what the struck Hours give back to the Idol (BAL.TOWER.HOUR_POW) */
+  function powText(n) { return 'Ticks ^' + trim1(I.tower.hourPow(n)); }
+  function pct() { return trim1(T.HOUR_POW * 100) + '%'; }
+
   function updateTop(s) {
     var tw = I.tower, hour = s.tower.hour, at = tw.hourAt(s), h = hours()[hour], last = hours()[hour - 1];
+    setHidden(P.pow, !hour); if (hour) setText(P.pow, powText(hour) + ' from ' + hour + (hour === 1 ? ' Hour' : ' Hours') + ' struck');
     setHidden(P.strike, !at || !tw.canStrike(s)); setHidden(P.toStrike, !at || tw.canStrike(s));
     var byHand = !!at && !tw.pendulum(s).on && !tw.resting(s);
     setHidden(P.swing, !byHand);
@@ -24150,7 +24164,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
       setText(P.strikeT, 'Strike Hour ' + h.roman);
       var pay = whole(ready ? tw.chimeGain(s) : Math.floor(h.chimes * tw.pealBonus(s)));
       setText(P.goalHave, fmt(s.tower.strokes) + ' / ' + fmt(at)); setText(P.goalFor, 'Strokes to strike Hour ' + h.roman);
-      setText(P.goalPay, pay); setText(P.goalRule, 'Chimes and this unlock');
+      setText(P.goalPay, pay); setText(P.goalRule, 'Chimes, this unlock and ' + powText(hour + 1));
       setText(P.strikeN, '+' + pay); setAttr(P.strike, 'aria-label', 'Strike Hour ' + h.roman + ' for ' + pay + ' Chimes');
     } else {
       setText(P.kick, last ? 'Hour ' + last.roman + ' struck' : ''); setText(P.h, 'Every Hour built so far is struck');
@@ -25409,7 +25423,8 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     return para(function () {
       var M = mods(s);
       if (M.tickPow === 1) return SKIP;
-      return 'Right now ' + (chal(s) || 'a challenge') + ' raises the whole payout to the power ' + F(M.tickPow) + ': doubling a Multiplier gives only ' + X(Math.pow(2, M.tickPow)) + '.';
+      if (!chal(s)) return 'Struck Hours raise payouts to the power ' + F(M.tickPow) + '.';
+      return 'Right now ' + chal(s) + (hourNo(s) ? ' and the Hours you have struck raise' : ' raises') + ' the whole payout to the power ' + F(M.tickPow) + ': doubling a Multiplier gives ' + (M.tickPow < 1 ? 'only ' : '') + X(Math.pow(2, M.tickPow)) + '.';
     });
   }
   /* the log10 threshold at which a DERIVED effect switches on, found the way the Left Arm screen finds it */
@@ -25817,11 +25832,11 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
               ' and level prices ' + X(Math.pow(B.STAR_COST_MUL, M.costPow)) + ' more expensive.' : '');
         }),
         head('Why the plate shows a minus'),
-        para(function () { return 'The minus is the instant change in Ticks per second. Each level of any gear is ' + P(B.LVL_MULT - 1) + ' on the payout, and the Heart Gear\'s Speed is in step with its level:'; }),
+        para(function () { return 'The minus is the instant change in Ticks per second. Each gear level is ' + P(B.LVL_MULT - 1) + ' on the payout, and the Heart Gear\'s Speed is in step with its level:'; }),
         list(function () {
           return [
             'Tempering any gear but the Heart Gear leaves you ' + F(B.LVL_MULT) + ' to the power (' + drop + ' − its cap) of your income.',
-            'Tempering the Heart Gear also cuts its Speed to (' + drop + ' ÷ its cap), so its minus is bigger, and grows with the cap.'
+            'Tempering the Heart Gear also cuts its Speed to (' + drop + ' ÷ its cap), so its minus is bigger.'
           ];
         }),
         powerNote(s),
@@ -26552,7 +26567,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
           return 'Lucid opened the Clocktower. The whole Idol is one part of a bigger clock: each Awaken is one swing of its pendulum. Starting or leaving a Dream or Journey' +
             (struck(s, TB.PEAL_HOUR) ? ', or ringing a Peal,' : '') + ' does not swing it.';
         }),
-        para(function () { return 'A swing adds Strokes, and Strokes only move the minute hand to the Hour: they do not make swings, and they do not change how fast your Ticks grow. What comes back to the Idol is the rule each Hour unlocks.'; }),
+        para(function () { return 'A swing adds Strokes, and Strokes only move the minute hand to the Hour: they do not make swings. What comes back to the Idol comes from striking the Hour: a new rule, and Ticks with ' + PCT(TB.HOUR_POW) + ' more zeros for good.'; }),
         para(function () {
           return 'Sparks buy the tower\'s wheels, with no cap; each level costs more than the last. A wheel opens when the one before it reaches level ' + TB.WHEEL_UNLOCK_LVL +
             '. The wheels turn only when you Awaken, and the Sparks an Awaken pays are not changed.';
@@ -26593,6 +26608,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
         para(function () {
           return 'The dial has ' + F(TB.HOURS.length) + ' Hours. The minute hand shows your Strokes against this Hour\'s mark. It moves furthest on the first swings of an Hour. At the mark, you may strike the Hour. Each Hour adds a new rule.';
         }),
+        para(function () { return 'Every Hour struck also raises each payout of the Heart Gear to a higher power, for good: ' + PCT(TB.HOUR_POW) + ' more zeros an Hour. So your Ticks climb further, and a higher climb makes a bigger swing.'; }),
         para(function () { return 'Striking is a button and never happens by itself. It does not Awaken you.'; }),
         head('What goes back, and what stays'),
         para(function () {
@@ -26616,6 +26632,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
         }),
         now([
           ['Hours struck', function () { return hourNo(s) + ' of the ' + TB.HOURS_BUILT + ' built so far'; }],
+          ['Ticks raised to the power', function () { return hourNo(s) ? F(T.hourPow(hourNo(s))) : SKIP; }],
           ['This Hour', function () {
             if (!towerOpen(s)) return SKIP;
             var h = T.hourDef(s);

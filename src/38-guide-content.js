@@ -139,7 +139,8 @@
     return para(function () {
       var M = mods(s);
       if (M.tickPow === 1) return SKIP;
-      return 'Right now ' + (chal(s) || 'a challenge') + ' raises the whole payout to the power ' + F(M.tickPow) + ': doubling a Multiplier gives only ' + X(Math.pow(2, M.tickPow)) + '.';
+      if (!chal(s)) return 'Struck Hours raise payouts to the power ' + F(M.tickPow) + '.';
+      return 'Right now ' + chal(s) + (hourNo(s) ? ' and the Hours you have struck raise' : ' raises') + ' the whole payout to the power ' + F(M.tickPow) + ': doubling a Multiplier gives ' + (M.tickPow < 1 ? 'only ' : '') + X(Math.pow(2, M.tickPow)) + '.';
     });
   }
   /* the log10 threshold at which a DERIVED effect switches on, found the way the Left Arm screen finds it */
@@ -547,11 +548,11 @@
               ' and level prices ' + X(Math.pow(B.STAR_COST_MUL, M.costPow)) + ' more expensive.' : '');
         }),
         head('Why the plate shows a minus'),
-        para(function () { return 'The minus is the instant change in Ticks per second. Each level of any gear is ' + P(B.LVL_MULT - 1) + ' on the payout, and the Heart Gear\'s Speed is in step with its level:'; }),
+        para(function () { return 'The minus is the instant change in Ticks per second. Each gear level is ' + P(B.LVL_MULT - 1) + ' on the payout, and the Heart Gear\'s Speed is in step with its level:'; }),
         list(function () {
           return [
             'Tempering any gear but the Heart Gear leaves you ' + F(B.LVL_MULT) + ' to the power (' + drop + ' − its cap) of your income.',
-            'Tempering the Heart Gear also cuts its Speed to (' + drop + ' ÷ its cap), so its minus is bigger, and grows with the cap.'
+            'Tempering the Heart Gear also cuts its Speed to (' + drop + ' ÷ its cap), so its minus is bigger.'
           ];
         }),
         powerNote(s),
@@ -1282,7 +1283,7 @@
           return 'Lucid opened the Clocktower. The whole Idol is one part of a bigger clock: each Awaken is one swing of its pendulum. Starting or leaving a Dream or Journey' +
             (struck(s, TB.PEAL_HOUR) ? ', or ringing a Peal,' : '') + ' does not swing it.';
         }),
-        para(function () { return 'A swing adds Strokes, and Strokes only move the minute hand to the Hour: they do not make swings, and they do not change how fast your Ticks grow. What comes back to the Idol is the rule each Hour unlocks.'; }),
+        para(function () { return 'A swing adds Strokes, and Strokes only move the minute hand to the Hour: they do not make swings. What comes back to the Idol comes from striking the Hour: a new rule, and Ticks with ' + PCT(TB.HOUR_POW) + ' more zeros for good.'; }),
         para(function () {
           return 'Sparks buy the tower\'s wheels, with no cap; each level costs more than the last. A wheel opens when the one before it reaches level ' + TB.WHEEL_UNLOCK_LVL +
             '. The wheels turn only when you Awaken, and the Sparks an Awaken pays are not changed.';
@@ -1323,6 +1324,7 @@
         para(function () {
           return 'The dial has ' + F(TB.HOURS.length) + ' Hours. The minute hand shows your Strokes against this Hour\'s mark. It moves furthest on the first swings of an Hour. At the mark, you may strike the Hour. Each Hour adds a new rule.';
         }),
+        para(function () { return 'Every Hour struck also raises each payout of the Heart Gear to a higher power, for good: ' + PCT(TB.HOUR_POW) + ' more zeros an Hour. So your Ticks climb further, and a higher climb makes a bigger swing.'; }),
         para(function () { return 'Striking is a button and never happens by itself. It does not Awaken you.'; }),
         head('What goes back, and what stays'),
         para(function () {
@@ -1346,6 +1348,7 @@
         }),
         now([
           ['Hours struck', function () { return hourNo(s) + ' of the ' + TB.HOURS_BUILT + ' built so far'; }],
+          ['Ticks raised to the power', function () { return hourNo(s) ? F(T.hourPow(hourNo(s))) : SKIP; }],
           ['This Hour', function () {
             if (!towerOpen(s)) return SKIP;
             var h = T.hourDef(s);

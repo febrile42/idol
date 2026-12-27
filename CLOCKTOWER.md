@@ -79,6 +79,7 @@ tower: { hour: 0, strokes: BN, swings: 0, swingsTotal: 0, wide: 0, moon: 0,
 ```
 open(s)  wheelCost(s,i,n)  wheelLocked(s,i)  swingPreview(s) -> BN strokes a swing now would add
 hourDef(s)  hourAt(s) -> BN|null  progress(s) -> 0..1  canStrike(s)  chimeGain(s)
+hourPow(n) -> the power Ticks are raised to after n Hours
 quarter(s) -> { open, pos 0..3, next: bool }
 slotsOpen(s) -> 0..3   comp(id)   mounted(s,id)   strength(s,id) 0.6..1   moon(s) -> { mult, phase 0..1 }
 pendulum(s) -> { open, on, len, targetE, etaText|null }
@@ -127,6 +128,9 @@ Measured: PACING.md "v0.5: the Clocktower".
    is, and a tap on it goes to the Mechanism. It carries the automaton's figure. A gauge winds up toward the swing, and a faint hand shows where the swing would land.
    The header reads Strokes a minute (`T.pace`) and the next swing; it stays on Ticks in a Dream, Journey or Peal. The gears keep
    running unseen, so their effects draw nothing over the clock.
+10. **Every Hour struck raises Ticks to a power, for good** (`T.hourPow`, `HOUR_POW` 0.04 an Hour, so ^1.16 at Hour IV). The owner asked
+   what Strokes do for the Tick speed, and the answer was nothing. A plain multiplier is not felt at Lucid; more zeros are, and they widen
+   the swing too. The marks of Hours II to IV rose to 1e6, 5e7 and 1e10 to keep the times of section 8.
 
 Open for Release B: a Peal pays nothing until Hour V can be struck; Strokes keep piling up after the fourth Strike, so Hour V needs a
 reset or a cap when it ships; offline swings are rare (3 or 4 in 8 h) until the Night Watch.

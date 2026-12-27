@@ -1393,9 +1393,11 @@ and all times are minutes from Lucid. The checkpoints come from greedy runs of v
   not. The Clocktower tab now says so in words when Self is the only node left.
 - **Both** move the pace by about a third, more than any seed or length.
 
-### Final numbers (`BAL.TOWER.HOURS[].at`)
+### First numbers (`BAL.TOWER.HOURS[].at`)
 
 3.5e4 / 6.5e4 / 1.4e6 / 8e7 became **1e5 / 3.5e5 / 7e6 / 4e8**. Wheels, gains, arc and depth are the core lane's.
+The last three were raised again for the boost of each struck Hour; see "Every struck Hour raises Ticks to a power" below. The tables up to
+there were measured without that boost and on these first marks.
 
 | Attentive, `--comp` default | seed | Hour I | II | III | IV | longest wait for a purchase, first hour / all |
 |---|---|---|---|---|---|---|
@@ -1437,6 +1439,27 @@ It always progresses. All of the delay is before Hour I, where every Awaken need
 barely slows a Lucid player) was the best change and Fog among the worst. Lead 1.5 -> 1, Fog 1.5 -> 3, Rust 1.5 -> 2, Silence 2 -> 2.5. One Hand and Alone reward playing
 by hand: 1124 and 1048 with a player buying, 255 and 291 without. The score is nearly settled after one minute, so a Peal is short. The
 Pendulum swings again after ringing out (4 swings in the next 5 minutes, every set tried).
+
+### Every struck Hour raises Ticks to a power (`BAL.TOWER.HOUR_POW` = 0.04): the current numbers
+
+Strokes gave nothing back to the Idol's own speed. A plain multiplier would not be felt: a Lucid climb passes the limit in about 1.4 s, and
+gears twice as fast add only about 3 orders to a 1e372 swing (6% more Strokes). A power is felt: ^1.04 takes the same 60 s swing to about
+1e396, x1.6 Strokes. So each Hour struck multiplies `tickPow` by 1 + 0.04 x Hours, for good.
+
+On the first marks that ended Hour IV at 142.7 minutes instead of 207.7 (3%: 155.7, 5%: 130.6), so the marks became
+**1e5 / 1e6 / 5e7 / 1e10** and the times came back:
+
+| `--comp` default | seed | Hour I | II | III | IV |
+|---|---|---|---|---|---|
+| Short | 1 / 2 / 3 | 21.5 / 21.7 / 20.3 | 55.6 / 55.7 / 54.3 | 110.6 / 110.8 / 109.4 | 204.7 / 204.9 / 204.4 |
+| Medium | 1 | 21.5 | 56.1 | 113.1 | 210.7 |
+| Long | 1 | 21.5 | 59.1 | 119.1 | 219.1 |
+| Never finds Self, Short | 1 | 30.0 | 83.1 | 167.2 | 309.3 |
+| Looks in every 5 min | 1 | 145.5 | 200.7 | 291.0 | 436.5 |
+
+The longest wait for a purchase was 9 to 10.5 minutes for attentive play, 15 without Self and 20 for the 5-minute player. A Peal's score
+counts log10 of Ticks, so it rises with the boost too: at most 16% at Hour IV, about 8% on the bonus above x1. The Complications table was
+not measured again.
 
 ### Misses and caveats
 

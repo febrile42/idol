@@ -154,9 +154,9 @@
     var c = el('section', 'card tw-top');
     c.innerHTML =
       '<div class="tw-cap"><div class="tw-kick"></div><h2 class="tw-h"></h2><p class="tw-sub"></p></div>' +
-      '<p class="tw-line" hidden></p>';
+      '<p class="tw-pow" hidden></p><p class="tw-line" hidden></p>';
     var q = function (x) { return c.querySelector(x); };
-    P.kick = q('.tw-kick'); P.h = q('.tw-h'); P.sub = q('.tw-sub'); P.line = q('.tw-line');
+    P.kick = q('.tw-kick'); P.h = q('.tw-h'); P.sub = q('.tw-sub'); P.line = q('.tw-line'); P.pow = q('.tw-pow');
     /* the swing itself, while the Pendulum does not make it: no trip to the Menagerie between swings */
     P.swing = c.appendChild(btn('btn tw-swing', null, function () { if (ui.askAwaken) ui.askAwaken(); }));
     var sw = P.swing.appendChild(el('span', 'tw-swing-top'));
@@ -191,6 +191,7 @@
     var h = I.tower.hourDef(s), n = el('div', 'tw-ask');
     n.appendChild(el('p', 'tw-ask-big', 'You will strike ' + whole(I.tower.chimeGain(s)) + ' Chimes.'));
     n.appendChild(el('p', '', h.desc));
+    n.appendChild(el('p', '', 'Your Ticks rise to ' + powText(s.tower.hour + 1) + ' for good: ' + pct() + ' more zeros for every Hour struck.'));
     n.appendChild(el('p', '', 'The Sparks you hold, the tower wheels and the strokes reset.'));
     n.appendChild(el('p', 'tw-ask-keep', 'Kept: every creature, Dreams, Journeys, the body, this Awakening and your Complications.'));
     ui.modal({ title: 'Strike Hour ' + h.roman + '?', node: n, buttons: [{ label: 'Cancel', kind: 'ghost' }, { label: 'Strike', kind: 'primary', onTap: function () { act({ k: 'strike' }); } }] });
@@ -320,8 +321,13 @@
     return (at ? '×' + at + ' swing · ' : '') + '×' + (at + 1) + (at ? ' in ' : ' swing in ') + I.fmtTime(left);
   }
 
+  /* what the struck Hours give back to the Idol (BAL.TOWER.HOUR_POW) */
+  function powText(n) { return 'Ticks ^' + trim1(I.tower.hourPow(n)); }
+  function pct() { return trim1(T.HOUR_POW * 100) + '%'; }
+
   function updateTop(s) {
     var tw = I.tower, hour = s.tower.hour, at = tw.hourAt(s), h = hours()[hour], last = hours()[hour - 1];
+    setHidden(P.pow, !hour); if (hour) setText(P.pow, powText(hour) + ' from ' + hour + (hour === 1 ? ' Hour' : ' Hours') + ' struck');
     setHidden(P.strike, !at || !tw.canStrike(s)); setHidden(P.toStrike, !at || tw.canStrike(s));
     var byHand = !!at && !tw.pendulum(s).on && !tw.resting(s);
     setHidden(P.swing, !byHand);
@@ -343,7 +349,7 @@
       setText(P.strikeT, 'Strike Hour ' + h.roman);
       var pay = whole(ready ? tw.chimeGain(s) : Math.floor(h.chimes * tw.pealBonus(s)));
       setText(P.goalHave, fmt(s.tower.strokes) + ' / ' + fmt(at)); setText(P.goalFor, 'Strokes to strike Hour ' + h.roman);
-      setText(P.goalPay, pay); setText(P.goalRule, 'Chimes and this unlock');
+      setText(P.goalPay, pay); setText(P.goalRule, 'Chimes, this unlock and ' + powText(hour + 1));
       setText(P.strikeN, '+' + pay); setAttr(P.strike, 'aria-label', 'Strike Hour ' + h.roman + ' for ' + pay + ' Chimes');
     } else {
       setText(P.kick, last ? 'Hour ' + last.roman + ' struck' : ''); setText(P.h, 'Every Hour built so far is struck');

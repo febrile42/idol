@@ -1714,7 +1714,8 @@
     n = min(12, floor(n));
     var rmv = rm(), T = bal().TOWER || {}, gap = n > 1 ? min(ST_GAP, ST_COUNT / (n - 1)) : 0, ig = ST_BELL + gap * (n - 1);
     var c = { id: 'hour' + n, strike: n, t: 0, rm: rmv, def: { name: hourDef(n).name, blurb: hourDef(n).desc || '' }, fl: {}, skipped: false, rung: 0, bellT: -9, gap: gap, ig: ig,
-      built: T.HOURS_BUILT || 12, roman: hourDef(n).roman, chimes: isZero(chimes) ? null : chimes };
+      built: T.HOURS_BUILT || 12, roman: hourDef(n).roman, chimes: isZero(chimes) ? null : chimes,
+      pow: T.HOUR_POW && I.tower ? 'Ticks ^' + fmtNum(I.tower.hourPow(n)) : '' };
     c.TL = { bg: 0.6, name: ig + 0.75, orn: ig + 1.35, blurb: ig + 1.55, fade: ig + 4.3, fadeDur: 0.5 };
     c.promise = new Promise(function (res) { c.resolve = res; });
     sceneLayout(c);
@@ -1836,7 +1837,7 @@
       y = drawBlurb(g, c, t, outA) || c.nameY + c.name.S0 * 0.42 + 28;
       if (c.chimes) {
         g.globalAlpha = sm((t - TL.blurb - 0.3) / 0.6) * outA; g.fillStyle = '#ffd36a'; g.textAlign = 'center';
-        g.font = '700 19px ' + SERIF; g.fillText('+' + fmtNum(c.chimes) + (+c.chimes === 1 ? ' Chime' : ' Chimes'), W / 2, y + 12);
+        g.font = '700 19px ' + SERIF; g.fillText('+' + fmtNum(c.chimes) + (+c.chimes === 1 ? ' Chime' : ' Chimes') + (c.pow ? '  ·  ' + c.pow : ''), W / 2, y + 12);
       }
     }
     drawSkipHint(g, c, t, outA);
