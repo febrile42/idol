@@ -22,17 +22,19 @@ const path = require('path');
       } catch (e) {}
     }
   });
-  async function away(secs) {
+  /* want = what should come up: waited for, so a slow machine is not a failure. Nothing expected: give it time to appear, then look */
+  async function away(secs, want) {
     await p.evaluate((ms) => { IDOL.save.store(IDOL.S, Date.now()); sessionStorage.setItem('awayMs', String(ms)); }, secs * 1000);
     await p.reload(); await p.waitForFunction(() => window.IDOL && IDOL.S);
-    await p.waitForTimeout(400);
+    if (want) await p.waitForFunction((s) => new RegExp(s).test(document.body.innerText), want, { timeout: 8000 }).catch(() => {});
+    await p.waitForTimeout(want ? 200 : 1200);
     return p.evaluate(() => ({ card: /While you were away/.test(document.body.innerText), line: /Away \d/.test(document.body.innerText) }));
   }
   await p.evaluate(() => { IDOL.S.res.ticks = IDOL.BN(1000); IDOL.act(IDOL.S, { k: 'pawl' }); });
   ok(await p.evaluate(() => IDOL.S.pawl === true), 'the mechanism runs by itself');
-  let r = await away(45);  ok(!r.card && r.line, '45 s away: a passing line, no card ' + JSON.stringify(r));
+  let r = await away(45, 'Away \\d');  ok(!r.card && r.line, '45 s away: a passing line, no card ' + JSON.stringify(r));
   r = await away(5);       ok(!r.card && !r.line, '5 s away: nothing ' + JSON.stringify(r));
-  r = await away(900);     ok(r.card, '15 min away: the card ' + JSON.stringify(r));
+  r = await away(900, 'While you were away');     ok(r.card, '15 min away: the card ' + JSON.stringify(r));
   ok(!errs.length, 'no page errors ' + JSON.stringify(errs));
   await b.close();
   console.log(fail ? 'away: FAILED' : 'away: all checks passed'); process.exit(fail ? 1 : 0);
