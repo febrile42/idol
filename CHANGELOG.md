@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.4.7 (unreleased)
+
+### Fixed
+
+- **The Moth leaves something for the next body part again.** Since v0.4.5 it spent every Blueprint on gears, so the next part,
+  the Head above all, was a long time coming: Lucid slipped from about 31.5 hours to 39 to 40 for an attentive player. While a
+  part is still unbuilt, the Moth now buys a level only when it holds that price once for each gear it feeds. Once the body is
+  complete it spends as freely as before.
+
 ## v0.4.6 — 2026-12-23
 
 ### Changed

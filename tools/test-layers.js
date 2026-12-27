@@ -2094,6 +2094,28 @@ section('ohRule opts.asIf, ohRule conds, L.bpOutlook');
   ok(s.trains.head[5].lvl === 8 && s.trains.head[4].lvl === 11, 'the dear outer gears wait their turn rather than take the purse');
   ok(s.res.blueprints.gte(0) && I.sim.levelCost(s, 'head', 0, 1).gt(0), 'levelCost: a positive price');
 }
+/* until the body is complete the bulk Moth keeps a float of one level's price per fed gear, so the next part gets built */
+{
+  const setup = built => {
+    const s = I.newState(0); s.pawl = true; s.creatures.moth = true; s.built = built; s.res.grip = BN.from(1e6);
+    for (const id in s.auto.trains.feed) s.auto.trains.feed[id] = id === 'heart';
+    s.auto.trains.reserve = false;
+    [12, 9, 6, 3].forEach((l, i) => { s.trains.heart[i].lvl = l; });
+    I.dirty(s);
+    return s;
+  };
+  const cheapest = s => Math.min(...s.trains.heart.map((g, i) => I.sim.levelCost(s, 'heart', i, g.lvl).toNumber()));
+  const levels = s => s.trains.heart.reduce((n, g) => n + g.lvl, 0);
+  const pass = s => I.layers.autoStep(s, I.layers.autoInterval(s) * 1.01);
+  const part = setup(B.PARTS.length - 1), whole = setup(B.PARTS.length), purse = BN.from(cheapest(part) * 3.9);
+  ok(I.mods(part).autoBulk === 1, 'float setup: bulk on');
+  [part, whole].forEach(s => { s.res.blueprints = purse; pass(s); });
+  ok(levels(part) === 30 && part.res.blueprints.eq(purse), 'a part still unbuilt: under four prices for four gears, the Moth waits');
+  ok(levels(whole) > 30, 'body complete: the same purse is spent');
+  const rich = setup(B.PARTS.length - 1); rich.res.blueprints = BN.from(cheapest(rich) * 40); pass(rich);
+  const c = cheapest(rich), left = rich.res.blueprints.toNumber();
+  ok(levels(rich) > 30 && left < 4 * c && left > c, 'with plenty it buys down to the float and stops there');
+}
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -5040,7 +5040,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
 /* idol — the release version, shown in Settings and the dev benchmark. Bump with each tagged release. */
 (function (I) {
   'use strict';
-  I.VERSION = '0.4.6';
+  I.VERSION = '0.4.7';
 })(globalThis.IDOL = globalThis.IDOL || {});
 
 ;
@@ -7179,11 +7179,14 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
      (buyEach) starves body trains whose gears cost about the same: with six gears each share is a sixth of the purse, so
      nothing is bought until it holds several times one level's price. Cheapest-first spends nearly all of it and keeps
      the gears level; no gear can swallow the budget, because every level bought raises that gear's next price. The plan
-     is made on paper, then each gear is bought once with its count (one 'buy' event per gear, not per level). */
+     is made on paper, then each gear is bought once with its count (one 'buy' event per gear, not per level).
+     While a body part is still unbuilt it keeps a float: it buys a level only when it holds that price once per fed gear.
+     Emptying the purse on every pass left nothing toward the next part, and put Lucid 8 to 9 h later (PACING.md "v0.4.7"). */
   var MOTH_PLAN_MAX = 2000;                      // levels planned per pass at most; the next pass carries on
   function buyCheapest(s, acts) {
     var sim = I.sim, left = s.res.blueprints, j;
     var cnt = [], price = [];
+    var floatN = s.built < B.PARTS.length ? acts.length : 1;
     for (j = 0; j < acts.length; j++) {
       cnt.push(0);
       price.push(sim.levelCost(s, acts[j].t, acts[j].i, s.trains[acts[j].t][acts[j].i].lvl));
@@ -7191,7 +7194,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     for (var guard = 0; guard < MOTH_PLAN_MAX; guard++) {
       var best = -1;
       for (j = 0; j < acts.length; j++) if (best < 0 || price[j].lt(price[best])) best = j;
-      if (best < 0 || price[best].gt(left)) break;
+      if (best < 0 || price[best].mul(floatN).gt(left)) break;
       left = left.sub(price[best]);
       cnt[best]++;
       var a = acts[best];
