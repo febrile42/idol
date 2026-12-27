@@ -164,6 +164,12 @@
     return 'This code holds ' + t + ' Ticks after ' + p + ' of play. Your current mechanism will be overwritten. Export it first if you want to keep it.';
   }
 
+  /* A closing dialog gives its history entry back (31-shell navDrop), and that step cancels a reload asked for in the same moment:
+     the import was stored but the old game stayed on screen. So reload once history has settled, and ask again if it did not take. */
+  function reloadPage() {
+    setTimeout(function go() { setTimeout(go, 5000); location.reload(); }, 400);     // well apart, so a slow page is not started over
+  }
+
   function applyImport(next) {
     if (typeof I.loadState === 'function') {
       try {
@@ -185,7 +191,7 @@
     }
     I.S = next;
     stopAutosave();
-    location.reload();
+    reloadPage();
     return true;
   }
 
@@ -281,7 +287,7 @@
       return false;
     }
     stopAutosave();
-    location.reload();
+    reloadPage();
     return false;
   }
 
