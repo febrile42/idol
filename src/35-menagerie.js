@@ -1224,12 +1224,13 @@
     if (M.keepSpine) kept.push('the Vertebrae');
     if (M.keepChambers) kept.push('the Chambers');
     if (M.keepWorkshopAw) kept.push('the Workshop, the Masterworks and every fitted auto-buyer');
-    var swing = I.tower && I.tower.open(s) && I.tower.hourAt(s) && !I.tower.resting(s) ? fmt(I.tower.swingPreview(s), { int: true }) : '';
+    var tw = I.tower, hourAt = tw && tw.open(s) && !tw.resting(s) ? tw.hourAt(s) : null, add = hourAt ? tw.swingPreview(s) : BN.ZERO;
     ask('Awaken?', [
-      { text: 'You will strike ' + fmt(gain, { int: true }) + (gain.eq(1) ? ' Spark' : ' Sparks') + (swing ? ' and swing the clock ' + swing + ' Strokes.' : '.'), cls: 'mg-ask-big' },
+      { text: 'You will strike ' + fmt(gain, { int: true }) + (gain.eq(1) ? ' Spark.' : ' Sparks.'), cls: 'mg-ask-big' },
+      add.isZero() ? '' : 'The clock swings +' + fmt(add) + ' Strokes, to ' + fmt(s.tower.strokes.add(add)) + ' of ' + fmt(hourAt) + '. Your tower wheels stay, and get stronger.',
       (M.keepWorkshopAw ? 'Gears, Cogs, ' : 'Gears, Cogs, the Workshop, ') + 'Blueprints, the body and everything it breathes, grips, walks and thinks all reset.',
       { text: 'Kept: ' + kept.join(', ') + '.', cls: 'mg-ask-keep' }
-    ], 'Awaken', true, function () {
+    ].filter(Boolean), 'Awaken', true, function () {
       var s2 = I.S;
       if (!I.act(s2, { k: 'awaken' })) toast('Not yet.', 'warn');
     });

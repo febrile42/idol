@@ -34,6 +34,13 @@
 .tw-strike, .tw-swing { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; margin-top: 12px; }
 .tw-gain { display: inline-flex; align-items: center; gap: 5px; }
 .tw-gain .ico { width: 17px; height: 17px; }
+.tw-swing { flex-direction: column; gap: 2px; padding-top: 8px; padding-bottom: 8px; }
+.tw-swing-top { display: flex; align-items: baseline; gap: 12px; }
+.tw-swing small { font: 500 12px/1.3 var(--font-body); letter-spacing: 0; text-transform: none; }
+.tw-goal { margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: linear-gradient(180deg, #0a0704, #1c140b); box-shadow: var(--sh-well); font-size: 13px; line-height: 1.5; color: var(--ivory-2); }
+.tw-goal p { margin: 0; }
+.tw-goal b { color: var(--ivory); }
+.tw-goal .ico { width: 15px; height: 15px; vertical-align: -2px; margin: 0 3px; }
 .tw-strike.is-deny, .tw-pealbtn.is-deny { animation: sh-deny 300ms var(--ease); }
 
 /* the Hours by name, folded under a line */

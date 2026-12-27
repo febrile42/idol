@@ -158,13 +158,20 @@
     P.kick = q('.tw-kick'); P.h = q('.tw-h'); P.sub = q('.tw-sub'); P.line = q('.tw-line');
     /* the swing itself, while the Pendulum does not make it: no trip to the Menagerie between swings */
     P.swing = c.appendChild(btn('btn tw-swing', null, function () { if (ui.askAwaken) ui.askAwaken(); }));
-    P.swing.appendChild(el('span', '', 'Awaken')); P.swingN = P.swing.appendChild(el('span', 'tw-gain num'));
+    var sw = P.swing.appendChild(el('span', 'tw-swing-top'));
+    sw.appendChild(el('span', '', 'Awaken')); P.swingN = sw.appendChild(el('span', 'tw-gain num'));
+    P.swingWhy = P.swing.appendChild(el('small'));
+    /* what the Hour takes and what it pays; Strike takes its place once it can be pressed, so the pay never reads as a price */
+    P.toStrike = c.appendChild(el('div', 'tw-goal'));
+    P.toStrike.innerHTML = '<p><b class="num"></b> <span></span></p><p class="tw-pay"><span>Reward:</span> ' + ui.icon('chimes') + '<b class="num"></b> <span></span></p>';
+    P.goalHave = P.toStrike.querySelector('b'); P.goalFor = P.toStrike.querySelector('span');
+    P.goalPay = P.toStrike.querySelector('.tw-pay b'); P.goalRule = P.toStrike.lastChild.lastChild;
     P.strike = btn('btn primary tw-strike', null, onStrike);
     P.strikeT = P.strike.appendChild(el('span'));
     P.strikeG = P.strike.appendChild(el('span', 'tw-gain'));
     P.strikeG.innerHTML = ui.icon('chimes') + '<b class="num"></b>';
     P.strikeN = P.strikeG.lastChild;
-    c.appendChild(P.strike);
+    c.insertBefore(P.strike, P.swing);
     /* every Hour by name: the dial has room only for the symbols. Folded, so it costs one line */
     P.namesBtn = c.appendChild(btn('tw-names-btn', 'The twelve Hours', function () { P.namesOpen = !P.namesOpen; emitUi('tap'); haptic('tap'); update(I.S); }));
     P.namesBox = c.appendChild(el('ol', 'tw-names'));
@@ -303,27 +310,39 @@
   }
 
   /* ---------------------------------------------------------------- updating */
+  /* why to Awaken now, or wait. Past the full width only a higher climb adds to a swing, and slowly */
+  function swingWhy(s, wake) {
+    var left = Math.ceil(T.ARC_SECS * T.ARC_MAX - s.time.awaken), full = left <= 0;
+    if (!wake) return why(s, { k: 'awaken' }) || 'Not ready to Awaken yet.';
+    if (s.tower.wheels[0].lvl === 0) return 'Sparks buy the first wheel';
+    return full ? 'Full swing: waiting longer adds little' : 'Worth more if you wait: full swing in ' + I.fmtTime(left);
+  }
+
   function updateTop(s) {
     var tw = I.tower, hour = s.tower.hour, at = tw.hourAt(s), h = hours()[hour], last = hours()[hour - 1];
-    setHidden(P.strike, !at);
+    setHidden(P.strike, !at || !tw.canStrike(s)); setHidden(P.toStrike, !at || tw.canStrike(s));
     var byHand = !!at && !tw.pendulum(s).on && !tw.resting(s);
     setHidden(P.swing, !byHand);
     if (byHand) {
       var wake = can(s, { k: 'awaken' });
-      setCls(P.swing, 'is-disabled', !wake); setAttr(P.swing, 'aria-disabled', wake ? 'false' : 'true'); setCls(P.swing, 'primary', wake);
-      setText(P.swingN, wake ? '+' + whole(tw.swingPreview(s)) + ' Strokes' : '');
+      setCls(P.swing, 'is-disabled', !wake); setAttr(P.swing, 'aria-disabled', wake ? 'false' : 'true'); setCls(P.swing, 'primary', wake && !tw.canStrike(s));
+      setText(P.swingN, !wake ? '' : s.tower.wheels[0].lvl ? '+' + whole(tw.swingPreview(s)) + ' Strokes' : '+' + whole(I.layers.sparkGain(s)) + ' Sparks');
+      setText(P.swingWhy, swingWhy(s, wake));
     }
     if (at) {
       var ready = tw.canStrike(s), q = tw.quarter(s), line = '';
-      setText(P.kick, 'Hour ' + h.roman); setText(P.h, h.name); setText(P.sub, h.desc);
-      if (s.tower.wheels[0].lvl === 0) line = 'Buy the ' + T.WHEELS[0].name + ' below. Each time you Awaken, the pendulum swings once, and wider the longer you waited.';
+      setText(P.kick, 'Hour ' + h.roman); setText(P.h, h.name); setText(P.sub, 'Unlocks: ' + h.desc.charAt(0).toLowerCase() + h.desc.slice(1));
+      if (s.tower.wheels[0].lvl === 0) line = can(s, { k: 'towerWheel', i: 0, n: 1 }) ? 'Buy the ' + T.WHEELS[0].name + ' below, then Awaken to swing the clock.' : 'Awaken for Sparks, then buy the ' + T.WHEELS[0].name + ' below. It makes each Awaken swing the clock.';
+      else if (hour === 0) line = mindLine(s) || 'Each Awaken is one swing of the clock, and each swing adds Strokes.';
       else if (q.open) line = q.next ? 'The next swing is a quarter: ×' + T.QUARTER_MULT + '.' : (T.QUARTER_EVERY - 1 - q.pos) + (T.QUARTER_EVERY - 1 - q.pos === 1 ? ' swing' : ' swings') + ' before the next quarter.';
       else if (hour < T.PEND_HOUR) line = mindLine(s);
       setText(P.line, line); setHidden(P.line, !line);
       setCls(P.strike, 'is-disabled', !ready); setAttr(P.strike, 'aria-disabled', ready ? 'false' : 'true'); setCls(P.strike, 'afford', ready);
       setText(P.strikeT, 'Strike Hour ' + h.roman);
       var pay = whole(ready ? tw.chimeGain(s) : Math.floor(h.chimes * tw.pealBonus(s)));
-      setText(P.strikeN, pay); setAttr(P.strike, 'aria-label', 'Strike Hour ' + h.roman + ' for ' + pay + ' Chimes');
+      setText(P.goalHave, fmt(s.tower.strokes) + ' / ' + fmt(at)); setText(P.goalFor, 'Strokes to strike Hour ' + h.roman);
+      setText(P.goalPay, pay); setText(P.goalRule, 'Chimes and this unlock');
+      setText(P.strikeN, '+' + pay); setAttr(P.strike, 'aria-label', 'Strike Hour ' + h.roman + ' for ' + pay + ' Chimes');
     } else {
       setText(P.kick, last ? 'Hour ' + last.roman + ' struck' : ''); setText(P.h, 'Every Hour built so far is struck');
       setText(P.sub, h ? 'Hour ' + h.roman + ' onward is still being built. Everything you unlocked keeps working.' : 'Everything you unlocked keeps working.');
@@ -336,7 +355,7 @@
 
   function updateWheels(s) {
     var at = I.tower.hourAt(s), i, shut = false;
-    setText(P.wheelNote, at ? 'Paid in Sparks. Each turns when you Awaken.' : 'There is no Hour to strike yet, so the wheels can rest.');
+    setText(P.wheelNote, at ? 'Paid in Sparks. Wheels make each swing add more Strokes.' : 'There is no Hour to strike yet, so the wheels can rest.');
     setHidden(P.mode, !at);
     for (i = 0; i < P.wheels.length; i++) {
       var lock = !!I.tower.wheelLocked(s, i), show = (!lock || !shut) && (at || s.tower.wheels[i].lvl > 0);   // the first locked wheel shows what opens it, the ones past it stay out of sight

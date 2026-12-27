@@ -25,7 +25,7 @@ Known and not fixed. All from the review of the Clocktower (v0.5.0), measured on
 ## Clocktower: screen
 
 - **With no Sparks the text asks for what cannot be done** (`T.goal`, `updateTop`), at Lucid and after each of the first three Strikes: "Buy the
-  Escape Wheel below", "32 / 2.00K Sparks". Neither says that an Awaken pays the Sparks. The tab now has the Awaken button.
+  Escape Wheel below", "32 / 2.00K Sparks". The tab now says to Awaken for Sparks; the strip does not yet.
   *Fix:* while the wheel is out of reach, "Awaken for Sparks: +4.47K" in the strip and "Awaken for Sparks, then buy the Escape Wheel" on the tab, and
   send the strip to the Menagerie when Awaken is ready.
 - **The tab is long for a small panel** (`src/36b-tower.js`, `.css`). At Hour III and 360x740 the panel is 210 px high and its content 2167: first wheel at

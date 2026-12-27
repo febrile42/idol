@@ -1282,6 +1282,7 @@
           return 'Lucid opened the Clocktower. The whole Idol is one part of a bigger clock: each Awaken is one swing of its pendulum. Starting or leaving a Dream or Journey' +
             (struck(s, TB.PEAL_HOUR) ? ', or ringing a Peal,' : '') + ' does not swing it.';
         }),
+        para(function () { return 'A swing adds Strokes, and Strokes only move the minute hand to the Hour: they do not make swings, and they do not change how fast your Ticks grow. What comes back to the Idol is the rule each Hour unlocks.'; }),
         para(function () {
           return 'Sparks buy the tower\'s wheels, with no cap; each level costs more than the last. A wheel opens when the one before it reaches level ' + TB.WHEEL_UNLOCK_LVL +
             '. The wheels turn only when you Awaken, and the Sparks an Awaken pays are not changed.';

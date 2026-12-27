@@ -4518,6 +4518,13 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 .tw-strike, .tw-swing { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; margin-top: 12px; }
 .tw-gain { display: inline-flex; align-items: center; gap: 5px; }
 .tw-gain .ico { width: 17px; height: 17px; }
+.tw-swing { flex-direction: column; gap: 2px; padding-top: 8px; padding-bottom: 8px; }
+.tw-swing-top { display: flex; align-items: baseline; gap: 12px; }
+.tw-swing small { font: 500 12px/1.3 var(--font-body); letter-spacing: 0; text-transform: none; }
+.tw-goal { margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: linear-gradient(180deg, #0a0704, #1c140b); box-shadow: var(--sh-well); font-size: 13px; line-height: 1.5; color: var(--ivory-2); }
+.tw-goal p { margin: 0; }
+.tw-goal b { color: var(--ivory); }
+.tw-goal .ico { width: 15px; height: 15px; vertical-align: -2px; margin: 0 3px; }
 .tw-strike.is-deny, .tw-pealbtn.is-deny { animation: sh-deny 300ms var(--ease); }
 
 /* the Hours by name, folded under a line */
@@ -22709,12 +22716,13 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     if (M.keepSpine) kept.push('the Vertebrae');
     if (M.keepChambers) kept.push('the Chambers');
     if (M.keepWorkshopAw) kept.push('the Workshop, the Masterworks and every fitted auto-buyer');
-    var swing = I.tower && I.tower.open(s) && I.tower.hourAt(s) && !I.tower.resting(s) ? fmt(I.tower.swingPreview(s), { int: true }) : '';
+    var tw = I.tower, hourAt = tw && tw.open(s) && !tw.resting(s) ? tw.hourAt(s) : null, add = hourAt ? tw.swingPreview(s) : BN.ZERO;
     ask('Awaken?', [
-      { text: 'You will strike ' + fmt(gain, { int: true }) + (gain.eq(1) ? ' Spark' : ' Sparks') + (swing ? ' and swing the clock ' + swing + ' Strokes.' : '.'), cls: 'mg-ask-big' },
+      { text: 'You will strike ' + fmt(gain, { int: true }) + (gain.eq(1) ? ' Spark.' : ' Sparks.'), cls: 'mg-ask-big' },
+      add.isZero() ? '' : 'The clock swings +' + fmt(add) + ' Strokes, to ' + fmt(s.tower.strokes.add(add)) + ' of ' + fmt(hourAt) + '. Your tower wheels stay, and get stronger.',
       (M.keepWorkshopAw ? 'Gears, Cogs, ' : 'Gears, Cogs, the Workshop, ') + 'Blueprints, the body and everything it breathes, grips, walks and thinks all reset.',
       { text: 'Kept: ' + kept.join(', ') + '.', cls: 'mg-ask-keep' }
-    ], 'Awaken', true, function () {
+    ].filter(Boolean), 'Awaken', true, function () {
       var s2 = I.S;
       if (!I.act(s2, { k: 'awaken' })) toast('Not yet.', 'warn');
     });
@@ -23927,13 +23935,20 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     P.kick = q('.tw-kick'); P.h = q('.tw-h'); P.sub = q('.tw-sub'); P.line = q('.tw-line');
     /* the swing itself, while the Pendulum does not make it: no trip to the Menagerie between swings */
     P.swing = c.appendChild(btn('btn tw-swing', null, function () { if (ui.askAwaken) ui.askAwaken(); }));
-    P.swing.appendChild(el('span', '', 'Awaken')); P.swingN = P.swing.appendChild(el('span', 'tw-gain num'));
+    var sw = P.swing.appendChild(el('span', 'tw-swing-top'));
+    sw.appendChild(el('span', '', 'Awaken')); P.swingN = sw.appendChild(el('span', 'tw-gain num'));
+    P.swingWhy = P.swing.appendChild(el('small'));
+    /* what the Hour takes and what it pays; Strike takes its place once it can be pressed, so the pay never reads as a price */
+    P.toStrike = c.appendChild(el('div', 'tw-goal'));
+    P.toStrike.innerHTML = '<p><b class="num"></b> <span></span></p><p class="tw-pay"><span>Reward:</span> ' + ui.icon('chimes') + '<b class="num"></b> <span></span></p>';
+    P.goalHave = P.toStrike.querySelector('b'); P.goalFor = P.toStrike.querySelector('span');
+    P.goalPay = P.toStrike.querySelector('.tw-pay b'); P.goalRule = P.toStrike.lastChild.lastChild;
     P.strike = btn('btn primary tw-strike', null, onStrike);
     P.strikeT = P.strike.appendChild(el('span'));
     P.strikeG = P.strike.appendChild(el('span', 'tw-gain'));
     P.strikeG.innerHTML = ui.icon('chimes') + '<b class="num"></b>';
     P.strikeN = P.strikeG.lastChild;
-    c.appendChild(P.strike);
+    c.insertBefore(P.strike, P.swing);
     /* every Hour by name: the dial has room only for the symbols. Folded, so it costs one line */
     P.namesBtn = c.appendChild(btn('tw-names-btn', 'The twelve Hours', function () { P.namesOpen = !P.namesOpen; emitUi('tap'); haptic('tap'); update(I.S); }));
     P.namesBox = c.appendChild(el('ol', 'tw-names'));
@@ -24072,27 +24087,39 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
   }
 
   /* ---------------------------------------------------------------- updating */
+  /* why to Awaken now, or wait. Past the full width only a higher climb adds to a swing, and slowly */
+  function swingWhy(s, wake) {
+    var left = Math.ceil(T.ARC_SECS * T.ARC_MAX - s.time.awaken), full = left <= 0;
+    if (!wake) return why(s, { k: 'awaken' }) || 'Not ready to Awaken yet.';
+    if (s.tower.wheels[0].lvl === 0) return 'Sparks buy the first wheel';
+    return full ? 'Full swing: waiting longer adds little' : 'Worth more if you wait: full swing in ' + I.fmtTime(left);
+  }
+
   function updateTop(s) {
     var tw = I.tower, hour = s.tower.hour, at = tw.hourAt(s), h = hours()[hour], last = hours()[hour - 1];
-    setHidden(P.strike, !at);
+    setHidden(P.strike, !at || !tw.canStrike(s)); setHidden(P.toStrike, !at || tw.canStrike(s));
     var byHand = !!at && !tw.pendulum(s).on && !tw.resting(s);
     setHidden(P.swing, !byHand);
     if (byHand) {
       var wake = can(s, { k: 'awaken' });
-      setCls(P.swing, 'is-disabled', !wake); setAttr(P.swing, 'aria-disabled', wake ? 'false' : 'true'); setCls(P.swing, 'primary', wake);
-      setText(P.swingN, wake ? '+' + whole(tw.swingPreview(s)) + ' Strokes' : '');
+      setCls(P.swing, 'is-disabled', !wake); setAttr(P.swing, 'aria-disabled', wake ? 'false' : 'true'); setCls(P.swing, 'primary', wake && !tw.canStrike(s));
+      setText(P.swingN, !wake ? '' : s.tower.wheels[0].lvl ? '+' + whole(tw.swingPreview(s)) + ' Strokes' : '+' + whole(I.layers.sparkGain(s)) + ' Sparks');
+      setText(P.swingWhy, swingWhy(s, wake));
     }
     if (at) {
       var ready = tw.canStrike(s), q = tw.quarter(s), line = '';
-      setText(P.kick, 'Hour ' + h.roman); setText(P.h, h.name); setText(P.sub, h.desc);
-      if (s.tower.wheels[0].lvl === 0) line = 'Buy the ' + T.WHEELS[0].name + ' below. Each time you Awaken, the pendulum swings once, and wider the longer you waited.';
+      setText(P.kick, 'Hour ' + h.roman); setText(P.h, h.name); setText(P.sub, 'Unlocks: ' + h.desc.charAt(0).toLowerCase() + h.desc.slice(1));
+      if (s.tower.wheels[0].lvl === 0) line = can(s, { k: 'towerWheel', i: 0, n: 1 }) ? 'Buy the ' + T.WHEELS[0].name + ' below, then Awaken to swing the clock.' : 'Awaken for Sparks, then buy the ' + T.WHEELS[0].name + ' below. It makes each Awaken swing the clock.';
+      else if (hour === 0) line = mindLine(s) || 'Each Awaken is one swing of the clock, and each swing adds Strokes.';
       else if (q.open) line = q.next ? 'The next swing is a quarter: ×' + T.QUARTER_MULT + '.' : (T.QUARTER_EVERY - 1 - q.pos) + (T.QUARTER_EVERY - 1 - q.pos === 1 ? ' swing' : ' swings') + ' before the next quarter.';
       else if (hour < T.PEND_HOUR) line = mindLine(s);
       setText(P.line, line); setHidden(P.line, !line);
       setCls(P.strike, 'is-disabled', !ready); setAttr(P.strike, 'aria-disabled', ready ? 'false' : 'true'); setCls(P.strike, 'afford', ready);
       setText(P.strikeT, 'Strike Hour ' + h.roman);
       var pay = whole(ready ? tw.chimeGain(s) : Math.floor(h.chimes * tw.pealBonus(s)));
-      setText(P.strikeN, pay); setAttr(P.strike, 'aria-label', 'Strike Hour ' + h.roman + ' for ' + pay + ' Chimes');
+      setText(P.goalHave, fmt(s.tower.strokes) + ' / ' + fmt(at)); setText(P.goalFor, 'Strokes to strike Hour ' + h.roman);
+      setText(P.goalPay, pay); setText(P.goalRule, 'Chimes and this unlock');
+      setText(P.strikeN, '+' + pay); setAttr(P.strike, 'aria-label', 'Strike Hour ' + h.roman + ' for ' + pay + ' Chimes');
     } else {
       setText(P.kick, last ? 'Hour ' + last.roman + ' struck' : ''); setText(P.h, 'Every Hour built so far is struck');
       setText(P.sub, h ? 'Hour ' + h.roman + ' onward is still being built. Everything you unlocked keeps working.' : 'Everything you unlocked keeps working.');
@@ -24105,7 +24132,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
 
   function updateWheels(s) {
     var at = I.tower.hourAt(s), i, shut = false;
-    setText(P.wheelNote, at ? 'Paid in Sparks. Each turns when you Awaken.' : 'There is no Hour to strike yet, so the wheels can rest.');
+    setText(P.wheelNote, at ? 'Paid in Sparks. Wheels make each swing add more Strokes.' : 'There is no Hour to strike yet, so the wheels can rest.');
     setHidden(P.mode, !at);
     for (i = 0; i < P.wheels.length; i++) {
       var lock = !!I.tower.wheelLocked(s, i), show = (!lock || !shut) && (at || s.tower.wheels[i].lvl > 0);   // the first locked wheel shows what opens it, the ones past it stay out of sight
@@ -26490,6 +26517,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
           return 'Lucid opened the Clocktower. The whole Idol is one part of a bigger clock: each Awaken is one swing of its pendulum. Starting or leaving a Dream or Journey' +
             (struck(s, TB.PEAL_HOUR) ? ', or ringing a Peal,' : '') + ' does not swing it.';
         }),
+        para(function () { return 'A swing adds Strokes, and Strokes only move the minute hand to the Hour: they do not make swings, and they do not change how fast your Ticks grow. What comes back to the Idol is the rule each Hour unlocks.'; }),
         para(function () {
           return 'Sparks buy the tower\'s wheels, with no cap; each level costs more than the last. A wheel opens when the one before it reaches level ' + TB.WHEEL_UNLOCK_LVL +
             '. The wheels turn only when you Awaken, and the Sparks an Awaken pays are not changed.';
