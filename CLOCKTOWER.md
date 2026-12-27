@@ -79,6 +79,7 @@ tower: { hour: 0, strokes: BN, swings: 0, swingsTotal: 0, wide: 0, moon: 0,
 ```
 open(s)  wheelCost(s,i,n)  wheelLocked(s,i)  swingPreview(s) -> BN strokes a swing now would add
 hourDef(s)  hourAt(s) -> BN|null  progress(s) -> 0..1  canStrike(s)  chimeGain(s)
+wheelYield(s,i,add?) -> BN what wheel i does in a x1 swing (w1: Strokes; others: growth of its own mult), with `add` more levels
 hourPow(n) -> the power Ticks are raised to after n Hours
 quarter(s) -> { open, pos 0..3, next: bool }
 slotsOpen(s) -> 0..3   comp(id)   mounted(s,id)   strength(s,id) 0.6..1   moon(s) -> { mult, phase 0..1 }

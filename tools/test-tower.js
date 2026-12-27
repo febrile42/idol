@@ -126,6 +126,10 @@ section('the swing');
   for (let k = 4; k >= 0; k--) { m[k] += W.WHEELS[k].gain * lv[k] * arc * up; up = m[k]; }
   const want = lv[0] * m[0] * arc * 100;
   near(T.swingPreview(s), want, 'preview: lvl x mult x arc x depth');
+  const slow = I.util.clone(s); slow.time.awaken = W.ARC_SECS; near(T.wheelYield(slow, 0), T.swingPreview(slow).toNumber(), 'the first wheel row: the Strokes of a x1 swing');
+  const more = I.util.clone(slow); more.tower.wheels[0].lvl += 10; near(T.wheelYield(slow, 0, 10), T.swingPreview(more).toNumber(), 'and with ten more levels, what buying them gives');
+  const grew = I.util.clone(slow); I.act(grew, { k: 'awaken' });
+  for (let k = 1; k < 5; k++) near(T.wheelYield(slow, k), grew.tower.wheels[k].mult.sub(slow.tower.wheels[k].mult).toNumber(), 'wheel ' + k + ' row: what a x1 swing really adds to it');
   const sparks = L.sparkGain(s), held = s.res.sparks;
   log = [];
   ok(I.act(s, { k: 'awaken' }), 'Awaken');

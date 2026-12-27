@@ -208,8 +208,10 @@
         action: function () { return { k: 'towerWheel', i: i, n: I.S.buyMode }; },
         title: function (s) { var l = s.tower.wheels[i].lvl; return def.name + (l ? ' · Lv ' + l : ''); },
         desc: function (s) {
-          var w = s.tower.wheels[i];
-          return 'Drives the ' + (i ? T.WHEELS[i - 1].name : 'minute hand') + (w.lvl ? '. Now ×' + fmt(w.mult) : '.');
+          var w = s.tower.wheels[i], y = I.tower.wheelYield, info = I.info(s, { k: 'towerWheel', i: i, n: s.buyMode });
+          var gain = (w.lvl ? '+' + fmt(y(s, i)) + ' → +' : '+') + fmt(y(s, i, info.batch)) + ' a swing';
+          return i ? 'Speeds up the ' + T.WHEELS[i - 1].name + ' ×' + fmt(w.mult) + ', growing ' + gain
+            : 'Makes the Strokes: ' + gain;
         },
         showPct: false
       });
@@ -363,7 +365,7 @@
 
   function updateWheels(s) {
     var at = I.tower.hourAt(s), i, shut = false;
-    setText(P.wheelNote, at ? 'Paid in Sparks. Wheels make each swing add more Strokes.' : 'There is no Hour to strike yet, so the wheels can rest.');
+    setText(P.wheelNote, at ? 'Paid in Sparks. Each swing makes every wheel stronger, and higher levels grow faster. Gains are for a ×1 swing.' : 'There is no Hour to strike yet, so the wheels can rest.');
     setHidden(P.mode, !at);
     for (i = 0; i < P.wheels.length; i++) {
       var lock = !!I.tower.wheelLocked(s, i), show = (!lock || !shut) && (at || s.tower.wheels[i].lvl > 0);   // the first locked wheel shows what opens it, the ones past it stay out of sight

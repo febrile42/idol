@@ -97,12 +97,24 @@
     return { open: open, pos: pos, next: open && pos === W.QUARTER_EVERY - 1 };
   };
 
+  /* what a swing `arc` wide does to the wheels: how much each multiplier grows, and where it ends. add = levels more on wheel i */
+  function turn(ws, arc, i, add) {
+    var mult = [], grow = [], up = ONE;
+    for (var k = ws.length - 1; k >= 0; k--) {
+      grow[k] = up.mul(W.WHEELS[k].gain * (ws[k].lvl + (k === i ? add : 0)) * arc);
+      mult[k] = up = ws[k].mult.add(grow[k]);
+    }
+    return { mult: mult, grow: grow };
+  }
+  /* what wheel i does in a x1 swing at this height, with no quarter: the first wheel's Strokes, any other wheel's own growth.
+     add = levels more on it. The wheel rows show this now and after the purchase on offer. */
+  T.wheelYield = function (s, i, add) {
+    var ws = s.tower.wheels, t = turn(ws, 1, i, add || 0);
+    return i ? t.grow[i] : t.mult[0].mul(ws[0].lvl + (add || 0)).mul(T.depth(s)).mul(I.mods(s).strokes);
+  };
   /* one swing on paper: the wheels' new multipliers, outermost first, and the Strokes they add */
   function plan(s) {
-    var ws = s.tower.wheels, mult = [], up = ONE, arc = T.arc(s), q = T.quarter(s).next;
-    for (var k = ws.length - 1; k >= 0; k--) {
-      mult[k] = up = ws[k].mult.add(up.mul(W.WHEELS[k].gain * ws[k].lvl * arc));
-    }
+    var arc = T.arc(s), q = T.quarter(s).next, ws = s.tower.wheels, mult = turn(ws, arc).mult;
     var width = q ? arc + (W.QUARTER_MULT - 1) * (s.tower.wide + arc) / W.QUARTER_EVERY : arc;
     return { mult: mult, quarter: q, arc: arc, strokes: mult[0].mul(ws[0].lvl * width).mul(T.depth(s)).mul(I.mods(s).strokes) };
   }
