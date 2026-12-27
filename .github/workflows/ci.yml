@@ -34,7 +34,7 @@ jobs:
         run: for f in src/*.js tools/test-*.js build.js; do node --check "$f"; done
 
       - name: Logic tests
-        run: for t in core layers body endgame save format; do node tools/test-$t.js | tail -1; done
+        run: for t in core layers body endgame save format tower; do node tools/test-$t.js | tail -1; done
 
       - name: Guide is accurate
         run: node tools/test-guide.js

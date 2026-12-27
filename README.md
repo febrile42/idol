@@ -11,6 +11,8 @@ Live: https://idol.joshgister.com
   The Guide (More → Guide) is two files: `38-guide-content.js` writes every topic from `I.BAL` and the live state, with no
   DOM, and `39-guide.js` / `39-guide.css` draw the list, the topic sheets and the "?" buttons. `tools/test-guide.js` checks
   the Guide's statements against the game.
+- The Clocktower (the layer after Lucid) is `08-tower.js` (DOM-free logic, `I.tower`), `22-dial.js` (the dial painter)
+  and `36b-tower.js` / `36b-tower.css` (its tab). `CLOCKTOWER.md` is its design contract; Hours I to IV are built.
 - `dist/idol.html` — the built game, committed. CI fails if it is stale.
 - `CONTRACT.md` — state shape, formulas, module APIs. `PACING.md` — measured milestone times.
 - `tools/` — Node tests, the headless pacing bot, browser smoke test and profiling scripts.
@@ -22,7 +24,7 @@ Live: https://idol.joshgister.com
 
 ```sh
 node build.js                                   # src/ -> dist/idol.html
-for t in core layers body endgame save format; do node tools/test-$t.js; done
+for t in core layers body endgame save format tower; do node tools/test-$t.js; done
 node tools/test-guide.js                         # the Guide says what the game does
 PW=/path/to/node_modules/playwright node tools/smoke.js
 node tools/bot.js --policy greedy --until overhaul --line --quiet   # pacing

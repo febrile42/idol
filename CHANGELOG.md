@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.5.0 (unreleased)
+
+### Added
+
+- **The Clocktower.** Being Lucid now opens a new layer on its own tab; a save that is already Lucid finds it open. Each
+  Awaken is one swing of the tower's pendulum, and Sparks buy five wheels that turn swings into Strokes. Enough Strokes
+  lets you strike the Hour, which gives up your held Sparks and wheels for Chimes and a new rule. Creatures are always kept.
+- **The opening is a scene.** The dial rises when you become Lucid, and it ends on the new tab.
+- **Hour I, the Pendulum:** the tower can Awaken by itself, at one of three lengths.
+- **Hour II, the first Complication slot:** four mechanisms bought with Chimes. Swap them whenever you like; wear-in is
+  never lost.
+- **Hour III, Quarter Bells:** every fourth swing counts ×5, reckoned on the average width of the four.
+- **Hour IV, Change Ringing:** pick your own rules and ring a Peal to raise the Chimes of later Strikes.
+- **Guide:** topics for each of the above, and the topics that said nothing lies past Lucid are corrected.
+
+### Changed
+
+- **Once Lucid, a climb that runs itself is quiet.** Overhauls, Tempers and rebuilt parts made by the automation no longer
+  play a scene or a sound, and new Lungs speeds no longer send a message. What you do by hand looks and sounds as before.
+
+### Not built yet
+
+- **Only Hours I to IV are built.** Hours V to XII are engraved on the dial and are still being built; after the fourth
+  Strike the dial says so.
+
 ## v0.4.7 — 2026-12-27
 
 ### Fixed

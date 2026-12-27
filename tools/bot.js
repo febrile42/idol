@@ -14,6 +14,11 @@
    (default: the menu order, B.DREAMS), WARP_MODE=fixed2|x10|atbuild (players who do not follow the notches), NO_HOLD=1 (never switch
    auto-Overhaul off near the cap), GR_RW / GR_OH / SL_AUTO_RW / SL_AUTO_OH ('' = the shipped default), GOALLOG=file (the goal strip
    every 30 s). --line adds AUTOOH (auto-Overhaul cadence after the Right Arm) and DREAMS (Dreams started per Awakening).
+   The Clocktower (v0.5): once Lucid every policy hands over to decideTower. --until hourN stops at the Nth Strike, peal after one Peal
+   rung past Hour IV; a run that --loads a Lucid checkpoint counts --max-hours from there. --len short|medium|long (the Pendulum; 'off':
+   by hand), --aw SECS (the least time between Awakens by hand, default 60), --comp a,b (bought and mounted in that order, the last one
+   stays; 'none'; 'swap': buys all, mounts another every 10 minutes), --no-mind (never holds an Awakening for the last node of the Mind, worth
+   50 orders a climb), --lazy SECS (looks at the game only this often). --line adds TOWER.
    Not shipped. DOM-free. */
 'use strict';
 const path = require('path');
@@ -22,7 +27,8 @@ const fs = require('fs');
 /* ---------------------------------------------------------------- args */
 function parseArgs(argv) {
   const o = { policy: 'greedy', until: 'lucid', maxHours: 6, step: 0.25, quiet: false, json: false, verbose: false, seed: 12345, help: false,
-             sets: [], saveAt: null, saveFile: null, load: null, trace: false, line: false };
+             sets: [], saveAt: null, saveFile: null, load: null, trace: false, line: false,
+             len: 'short', aw: 60, comp: '', lazy: 0 };
   for (let k = 0; k < argv.length; k++) {
     const a = argv[k];
     const val = () => { if (k + 1 >= argv.length) { die('missing value for ' + a); } return argv[++k]; };
@@ -43,13 +49,18 @@ function parseArgs(argv) {
       case '--journey': o.journey = val(); break;               // with --load: start this Journey at once (probe)                  // with --load: replace the active Dream (probe one Dream from a post-Awaken checkpoint)
       case '--trace': o.trace = true; break;                   // print every purchase
       case '--line': o.line = true; break;
+      case '--len': o.len = val(); break;
+      case '--aw': o.aw = +val(); break;
+      case '--no-mind': o.noMind = true; break;
+      case '--comp': o.comp = val(); break;
+      case '--lazy': o.lazy = +val(); break;
       case '--dump': o.dump = +val(); break;                   // print the main train every N simulated seconds                     // one-line milestone summary at the end
       case '-h': case '--help': o.help = true; break;
       default: die('unknown argument ' + a);
     }
   }
   if (['greedy', 'sloppy', 'auto', 'idle'].indexOf(o.policy) < 0) die('--policy must be greedy, sloppy or auto (idle exists only to self-test the stall detector)');
-  if (['rewind', 'overhaul', 'head', 'awaken', 'lucid'].indexOf(o.until) < 0 && !/^(rw|oh|aw|parts|t)\d+(\.\d+)?$/.test(o.until)) die('--until must be rewind|overhaul|head|awaken|lucid|rwN|ohN|awN|partsN|tSECS');
+  if (['rewind', 'overhaul', 'head', 'awaken', 'lucid'].indexOf(o.until) < 0 && !/^(rw|oh|aw|parts|t|hour)\d+(\.\d+)?$|^peal$/.test(o.until)) die('--until must be rewind|overhaul|head|awaken|lucid|rwN|ohN|awN|partsN|tSECS|hourN|peal');
   if (o.saveAt && ['rewind', 'overhaul', 'head', 'awaken', 'lucid'].indexOf(o.saveAt) < 0 && !/^(rw|oh|aw|parts|t)\d+(\.\d+)?$/.test(o.saveAt)) die('--save-at must be rewind|overhaul|head|awaken|lucid|rwN|ohN|awN|partsN|tSECS');
   if (!(o.maxHours > 0)) die('--max-hours must be > 0');
   if (!(o.step > 0)) die('--step must be > 0');
@@ -76,7 +87,7 @@ for (const kv of OPT.sets) {
   if (!(keys[keys.length - 1] in o)) die('--set: no such key ' + kv.slice(0, eq));
   o[keys[keys.length - 1]] = v;
 }
-['03-state.js', '04-sim.js', '05-layers.js', '06-body.js', '07-endgame.js', '10-save.js'].forEach(f => {
+['03-state.js', '04-sim.js', '05-layers.js', '06-body.js', '07-endgame.js', '08-tower.js', '10-save.js'].forEach(f => {
   const p = path.join(SRC, f);
   if (fs.existsSync(p)) require(p);
 });
@@ -121,7 +132,7 @@ const GREEDY = policy === 'greedy';
 const AUTO = policy === 'auto';                       // the casual player with every automation on at its defaults (decideAuto)
 const TRAIN_IDS = Object.keys(B.TRAINS);
 const L = I.layers, BODY = I.body, CH = I.challenge;
-const MAX_T = OPT.maxHours * 3600;
+const MAX_T = OPT.maxHours * 3600 + (OPT.load && s.lucid ? s.time.played : 0);
 
 const bot = {
   milestones: [], seen: {}, samples: [],
@@ -1190,6 +1201,91 @@ function decideAuto() {
   pollGears();
 }
 
+/* ---------------------------------------------------------------- the Clocktower (after Lucid) */
+/* The player at the tower: Whale and Mind first, then the cheapest open wheel for as long as Sparks last, Strike the moment the hand is
+   there. With the Pendulum on nothing is reset by hand, so the climb is the game's own automation. t0: the time Lucid was reached. */
+const TW = { t0: s.lucid ? s.time.played : null, strikes: [], buys: [], hand: null, peal: null, swings0: 0, pealT: null, swapT: 0, stuck: 0 };
+function towerOn() { return !!(I.tower && I.tower.open(s)); }
+function towerT() { return s.time.played - TW.t0; }
+if (I.BAL.TOWER) {
+  I.on('lucid', () => { if (TW.t0 === null) TW.t0 = s.time.played; });
+  I.on('buy', d => { if (towerOn() && bot.inAct) TW.buys.push([towerT(), d.k]); });
+  I.on('strike', d => { mark('Hour ' + d.hour + ' struck'); TW.buys.push([towerT(), 'strike']); });
+}
+function towerComps() {
+  if (!I.tower.slotsOpen(s) || OPT.comp === 'none') return;
+  const T = I.tower, all = B.TOWER.COMPS.map(c => c.id);
+  const want = !OPT.comp || OPT.comp === 'swap' ? all : OPT.comp.split(',');
+  for (const id of want) {
+    if (s.tower.comps[id].own) continue;
+    if (!can({ k: 'compBuy', id: id })) break;                          // in order: save up for the next one
+    if (act({ k: 'compBuy', id: id })) act({ k: 'compMount', id: id, slot: 0 });
+  }
+  if (OPT.comp === 'swap' && s.time.played - TW.swapT >= 600) {         // the player who tries everything
+    const own = all.filter(id => s.tower.comps[id].own), at = own.indexOf(s.tower.slots[0]);
+    TW.swapT = s.time.played;
+    if (own.length > 1) act({ k: 'compMount', id: own[(at + 1) % own.length], slot: 0 });
+  }
+  if (!s.tower.slots[0]) { const own = want.filter(id => s.tower.comps[id].own); if (own.length) act({ k: 'compMount', id: own[own.length - 1], slot: 0 }); }
+}
+function decideTower() {
+  const T = I.tower, pend = s.tower.pend;
+  tapGoldenTower();
+  /* a player who looks in now and then has had the resets on automatic since the Right Arm; the greedy checkpoints have them off */
+  if (OPT.lazy) for (const key of ['rewind', 'overhaul']) if (!s.auto[key].on) act({ k: 'setAuto', key: key, patch: { on: true } });
+  if (s.tower.peal.active) {
+    if (s.time.played - TW.pealT >= 600) { TW.peal = { score: T.pealScore(s), e: l10(s.tot.ticksAwaken) }; act({ k: 'pealEnd' }); TW.peal.bonus = T.pealBonus(s); }
+    return;
+  }
+  if (!pend.on) {
+    /* the last node of the Mind is out of reach of a one minute Awakening: hold one for it, once, unless --no-mind */
+    const hold = !OPT.noMind && s.creatures.whale && B.MIND.some(m => !s.mind[m.id]) && s.time.awaken < 600;
+    if (L.canAwaken(s) && s.time.awaken >= OPT.aw && !hold) act({ k: 'awaken' });
+    else if ((hold || !L.canAwaken(s)) && L.canOverhaul(s) && L.ohRule(s, { asIf: true }).conds.some(c => c.met)) act({ k: 'overhaul' });
+  }
+  /* Sparks go first to what multiplies them */
+  for (const c of B.CREATURES) if (!s.creatures[c.id] && can({ k: 'creature', id: c.id })) act({ k: 'creature', id: c.id });
+  for (const m of B.MIND) if (!s.mind[m.id] && can({ k: 'mind', id: m.id })) act({ k: 'mind', id: m.id });
+  /* Chambers only while they are cheap: bought every second they starve the Moth's trains and cost a climb about 50 orders */
+  if (!pend.on) for (let i = 0; i < B.CHAMBERS.length; i++) { const c = I.costOf(s, { k: 'chamber', i: i }); if (c && c.amt.mul(100).lte(s.res[c.res]) && can({ k: 'chamber', i: i })) act({ k: 'chamber', i: i }); }
+  if (T.hourAt(s) && B.CREATURES.every(c => s.creatures[c.id])) {
+    for (let g = 0; g < 200; g++) {
+      let best = -1, bc = null;
+      for (let i = 0; i < B.TOWER.WHEELS.length; i++) {
+        if (T.wheelLocked(s, i)) break;
+        const c = T.wheelCost(s, i, 1);
+        if (!bc || c.lt(bc)) { bc = c; best = i; }
+      }
+      if (!can({ k: 'towerWheel', i: best, n: 1 })) break;
+      act({ k: 'towerWheel', i: best, n: 1 });
+    }
+  }
+  if (TW.hand === null && T.progress(s) >= 0.1) TW.hand = towerT();
+  if (T.canStrike(s)) {
+    TW.strikes.push({ h: s.tower.hour + 1, t: towerT(), sw: s.tower.swingsTotal - TW.swings0, wheels: s.tower.wheels.map(w => w.lvl).join('/'), e: s.tower.lastE, pay: T.chimeGain(s).toNumber() });
+    TW.swings0 = s.tower.swingsTotal;
+    act({ k: 'strike' });
+  }
+  if (s.tower.hour >= B.TOWER.PEND_HOUR && OPT.len !== 'off' && !s.tower.pend.on) act({ k: 'pendSet', on: true, len: OPT.len });
+  towerComps();
+  if (OPT.until === 'peal' && !TW.peal && s.tower.hour >= B.TOWER.PEAL_HOUR) {
+    act({ k: 'pealStart', changes: (process.env.PEAL || 'hand,silence').split(',') });
+    TW.pealT = s.time.played;
+  }
+}
+function tapGoldenTower() { if (!OPT.lazy) tapGolden(); }
+function towerReport() {
+  if (!I.tower || TW.t0 === null || !towerOn()) return;
+  const m = x => x === null || x === undefined ? '-' : (x / 60).toFixed(1) + 'm';
+  const first = TW.buys.find(x => x[1] === 'towerWheel'), end = towerT();
+  /* the longest wait without a purchase or a Strike, in the first hour and in all */
+  const gap = lim => { let p = 0, g = 0, at = 0; for (const x of TW.buys.map(b => b[0]).concat([end])) { const y = Math.min(x, lim); if (y - p > g) { g = y - p; at = p; } p = Math.max(p, y); } return m(g) + '@' + m(at); };
+  put('TOWER seed ' + OPT.seed + ' len ' + OPT.len + ' aw ' + OPT.aw + ' comp ' + (OPT.comp || 'all') + (OPT.lazy ? ' lazy ' + OPT.lazy : '') + ' | first wheel ' + m(first && first[0]) + ' hand>10% ' + m(TW.hand) + ' | ' +
+    TW.strikes.map(x => 'H' + x.h + ' ' + m(x.t) + ' (' + x.sw + ' sw, ' + x.wheels + ', E' + Math.round(x.e) + ', +' + x.pay + ')').join(' ') +
+    ' | longest wait first hour ' + gap(3600) + ', all ' + gap(1e12) + ' | end ' + m(end) + ' hour ' + s.tower.hour + ' strokes ' + fmtN(s.tower.strokes) + ' swings ' + s.tower.swingsTotal +
+    ' mounted ' + (s.tower.slots[0] || '-') + (TW.peal ? ' | Peal score ' + Math.round(TW.peal.score) + ' at 1e' + Math.round(TW.peal.e) + ', bonus x' + r2(TW.peal.bonus) : ''));
+}
+
 /* ---------------------------------------------------------------- run loop */
 const STEP_FIXED = +(process.env.STEP_FIXED || 0);   // force one step size everywhere (validates the coarse late steps)
 function stepSize(t) {
@@ -1199,6 +1295,7 @@ function stepSize(t) {
   return Math.max(OPT.step, 1);
 }
 function decideInterval() {
+  if (towerOn()) return OPT.lazy || 1;
   if (!GREEDY) return 5;
   for (let i = 0; i < B.GEARS.length; i++) if (!L.autoGearActive(s, i)) return 1;
   for (const id of B.GLOBAL_ORDER) if (!L.autoGlobalActive(s, id)) return 1;
@@ -1206,9 +1303,10 @@ function decideInterval() {
 }
 
 function reached(what) {
-  const mm = /^(rw|oh|aw|parts|t)(\d+(?:\.\d+)?)$/.exec(what);
+  const mm = /^(rw|oh|aw|parts|t|hour)(\d+(?:\.\d+)?)$/.exec(what);
   if (mm) {
     const n = +mm[2];
+    if (mm[1] === 'hour') return !!s.tower && s.tower.hour >= n;
     return mm[1] === 'rw' ? s.counts.rewinds >= n : mm[1] === 'oh' ? s.counts.overhauls >= n : mm[1] === 'aw' ? s.counts.awakens >= n : mm[1] === 'parts' ? s.built >= n : s.time.played >= n;
   }
   switch (what) {
@@ -1217,6 +1315,7 @@ function reached(what) {
     case 'head': return s.built >= B.PARTS.length;
     case 'awaken': return s.counts.awakens >= 1;
     case 'lucid': return !!s.lucid;
+    case 'peal': return !!TW.peal;
   }
   return false;
 }
@@ -1273,17 +1372,18 @@ function run() {
   try {
     while (s.time.played < MAX_T) {
       const dt = stepSize(s.time.played);
-      I.sim.step(s, dt);
+      /* at the tower a whole climb passes in a second or two, which one long step cannot show: there the bot runs the game's own live steps */
+      if (towerOn()) I.sim.advance(s, dt); else I.sim.step(s, dt);
       bot.steps++;
       const t = s.time.played;
       if (t >= nextDecide) {
         bot.decisions++;
-        if (policy === 'idle') { /* does nothing: exercises the stall detector */ } else if (GREEDY) decideGreedy(); else if (AUTO) decideAuto(); else decideSloppy();
+        if (policy === 'idle') { /* does nothing: exercises the stall detector */ } else if (towerOn()) decideTower(); else if (GREEDY) decideGreedy(); else if (AUTO) decideAuto(); else decideSloppy();
         nextDecide = t + Math.max(decideInterval(), dt - 1e-9);
       } else {
         pollGears();
       }
-      if (GREEDY && s.golden.life > 0 && !(t >= nextDecide)) tapGolden();
+      if (GREEDY && !OPT.lazy && s.golden.life > 0 && !(t >= nextDecide)) tapGolden();
       if (OPT.dump && t >= (bot.nextDump || 0)) { bot.nextDump = t + OPT.dump; dumpTrain(t); }
       if (t >= nextSample) {
         sampleLine(t);
@@ -1364,6 +1464,7 @@ function report(wall, stopReason) {
   let ngap = 0, nAt = 0;
   for (let k = 1; k < bot.novel.length; k++) { const g = bot.novel[k][0] - bot.novel[k - 1][0]; if (g > ngap) { ngap = g; nAt = bot.novel[k - 1][0]; } }
   if (bot.novel.length) { const g = Math.min(300, t) - bot.novel[bot.novel.length - 1][0]; if (g > ngap) { ngap = g; nAt = bot.novel[bot.novel.length - 1][0]; } }
+  if (OPT.line) towerReport();
   if (OPT.line) {
     const ms = (re) => { const m = bot.milestones.find(x => re.test(x.name)); return m ? fmtT(m.t) : '-'; };
     const parts = B.PARTS.map(p => p.id + ' ' + ms(new RegExp('^Built: ' + p.name + '$'))).join('  ');

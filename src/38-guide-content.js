@@ -95,7 +95,13 @@
     if (id === 'menagerie') return s.built >= B.PARTS.length || c.awakens >= 1;
     return true;
   }
-  function chal(s) { var a = I.challenge && I.challenge.active ? I.challenge.active(s) : null; return a ? a.def.name : null; }
+  function chal(s) {
+    if (ringing(s)) return 'the Peal';                                  // a Peal's changes are rules too
+    var a = I.challenge && I.challenge.active ? I.challenge.active(s) : null; return a ? a.def.name : null;
+  }
+  function ringing(s) { return (s.tower && s.tower.peal && s.tower.peal.active) || null; }
+  /* what the Overwind does to every gear while it is not running: the Tourbillon gives a share of it all the time */
+  function owAlways(s, M) { return (s.pawl && !M.noOverwind && M.owShare > 0) ? 1 + (B.OVERWIND.mult * M.owPow - 1) * M.owShare : 1; }
   function chalKind(s) { var a = I.challenge && I.challenge.active ? I.challenge.active(s) : null; return a ? a.kind : null; }
   function tmOf(s) { return SIM().timeMul(s, 'main'); }
   function owned(s) {
@@ -159,7 +165,7 @@
 
   /* ================================================================ topics */
   var topics = [];
-  var GROUPS = { mech: 'The mechanism', temper: 'Temper and Rewind', body: 'Overhaul and the body', awaken: 'Awaken', reading: 'Reading the game' };
+  var GROUPS = { mech: 'The mechanism', temper: 'Temper and Rewind', body: 'Overhaul and the body', awaken: 'Awaken', reading: 'Reading the game', tower: 'The Clocktower' };
   /* While a topic is locked the list shows only lock.title and lock.why: words the player can already see (the Pawl, the
      tab names the shell shows on its locked tabs, "the body"), never the question itself. Topics sharing a lock.title are
      listed as one entry. lock.titleOf(s), when given, words an open topic's title from what the player has reached. */
@@ -171,13 +177,16 @@
     automaton: { title: 'The Automaton', why: 'Opens with the Automaton tab.' },
     parts: { title: 'Body parts', why: 'Opens as you build the body in the Automaton.' },
     menagerie: { title: 'The Menagerie', why: 'Opens with the Menagerie tab.' },
-    later: { title: 'The Menagerie', why: 'Opens later in the Menagerie.' }
+    later: { title: 'The Menagerie', why: 'Opens later in the Menagerie.' },
+    /* the tower's topics: a locked entry is read on a fresh save too, so it names nothing until the player is Lucid */
+    tower: { title: 'Further on', why: 'Opens later in the Menagerie.', whyOf: function (s) { return s.lucid ? 'Opens as you strike the Hours in the Clocktower.' : null; } }
   };
   function topic(id, group, title, unlocked, body, lock, titleOf) {
     if (!GROUPS[group]) throw new Error('no group ' + group);
     lock = lock || { title: title, why: '' };
     topics.push({
       id: id, title: title, group: GROUPS[group], lockedTitle: lock.title, why: lock.why,
+      whyOf: function (s) { try { return (lock.whyOf && lock.whyOf(s)) || lock.why; } catch (e) { note(e); return lock.why; } },
       titleOf: function (s) { if (!titleOf) return title; try { return titleOf(s) || title; } catch (e) { note(e); return title; } },
       unlocked: function (s) { try { return !!unlocked(s); } catch (e) { note(e); return false; } },
       body: function (s) {
@@ -234,7 +243,7 @@
     function (s) {
       var M = mods(s), sim = SIM();
       var heart = function () { return s.trains.main[0]; };
-      var owM = function () { return (s.pawl && !M.noOverwind && s.overwind.active > 0) ? B.OVERWIND.mult * M.owPow : 1; };
+      var owM = function () { return (s.pawl && !M.noOverwind && s.overwind.active > 0) ? B.OVERWIND.mult * M.owPow : owAlways(s, M); };
       return [
         para(function () { return 'Every gear row shows three numbers. Multiplier: what that gear multiplies every payout by. Speed: its turns each second (rev/s). Teeth: a speed bonus given to it by the gear outside it.'; }),
         para(function () { return 'All your Ticks are paid by one gear, the Heart Gear. Each time it turns, it pays out once:'; }),
@@ -480,14 +489,19 @@
           });
         }),
         para(function () { return 'Different gifts stack; the same gift tapped again restarts its clock. The wait counts only while you are playing, and a cog you miss starts the next wait.'; }),
+        para(function () {
+          if (!(M.owShare > 0)) return SKIP;
+          return 'Right now the Tourbillon is mounted: ' + RPCT(M.owShare) + ' of Overwind\'s push is on all the time, and no Golden Cog appears while it stays mounted.';
+        }),
         powerNote(s),
         now([
           ['Overwind', function () {
             var o = s.overwind;
             if (M.noOverwind) return 'sealed in this challenge';
             if (o.active > 0) return 'running: every gear ' + X(owMult()) + ' for ' + DUR(Math.ceil(o.active)) + ' more';
-            if (o.charge >= 1) return 'ready: hold the gears for ' + DUR(W.hold);
-            return PCT(o.charge) + ' charged';
+            var steady = M.owShare > 0 ? 'every gear ' + X(owAlways(s, M)) + ' from the Tourbillon; ' : '';
+            if (o.charge >= 1) return steady + 'ready: hold the gears for ' + DUR(W.hold);
+            return steady + PCT(o.charge) + ' charged';
           }],
           [B.BUFFS.filter(function (b) { return b.instant === 'windfall'; }).map(function (b) { return b.name; })[0] + ' now would pay', function () {
             var d = windfall();
@@ -785,6 +799,7 @@
           return 'Auto-Overhaul arrives with the Right Arm\'s ' + ord(k + 1) + ' Reach stage, at about ' + F(reachAt(k)) + ' Reach. Its switch is in the Workshop, under Automation, on the Auto-Overhaul row, and it starts ' +
             (I.newState(0).auto.overhaul.on ? 'on' : 'off') + '. The Overhaul card in the Automaton shows the same readout, one line per trigger.';
         }),
+        para(function () { return struck(s, TB.PEND_HOUR) && B.TOWER.PEND_EFF.some(function (e) { return e[0] === 'autoOverhaul'; }) ? 'Since you struck the Pendulum\'s Hour, it no longer waits for Reach.' : SKIP; }),
         para(function () { return 'It has three modes:'; }),
         list(function () {
           return [
@@ -1064,6 +1079,7 @@
           return 'Awaken, the third reset, needs all ' + B.PARTS.length + ' body parts built and ' + cap() + ' Ticks held right now; having held them earlier does not count.' +
             (s.lucid ? '' : ' Auto-Overhaul waits while you sit at the limit with Awaken ready; auto-Rewind does not, and a Rewind empties your Ticks.');
         }),
+        para(when(!!s.lucid, function () { return 'Each Awaken is also one swing of the Clocktower. A Dream or Journey started or left is not.'; })),
         head('Sparks'),
         para(function () {
           var base = L.sparkPreview(I.newState(0), false);
@@ -1086,7 +1102,8 @@
             return k.length ? 'the ' + c.name + ' keeps ' + joinAnd(k) : null;
           }).filter(Boolean);
           return 'Unless a creature keeps it: ' + joinAnd(by) + '. Kept things work again once their part is rebuilt: the Chambers with the ' + pname('heart') + ', the Vertebrae with the ' +
-            pname('spine') + ', the Mind with the ' + pname('head') + '. Always kept: Sparks, creatures, cleared Journeys' + (dreamsKnown ? ' and Dreams' : '') + ', and every switch and setting.';
+            pname('spine') + ', the Mind with the ' + pname('head') + '. Always kept: Sparks, creatures, cleared Journeys' + (dreamsKnown ? ' and Dreams' : '') + ', and every switch and setting.' +
+            (s.lucid ? ' An Awaken keeps the whole Clocktower too. Only striking an Hour takes the Sparks you hold.' : '');
         }),
         now([
           ['Ticks you hold', function () { return F(s.res.ticks) + (s.lucid ? ' (the limit no longer applies)' : ' of ' + cap()); }],
@@ -1097,6 +1114,7 @@
           }],
           ['Body parts built', function () { return s.built + ' of ' + B.PARTS.length; }],
           ['Awaken', function () {
+            if (ringing(s)) return 'not during a Peal: ring out first';
             if (I.can(s, { k: 'awaken' })) return 'ready';
             if (s.built < B.PARTS.length) return 'not ready: ' + s.built + ' of ' + B.PARTS.length + ' body parts built';
             if (!L.canAwaken(s)) return 'not ready: it needs ' + cap() + ' Ticks held';
@@ -1208,8 +1226,11 @@
         }),
         para(function () { return 'Lucid: clear all ' + B.DREAMS.length + ' Dreams and the Tick limit lifts for good; auto-Overhaul stops waiting at it, and Sparks gain a factor from the Ticks you earn. Awaken still needs ' + F(BN.pow10(B.CAP_E)) + ' Ticks held.'; }),
         para(function () {
-          /* the doors are future expansions: say so plainly, and never quote a requirement as a goal to grind toward */
-          return 'Beyond: the Menagerie shows ' + B.TEASERS.length + ' sealed doors, ' + joinAnd(B.TEASERS.map(function (t) { return 'the ' + t.name; })) + '. They are future expansions: nothing is built behind them yet, and no number of Ticks opens them.';
+          /* the Clocktower is built and opens with Lucid. The other doors are future expansions: say so plainly, and never
+             quote a requirement as a goal to grind toward */
+          var sealed = B.TEASERS.filter(function (t) { return t.id !== 'clocktower'; }).map(function (t) { return 'the ' + t.name; });
+          return (s.lucid ? 'The Clocktower is open, on its own tab.' : 'Lucid opens the Clocktower, whose door has a lamp for each Dream cleared.') +
+            (sealed.length ? ' Still sealed: ' + joinAnd(sealed) + '. Nothing is built there yet; no number of Ticks opens it.' : '');
         }),
         now([
           ['Dreams cleared', function () { return done() + ' of ' + B.DREAMS.length + (s.lucid ? '; you are Lucid' : ''); }],
@@ -1230,6 +1251,268 @@
         ])
       ];
     }, LOCK.later);
+
+  /* ---------------------------------------------------------------- The Clocktower (layer 4). I.tower is read at render time */
+  var TW = function () { return I.tower; };
+  var TB = B.TOWER;
+  function hourNo(s) { return (s.tower && s.tower.hour) | 0; }
+  function towerOpen(s) { return !!(I.tower && s.tower && I.tower.open(s)); }
+  function struck(s, n) { return towerOpen(s) && hourNo(s) >= n; }
+  function hourName(n) { return TB.HOURS[n - 1].name; }
+  /* the first Hour that is engraved but not built (null once all twelve are) */
+  function unbuilt() { return TB.HOURS[TB.HOURS_BUILT] || null; }
+  function building() { var h = unbuilt(); return h ? 'Hour ' + h.roman + ' onward is still being built.' : ''; }
+  function compEff(c, key, strength, s) { return effOf(c, key, strength, s); }
+  function compDef(id) { var d = TB.COMPS.filter(function (c) { return c.id === id; })[0]; if (!d) throw new Error('no Complication ' + id); return d; }
+  /* what an owned Complication does at its present strength (the Moonphase has its own row) */
+  function compNow(c, k, s) {
+    if (c.id === 'tourbillon') return ': ' + RPCT(compEff(c, 'owShare', k, s)) + ' of Overwind\'s push';
+    if (c.id === 'fusee') return ': carries Ticks to the power ' + F(compEff(c, 'carry', k, s)) + ', swings ' + X(compEff(c, 'arc', k, s)) + ' as wide';
+    if (c.id === 'repeater') return ': Blueprints ' + X(compEff(c, 'blueprints', k, s)) + ', Sparks ' + X(compEff(c, 'sparks', k, s)) + ', Cogs ' + X(compEff(c, 'cogs', k, s));
+    return '';
+  }
+  function chimesText(n) { return F(n, { int: true }) + (num(n) === 1 ? ' Chime' : ' Chimes'); }
+  function wheelLevels(s) { return s.tower.wheels.reduce(function (a, w) { return a + w.lvl; }, 0); }
+
+  topic('swings', 'tower', 'The Clocktower: what is a swing, and what do the wheels do?', towerOpen,
+    function (s) {
+      var T = TW(), W = TB.WHEELS;
+      return [
+        para(function () {
+          return 'Lucid opened the Clocktower. The whole Idol is one part of a bigger clock: each Awaken is one swing of its pendulum. Starting or leaving a Dream or Journey' +
+            (struck(s, TB.PEAL_HOUR) ? ', or ringing a Peal,' : '') + ' does not swing it.';
+        }),
+        para(function () {
+          return 'Sparks buy the tower\'s wheels, with no cap; each level costs more than the last. A wheel opens when the one before it reaches level ' + TB.WHEEL_UNLOCK_LVL +
+            '. The wheels turn only when you Awaken, and the Sparks an Awaken pays are not changed.';
+        }),
+        para(function () { return 'A swing works from the outermost wheel inward. Each wheel\'s multiplier gains: its gain × its level × the width of the swing × the multiplier of the wheel outside it. Then the first wheel, the ' + W[0].name + ', strikes Strokes, and those count the width of the swing once more:'; }),
+        rule(function () {
+          return 'Strokes = ' + W[0].name + ' level × its multiplier × width × depth' + (struck(s, TB.QUARTER_HOUR) ? ' × the Bells' : '') +
+            (struck(s, TB.SLOT_HOURS[0]) ? ' × any Complication bonus' : '');
+        }),
+        para(function () {
+          return 'Width is the time since your last Awaken: full at ' + DUR(TB.ARC_SECS) + ', and up to ' + X(TB.ARC_MAX) + ' at ' + DUR(TB.ARC_SECS * TB.ARC_MAX) +
+            '. A quick Awaken is a small swing, so tapping fast gains little here.';
+        }),
+        para(function () {
+          return 'Depth rewards a longer climb: ten times more for every ' + F(TB.DEPTH_DIV) + ' more zeros on the Ticks earned this Awakening past ' +
+            F(BN.pow10(Math.floor(B.CAP_E))) + '. It is never below one.';
+        }),
+        now([
+          ['Sparks you hold', function () { return FI(s.res.sparks); }]
+        ].concat(W.map(function (w, i) {
+          return [w.name, function () {
+            if (T.wheelLocked(s, i)) return i > 0 && !T.wheelLocked(s, i - 1) ? 'opens when the ' + W[i - 1].name + ' reaches level ' + TB.WHEEL_UNLOCK_LVL : SKIP;
+            return 'level ' + s.tower.wheels[i].lvl + ', multiplier ' + X(s.tower.wheels[i].mult) + '; next level ' + FI(T.wheelCost(s, i, 1)) + ' Sparks';
+          }];
+        })).concat([
+          ['Width of a swing now', function () { return towerOpen(s) ? PCT(T.arc(s)) : SKIP; }],
+          ['A swing now would add', function () { return F(T.swingPreview(s)) + ' Strokes'; }],
+          ['Strokes', function () { return F(s.tower.strokes); }],
+          ['Swings since the last Strike', function () { return FI(s.tower.swings); }]
+        ]))
+      ];
+    }, LOCK.tower);
+
+  topic('strike', 'tower', 'Striking the Hour: what is kept, and what resets?', towerOpen,
+    function (s) {
+      var T = TW();
+      return [
+        para(function () {
+          return 'The dial has ' + F(TB.HOURS.length) + ' Hours. The minute hand shows your Strokes against this Hour\'s mark, counted in powers of ten. At the mark, you may strike the Hour. Each Hour adds a new rule.';
+        }),
+        para(function () { return 'Striking is a button and never happens by itself. It does not Awaken you.'; }),
+        head('What goes back, and what stays'),
+        para(function () {
+          return 'Goes back: the Sparks you hold, every wheel (levels and multipliers) and your Strokes' + (struck(s, TB.QUARTER_HOUR) ? ', and the swing count for the Bells' : '') + '.';
+        }),
+        para(function () {
+          var kept = ['every creature', 'all the Sparks you have ever struck (the ' + oneByEff(B.CREATURES, 'sparks').name + '\'s bonus)', 'Dreams', 'Journeys', 'your body and the run you are in', 'your Chimes'];
+          if (struck(s, TB.PEND_HOUR)) kept.push('the Pendulum');
+          if (struck(s, TB.SLOT_HOURS[0])) kept.push('your Complications and their wear');
+          if (struck(s, TB.PEAL_HOUR)) kept.push('your best Peal');
+          return 'Stays: ' + joinAnd(kept) + '.';
+        }),
+        head('Chimes'),
+        para(function () {
+          return 'A Strike pays Chimes: the Hour\'s base × (your Strokes ÷ the mark) to the power ' + F(TB.OVERSHOOT_POW) +
+            (struck(s, TB.PEAL_HOUR) ? ' × your Peal bonus' : '') + ', rounded down. Going past the mark adds a little.';
+        }),
+        para(function () { return building() || SKIP; }),
+        list(function () {
+          return TB.HOURS.slice(0, TB.HOURS_BUILT).filter(function (h, i) { return i < hourNo(s); }).map(function (h) { return h.roman + '. ' + h.name + ': ' + h.desc; });
+        }),
+        now([
+          ['Hours struck', function () { return hourNo(s) + ' of the ' + TB.HOURS_BUILT + ' built so far'; }],
+          ['This Hour', function () {
+            if (!towerOpen(s)) return SKIP;
+            var h = T.hourDef(s);
+            if (hourNo(s) >= TB.HOURS_BUILT || !h) return building();
+            return h.roman + '. ' + h.name + ', struck at ' + F(T.hourAt(s)) + ' Strokes';
+          }],
+          ['Your Strokes', function () { return F(s.tower.strokes); }],
+          ['Minute hand', function () { return hourNo(s) >= TB.HOURS_BUILT ? SKIP : PCT(T.progress(s)) + ' of the way'; }],
+          ['A Strike now pays', function () {
+            if (hourNo(s) >= TB.HOURS_BUILT) return SKIP;
+            return T.canStrike(s) ? chimesText(T.chimeGain(s)) : 'nothing yet: the mark is not reached';
+          }],
+          ['A Strike would take', function () {
+            if (hourNo(s) >= TB.HOURS_BUILT) return SKIP;
+            var n = wheelLevels(s);
+            return FI(s.res.sparks) + ' Sparks, ' + FI(n) + (n === 1 ? ' wheel level' : ' wheel levels') + ' and your Strokes';
+          }],
+          ['Chimes you hold', function () { return FI(s.res.chimes); }]
+        ])
+      ];
+    }, LOCK.tower);
+
+  topic('pendulum', 'tower', 'The Pendulum: when does the tower Awaken by itself?', function (s) { return struck(s, TB.PEND_HOUR); },
+    function (s) {
+      var T = TW(), L = LAY();
+      var limit = function () { return F(BN.pow10(B.CAP_E)); };
+      var lenDef = function (id) { var d = TB.LENGTHS.filter(function (l) { return l.id === id; })[0]; if (!d) throw new Error('no length ' + id); return d; };
+      return [
+        para(function () {
+          return 'The Pendulum Awakens for you. It is a switch, off until you turn it on, and a length. A swing it makes is a real Awaken: it wipes and pays like one you make by hand. It never fires inside a Dream' +
+            (struck(s, TB.PEAL_HOUR) ? ', Journey or Peal' : ' or Journey') + '.';
+        }),
+        para(function () { return 'Turning it on also switches auto-Rewind and auto-Overhaul on. You can switch either off again.'; }),
+        head('The lengths'),
+        list(function () {
+          return TB.LENGTHS.map(function (l) {
+            return l.name + ': swings once Awaken is ready, at least ' + DUR(l.secs) + ' after the last' + (l.past > 0
+              ? ' and with the Ticks earned this Awakening ' + F(l.past) + ' powers of ten past ' + limit() + '.' : '.');
+          });
+        }),
+        para(function () { return 'A longer length makes fewer swings, each wider and deeper, and pays fewer Sparks a minute. Change the length whenever you like.'; }),
+        para(function () {
+          return 'No length can hang: if the Ticks earned gain less than ' + F(TB.STALL_ORDERS) + (TB.STALL_ORDERS === 1 ? ' power of ten in ' : ' powers of ten in ') +
+            DUR(TB.STALL_SECS) + ', it swings as soon as Awaken is ready.';
+        }),
+        para(function () {
+          var keys = TB.PEND_EFF.map(function (e) { return e[0]; }), what = [];
+          if (keys.indexOf('autoRewind') >= 0) what.push('auto-Rewind');
+          if (keys.indexOf('autoOverhaul') >= 0) what.push('auto-Overhaul');
+          return what.length ? 'From this Hour on, ' + joinAnd(what) + ' no longer wait for Reach, so a new Awakening climbs without you. Their switches still work.' : SKIP;
+        }),
+        now([
+          ['Switch', function () { return s.tower.pend.on ? 'on' : 'off'; }],
+          ['Length', function () { return lenDef(s.tower.pend.len).name; }],
+          ['It swings at', function () {
+            return (lenDef(s.tower.pend.len).past > 0 ? F(BN.pow10(T.pendulum(s).targetE)) + ' Ticks earned this Awakening, after ' : 'the limit, after ') + DUR(lenDef(s.tower.pend.len).secs);
+          }],
+          ['To run without you', function () { return T.pendulum(s).hands || 'nothing more is needed'; }],
+          ['Ticks earned this Awakening', function () { return F(s.tot.ticksAwaken); }],
+          ['Next swing', function () {
+            var c = chal(s);
+            if (c) return 'none while ' + c + ' is underway';
+            if (!s.tower.pend.on) return L.canAwaken(s) ? 'by hand: Awaken is ready' : 'by hand';
+            var eta = T.pendulum(s).etaText;
+            return eta ? 'in about ' + eta : 'still climbing';
+          }]
+        ])
+      ];
+    }, LOCK.tower);
+
+  topic('complications', 'tower', 'Complications: what do they do, and what does swapping cost?', function (s) { return struck(s, TB.SLOT_HOURS[0]); },
+    function (s) {
+      var T = TW();
+      return [
+        para(function () {
+          return 'A Complication is a mechanism you mount in a slot, to change how the whole game runs. Buy each once with Chimes and it is yours for good.';
+        }),
+        para(function () { return 'Mount, take out and swap whenever you like. It costs nothing, there is no wait, and nothing resets.'; }),
+        para(function () {
+          return 'Wear-in: a Complication wears in while it is mounted, fully after ' + DUR(TB.WEAR_SECS) + ' of play. Its strength goes from ' + RPCT(TB.WEAR_MIN) +
+            ' new to ' + RPCT(1) + ' worn in. Wear is never lost, also while it is out of the slot. A drawback is the same at any wear.';
+        }),
+        list(function () {
+          return TB.COMPS.map(function (c) { return c.name + ' (' + chimesText(c.cost) + '): ' + c.desc + (c.drawback ? ' ' + c.drawback : ''); });
+        }),
+        head('At full strength'),
+        list(function () {
+          var tour = compDef('tourbillon'), fus = compDef('fusee'), rep = compDef('repeater'), moon = compDef('moonphase');
+          return [
+            tour.name + ': ' + RPCT(compEff(tour, 'owShare', 1, s)) + ' of Overwind\'s push, all the time.',
+            fus.name + ': the carried Ticks are the last Awakening\'s Ticks to the power ' + F(compEff(fus, 'carry', 1, s)) + ', never past ' + F(BN.pow10(TB.CARRY_CAP_E)) + ', and swings are ' + X(compEff(fus, 'arc', 1, s)) + ' as wide.',
+            rep.name + ': Blueprints ' + X(compEff(rep, 'blueprints', 1, s)) + ', Sparks ' + X(compEff(rep, 'sparks', 1, s)) + ', Cogs ' + X(compEff(rep, 'cogs', 1, s)) + '.',
+            moon.name + ': over ' + F(TB.MOON_SWINGS) + ' swings, Strokes rise from ' + X(1) + ' to ' + X(1 + TB.MOON_AMP) + ' and fall again. A swing narrower than ' + RPCT(1) + ' turns the moon by only that much.'
+          ];
+        }),
+        now([
+          ['Chimes you hold', function () { return FI(s.res.chimes); }],
+          ['Slots', function () {
+            var n = T.slotsOpen(s), names = [];
+            for (var k = 0; k < n; k++) names.push(s.tower.slots[k] ? compDef(s.tower.slots[k]).name : 'empty');
+            return names.join(', ') || 'none yet';
+          }]
+        ].concat(TB.COMPS.map(function (c) {
+          return [c.name, function () {
+            var st = s.tower.comps[c.id];
+            if (!st || !st.own) return 'not bought: ' + chimesText(c.cost);
+            var worn = 'worn in ' + PCT(st.wear) + ', strength ' + PCT(T.strength(s, c.id));
+            return (T.mounted(s, c.id) ? 'mounted, ' : 'not mounted, ') + worn + compNow(c, T.strength(s, c.id), s);
+          }];
+        })).concat([
+          [compDef('moonphase').name + ' next swing', function () { return T.mounted(s, 'moonphase') ? X(T.moon(s).mult) : SKIP; }]
+        ]))
+      ];
+    }, LOCK.tower);
+
+  topic('bells', 'tower', hourName(TB.QUARTER_HOUR) + ': which swings count more?', function (s) { return struck(s, TB.QUARTER_HOUR); },
+    function (s) {
+      var T = TW();
+      return [
+        para(function () {
+          return 'Every ' + ord(TB.QUARTER_EVERY) + ' swing counts ' + X(TB.QUARTER_MULT) + ' in Strokes. The pips on the dial show how close the next one is.';
+        }),
+        para(function () {
+          return 'The extra is worked out on the average width of the ' + F(TB.QUARTER_EVERY) + ' swings, so saving one wide swing for the Bells gains nothing, and a narrow one there loses nothing.';
+        }),
+        para(function () { return 'Swings count from the last Strike, so striking an Hour starts the count again. It does not matter whether you or the Pendulum made the swing.'; }),
+        now([
+          ['Swings since the last Strike', function () { return FI(s.tower.swings); }],
+          ['Pips lit', function () { return T.quarter(s).pos + ' of ' + TB.QUARTER_EVERY; }],
+          ['The next swing', function () {
+            var q = T.quarter(s);
+            return q.next ? 'counts ' + X(TB.QUARTER_MULT) : 'counts as usual; ' + X(TB.QUARTER_MULT) + ' lands on the ' + ord(TB.QUARTER_EVERY - q.pos) + ' swing from now';
+          }]
+        ])
+      ];
+    }, LOCK.tower);
+
+  topic('peals', 'tower', hourName(TB.PEAL_HOUR) + ': how does a Peal work?', function (s) { return struck(s, TB.PEAL_HOUR); },
+    function (s) {
+      var T = TW();
+      var def = function (id) { var d = TB.CHANGES.filter(function (c) { return c.id === id; })[0]; if (!d) throw new Error('no change ' + id); return d; };
+      return [
+        para(function () {
+          return 'A change is a rule with a weight. Choose any ' + TB.PEAL_MIN + ' or more and ring a Peal with all of them at once. Starting and leaving each wipe the run as a Dream does: no Sparks, and no swing.';
+        }),
+        para(function () { return 'There is no goal and no way to fail. Ring out whenever you like.'; }),
+        rule(function () { return 'Score = total weight × powers of ten in the Ticks earned in the Peal'; }),
+        para(function () {
+          return 'Only your best score counts. It multiplies the Chimes of every later Strike by one plus (best ÷ ' + F(TB.PEAL_DIV) + ') to the power ' + F(TB.PEAL_POW) +
+            '. A worse Peal changes nothing.';
+        }),
+        list(function () { return TB.CHANGES.map(function (c) { return c.name + ' (weight ' + F(c.weight) + '): ' + c.desc; }); }),
+        now([
+          ['Best score', function () { return F(s.tower.peal.best); }],
+          ['Your bonus', function () { return 'Chimes ' + X(T.pealBonus(s)); }],
+          ['Ringing', function () {
+            var a = ringing(s);
+            return a ? a.map(function (id) { return def(id).name; }).join(', ') : 'no Peal';
+          }],
+          ['Score now', function () { return ringing(s) ? F(T.pealScore(s)) : SKIP; }],
+          ['Ring out now for', function () {
+            if (!ringing(s)) return SKIP;
+            var sc = T.pealScore(s);
+            return 'Chimes ' + X(T.pealBonus(s, Math.max(sc, s.tower.peal.best))) + (sc > s.tower.peal.best ? '' : ' (no change)');
+          }]
+        ])
+      ];
+    }, LOCK.tower);
 
   /* ---------------------------------------------------------------- Reading the game */
   topic('away', 'reading', 'What happens while the game is closed?',
@@ -1256,6 +1539,7 @@
             : 'Until the Ratchet Pawl is fitted, your hold on the mainspring is what turns the Heart Gear, so being away earns nothing.';
           if (anyAuto()) t += ' Automation keeps working, resets included, and the card counts the Rewinds' + (tabOpen(s, 'automaton') ? ' and Overhauls' : '') + ' it made.';
           if (knows(s, 'lungs')) t += ' ' + partOf('lungs').resName + ' keeps filling; a warp left on keeps burning it and, when the tank runs dry, switches off' + (knows(s, 'rarm') ? ' (or, with the Governor, drops to the sustained step)' : '') + '.';
+          if (struck(s, TB.PEND_HOUR) && s.tower.pend.on && !chal(s)) t += ' The Pendulum keeps swinging the tower.';
           if (chalKind(s)) t += ' A ' + (chalKind(s) === 'dream' ? 'Dream' : 'Journey') + ' left running can be finished while you are away.';
           if (s.counts.golden >= 1) t += ' No Golden Cog appears and its wait does not run, but gifts already running keep counting down.';
           return t;

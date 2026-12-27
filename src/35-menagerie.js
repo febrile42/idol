@@ -1,6 +1,6 @@
 /* idol — Menagerie tab. Lane: panel-menagerie. CONTRACT section 8 ("Shell": panels) and section 6 (creature / dream / awaken actions).
    The endgame showcase: the Awaken card, six clockwork creatures drawn procedurally on their own canvases, the eight Dreams,
-   the ring to Lucid, and two locked doors that tease what lies beyond.
+   the ring to Lucid, and two doors beyond it: the Clocktower's (opens at Lucid) and the Orrery's (sealed).
    Registers I.ui.panels.menagerie = { mount, update, onShow, onHide }.
    Also exports I.menagerie = { ids, draw(id, ctx, w, h, t, o), stats } so other lanes (cinematics, dev tools) can draw a creature.
    Nothing here touches the DOM until mount(). Animation runs only while the tab is shown, the page is visible and the canvas is on screen. */
@@ -893,7 +893,7 @@
     }
   }
 
-  function paintDoor(c, id, t, rattle) {
+  function paintDoor(c, id, t, rattle, open) {
     var clock = id === 'clocktower';
     var acc = clock ? '255,196,104' : '130,214,255';
     var i, k, x, y;
@@ -959,8 +959,12 @@
     sl.addColorStop(0, 'rgba(' + acc + ',.0)'); sl.addColorStop(0.5, 'rgba(255,248,226,' + (0.9 * fl).toFixed(3) + ')'); sl.addColorStop(1, 'rgba(' + acc + ',.9)');
     c.fillStyle = sl; c.fillRect(159.2, 14, 1.6, DH - 14);
     /* hasp across both leaves */
-    plate(c, [118, 62, 160, 60.5, 202, 62, 202, 69, 160, 70.5, 118, 69], F.brassV, { bb: { x0: 118, y0: 60, x1: 202, y1: 71 }, bevel: 1.4 });
-    for (i = 0; i < 5; i++) { rivet(c, 126 + i * 5, 65.5, 1.3); rivet(c, 194 - i * 5, 65.5, 1.3); }
+    if (open) {                                                    // Lucid: no hasp, and the light pours out between the leaves
+      var og = c.createLinearGradient(140, 0, 180, 0);
+      og.addColorStop(0, 'rgba(' + acc + ',0)'); og.addColorStop(0.5, 'rgba(255,244,212,' + (0.85 * fl).toFixed(3) + ')'); og.addColorStop(1, 'rgba(' + acc + ',0)');
+      c.fillStyle = og; c.fillRect(140, 14, 40, DH - 14);
+    } else plate(c, [118, 62, 160, 60.5, 202, 62, 202, 69, 160, 70.5, 118, 69], F.brassV, { bb: { x0: 118, y0: 60, x1: 202, y1: 71 }, bevel: 1.4 });
+    if (!open) for (i = 0; i < 5; i++) { rivet(c, 126 + i * 5, 65.5, 1.3); rivet(c, 194 - i * 5, 65.5, 1.3); }
     c.restore();
     /* drifting motes, leaking from the seam and rising off the floor */
     for (i = 0; i < (REDUCED ? 5 : 20); i++) {
@@ -1086,7 +1090,7 @@
     it.k = it.cw / (it.kind === 'door' ? DW : W);
     I.menagerie.stats.draws++;
     c.setTransform(it.dpr * it.k, 0, 0, it.dpr * it.k, 0, 0);
-    if (it.kind === 'door') paintDoor(c, it.id, t, it.rattle);
+    if (it.kind === 'door') paintDoor(c, it.id, t, it.rattle, it.open);
     else if (it.kind === 'sil') {
       backdrop(c, 0, { plinth: ART[it.id].plinth !== false, tint: ART[it.id].tint, motes: false });
       c.setTransform(1, 0, 0, 1, 0, 0);
@@ -1344,16 +1348,51 @@
       d.querySelector('.mg-hint').textContent = def.hint;
       d.querySelector('.mg-reqline span').textContent = def.req;
       var it = addItem(d.querySelector('canvas'), 'door', def.id);
-      var lock = d.querySelector('.mg-lock');
+      var o = { node: d, item: it, def: def, hint: d.querySelector('.mg-hint'), req: d.querySelector('.mg-reqline') };
+      if (def.id === 'clocktower') buildTowerDoor(o);
+      var lock = o.lock = d.querySelector('.mg-lock');
       lock.addEventListener('click', function () {
         lock.classList.remove('is-rattle'); void lock.offsetWidth; lock.classList.add('is-rattle');
         it.rattleAt = nowSec(); it.rattle = 1; it.dirty = true;
         toast('Not yet.', 'warn'); emitUi('deny'); haptic('tap');
       });
       wrap.appendChild(d);
-      return { node: d, item: it, def: def };
+      return o;
     });
     return wrap;
+  }
+
+  /* The Clocktower's door: one lamp per Dream, in menu order, lit when it is cleared. Lucid takes the padlock off and the
+     whole door becomes the way to the tab. */
+  function buildTowerDoor(o) {
+    var row = el('div', 'mg-lamps'), dr = B.DREAMS || [];
+    row.setAttribute('role', 'img');
+    o.lamps = dr.map(function (def) { var l = el('i', 'mg-lamp'); l.title = def.name; row.appendChild(l); return l; });
+    o.row = row;
+    o.node.querySelector('.mg-door-t').insertBefore(row, o.req);
+    o.go = el('button', 'mg-door-go');
+    o.go.type = 'button'; o.go.hidden = true;
+    o.go.setAttribute('aria-label', 'Go to the Clocktower');
+    o.go.addEventListener('click', function () { if (ui.go) ui.go('tower'); });
+    o.node.appendChild(o.go);
+  }
+  function updateDoors(s) {
+    P.doors.forEach(function (o) {
+      if (!o.lamps) return;
+      var done = 0, open = !!(ui.tabState && ui.tabState('tower'));
+      (B.DREAMS || []).forEach(function (def, i) {
+        var on = !!(s.lucid || (s.dreams && s.dreams.done && s.dreams.done[def.id]));
+        if (on) done++;
+        setCls(o.lamps[i], 'is-on', on);
+      });
+      setAttr(o.row, 'aria-label', done + ' of ' + o.lamps.length + ' lamps lit');
+      setCls(o.node, 'is-open', open);
+      setHidden(o.lock, open); setHidden(o.go, !open);
+      if (o.item.open !== open) { o.item.open = open; o.item.dirty = true; }
+      setText(o.hint, open ? 'The lamps are lit and the door stands open.' : 'One lamp for each Dream you clear. When all ' + o.lamps.length + ' burn, the door opens.');
+      setText(o.req.querySelector('span'), open ? 'Go to the Clocktower' : done + ' of ' + o.lamps.length + ' lamps lit');
+      if (o.req._open !== open) { o.req._open = open; o.req.querySelector('.ico').style.display = open ? 'none' : ''; }
+    });
   }
 
   function buildLocked(P) {
@@ -1547,6 +1586,7 @@
       updateAwaken(s);
       updateCases(s);
       updateDreams(s);
+      updateDoors(s);
     } catch (e) { errOnce('update', e); }
   }
 

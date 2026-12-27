@@ -186,7 +186,7 @@ section('state, bus, registries, clone');
   ok(s.trains.main.length === B.GEARS.length && s.trains.main[0].lvl === 1 && s.trains.main[1].lvl === 0, 'main train');
   Object.keys(B.TRAINS).forEach(id => ok(s.trains[id].length === B.TRAINS[id].length && s.trains[id][0].lvl === 0, 'train ' + id));
   ok(s.res.ticks.isZero() && s.trains.main[0].mult.eq(1), 'resources and mult');
-  ok(JSON.stringify(Object.keys(s.res)) === '["ticks","cogs","blueprints","sparks","pulse","steam","grip","reach","miles","thought"]', 'res keys');
+  ok(JSON.stringify(Object.keys(s.res)) === '["ticks","cogs","blueprints","sparks","pulse","steam","grip","reach","miles","thought","chimes"]', 'res keys');
   ok(s.golden.next === 150 && s.buyMode === 1 && s.dev.speed === 1 && s.auto.rewind.value === 2, 'misc defaults');
   assertSane(s, 'fresh state');
   const s2 = I.newState(1234);

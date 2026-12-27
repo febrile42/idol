@@ -72,6 +72,7 @@
     if (done) return { def: def, done: true, locked: null };
     var why = unlockReason(s, kind, def);
     if (why) return { def: def, done: false, locked: why };
+    if (s.lucid && s.tower && s.tower.peal.active) return { def: def, done: false, locked: 'Ring out of your Peal first' };
     var act = challenge.active(s);
     if (act) {
       if (act.kind === kind && act.def.id === def.id) return { def: def, done: false, locked: 'Underway' };
@@ -286,7 +287,8 @@
       }
       return;
     }
-    var freq = I.mods(s).goldFreq;
+    var M = I.mods(s), freq = M.goldFreq;
+    if (M.noGolden) return;                           // the Tourbillon: the countdown waits where it is
     g.next -= dt * (freq > 0 ? freq : 1);
     if (g.next <= 0) {
       g.next = 0;

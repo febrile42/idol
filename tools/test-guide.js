@@ -12,7 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const src = n => path.join(__dirname, '..', 'src', n);
-['00-bignum.js', '01-format.js', '02-balance.js', '03-state.js', '04-sim.js', '05-layers.js', '06-body.js', '07-endgame.js', '38-guide-content.js']
+['00-bignum.js', '01-format.js', '02-balance.js', '03-state.js', '04-sim.js', '05-layers.js', '06-body.js', '07-endgame.js', '08-tower.js', '38-guide-content.js']
   .forEach(f => require(src(f)));
 const I = globalThis.IDOL;
 const BN = I.BN, B = I.BAL, L = I.layers, GD = I.GUIDE;
@@ -192,7 +192,42 @@ C.walked = (() => {
   return s;
 })();
 
-const LADDER = ['fresh', 'pawl', 'mid', 'rewound', 'parts', 'awoken', 'lucid'];
+/* the Clocktower's ladder: each state is one more Hour struck, by real actions (Strokes are handed over, as Ticks are above) */
+const TB = B.TOWER;
+function strikeOnce(s) { s.tower.strokes = BN.from(TB.HOURS[s.tower.hour].at).mul(1.5); I.dirty(s); act(s, { k: 'strike' }); }
+S.tower1 = (() => {
+  const s = copy(S.lucid);
+  give(s, 'sparks', 1e9);
+  act(s, { k: 'towerWheel', i: 0, n: TB.WHEEL_UNLOCK_LVL });
+  act(s, { k: 'towerWheel', i: 1, n: 1 });
+  strikeOnce(s);
+  give(s, 'sparks', 1e9);
+  act(s, { k: 'towerWheel', i: 0, n: 2 });
+  act(s, { k: 'pendSet', on: true, len: TB.LENGTHS[1].id });
+  return s;
+})();
+S.tower2 = (() => {
+  const s = copy(S.tower1);
+  strikeOnce(s);
+  give(s, 'chimes', 1000);
+  ['moonphase', 'tourbillon'].forEach(id => act(s, { k: 'compBuy', id }));
+  act(s, { k: 'compMount', id: 'moonphase', slot: 0 });
+  run(s, 30);
+  return s;
+})();
+S.tower3 = (() => { const s = copy(S.tower2); strikeOnce(s); give(s, 'sparks', 1e9); act(s, { k: 'towerWheel', i: 0, n: 2 }); return s; })();
+S.tower4 = (() => { const s = copy(S.tower3); strikeOnce(s); return s; })();
+C.tourbillon = (() => { const s = copy(S.tower2); act(s, { k: 'compMount', id: 'tourbillon', slot: 0 }); run(s, 5); return s; })();
+C.ringing = (() => {
+  const s = copy(S.tower4);
+  act(s, { k: 'pealStart', changes: TB.CHANGES.slice(0, TB.PEAL_MIN).map(c => c.id) });
+  buildTo(s, 2);
+  buyTo(s, 0, 12);
+  run(s, 10);
+  return s;
+})();
+const TOWER_IDS = ['swings', 'strike', 'pendulum', 'complications', 'bells', 'peals'];
+const LADDER = ['fresh', 'pawl', 'mid', 'rewound', 'parts', 'awoken', 'lucid', 'tower1', 'tower2', 'tower3', 'tower4'];
 const ALL = Object.assign({}, S, C);
 
 /* ---------------------------------------------------------------- rendering */
@@ -269,7 +304,7 @@ section('ids, groups, size');
 {
   const ids = GD.topics.map(t => t.id);
   eq(new Set(ids).size, ids.length, 'topic ids are unique');
-  ok(ids.length >= 12 && ids.length <= 18, '12 to 18 topics (' + ids.length + ')');
+  ok(ids.length >= 12 && ids.length <= 24, '12 to 24 topics (' + ids.length + ')');
   const gids = GD.groups;
   ok(gids.every(g => typeof g === 'string' && g.length > 2), 'groups are display titles');
   ok(GD.topics.every(t => gids.indexOf(t.group) >= 0), 'every topic is in a known group');
@@ -295,9 +330,13 @@ section('unlock gating');
     mid: ['away', 'buttons', 'cascade', 'gains', 'levels', 'overwind', 'reading', 'temper'],
     rewound: ['away', 'buttons', 'cascade', 'gains', 'levels', 'overwind', 'reading', 'rewind', 'temper', 'workshop'],
     parts: ['auto-overhaul', 'away', 'body', 'buttons', 'cascade', 'gains', 'levels', 'limbs', 'lungs', 'overhaul', 'overwind', 'reading', 'rewind', 'temper', 'workshop'],
-    awoken: GD.topics.map(t => t.id).sort(),
-    lucid: GD.topics.map(t => t.id).sort()
+    awoken: GD.topics.map(t => t.id).filter(id => TOWER_IDS.indexOf(id) < 0)
   };
+  EXPECT.lucid = EXPECT.awoken.concat(TOWER_IDS.slice(0, 2));
+  EXPECT.tower1 = EXPECT.lucid.concat(['pendulum']);
+  EXPECT.tower2 = EXPECT.tower1.concat(['complications']);
+  EXPECT.tower3 = EXPECT.tower2.concat(['bells']);
+  EXPECT.tower4 = EXPECT.tower3.concat(['peals']);
   LADDER.forEach(k => eq(JSON.stringify(openIn(k)), JSON.stringify(EXPECT[k].slice().sort()), k + ': open topics'));
   for (let n = 1; n < LADDER.length; n++) {
     const a = openIn(LADDER[n - 1]), b = openIn(LADDER[n]);
@@ -340,15 +379,21 @@ section('unlock gating');
   const W = x => new RegExp('\\b' + x);
   const EARLY = [/(?<!Golden )\bCogs?\b/, W('Workshop'), W('Masterwork'), W('Overhaul'), W('Blueprint'), W('Steam'), W(B.PARTS[1].name), W('Journey'), W('Reach'), W('Grip'), W('Miles')];
   const LATE = [W('Spark'), W('Dream'), W('Lucid'), W('Awaken'), W('Menagerie'), W('Moth'), W('Beetle'), W('Owl'), W('Fox'), W('Hare'), W('Whale'), W('Vertebra'), W('Thought'), W('Mind'), W('star rank')];
+  const HOURWORDS = [W('Pendulum'), W('Complication'), W('Bells\\b'), W('Peal')];
+  /* "Bell Cams" is the Movement, not the Hour */
+  HOURWORDS[2] = /\bBells\b(?! Cam)/;
   const FORBID = {
     fresh: EARLY.concat(LATE), pawl: EARLY.concat(LATE), mid: EARLY.concat(LATE),
     rewound: EARLY.slice(4).concat(LATE),       // the strip itself names the Overhaul after the first Rewind
-    parts: LATE,
-    awoken: [], lucid: []
+    parts: LATE.concat([W('Clocktower')]),
+    /* the tower's words, each held back until its Hour */
+    awoken: [W('Chime'), W('Stroke'), W('swing')].concat(HOURWORDS),
+    lucid: HOURWORDS, tower1: HOURWORDS.slice(1), tower2: HOURWORDS.slice(2), tower3: HOURWORDS.slice(3), tower4: []
   };
   LADDER.forEach(k => GD.topics.forEach(t => {
     if (!R[k][t.id].unlocked) return;
-    const all = [t.titleOf(ALL[k])].concat(R[k][t.id].body.map(b => blockTexts(b).join(' ')));
+    /* the dial shows the name of the Hour being climbed to, so the Strike card may say it */
+    const all = [t.titleOf(ALL[k])].concat(R[k][t.id].body.map(b => blockTexts(b.now ? { now: b.now.filter(r => r[0] !== 'This Hour') } : b).join(' ')));
     FORBID[k].forEach(re => all.forEach(x => ok(!re.test(x), k + '/' + t.id + ': ' + re + ' in "' + x + '"')));
   }));
   /* a locked entry shows only its locked title and its "Opens when" line: they name nothing the player cannot already see on a
@@ -360,7 +405,7 @@ section('unlock gating');
     ok(typeof t.lockedTitle === 'string' && t.lockedTitle.length > 2 && typeof t.why === 'string', t.id + ': has a locked title and an opens-when line');
     if (t.unlocked(S.fresh)) return;
     ok(t.lockedTitle !== t.title, t.id + ': a locked entry does not show the question');
-    LOCKSCAN.forEach(re => ok(!re.test(t.lockedTitle) && !re.test(t.why), t.id + ': locked entry names ' + re + ' ("' + t.lockedTitle + '" / "' + t.why + '")'));
+    LOCKSCAN.concat([W('Clocktower'), W('Hour'), W('Chime')]).forEach(re => ok(!re.test(t.lockedTitle) && !re.test(t.why), t.id + ': locked entry names ' + re + ' ("' + t.lockedTitle + '" / "' + t.why + '")'));
   });
   /* topics that share a locked title share one entry, so they must not disagree about the layer */
   ok(new Set(GD.topics.filter(t => !t.unlocked(S.fresh)).map(t => t.lockedTitle)).size <= 8, 'locked entries fold into a few lines');
@@ -629,7 +674,7 @@ section('v0.4.1 review fixes: each statement checked against the game');
     const s = ALL[k];
     if (!s.pawl) return;
     const M = I.mods(s), h = s.trains.main[0];
-    const ow = (!M.noOverwind && s.overwind.active > 0) ? B.OVERWIND.mult * M.owPow : 1;
+    const ow = M.noOverwind ? 1 : s.overwind.active > 0 ? B.OVERWIND.mult * M.owPow : 1 + (B.OVERWIND.mult * M.owPow - 1) * M.owShare;
     const oil = (M.noOil || M.noGlobals || !s.globals.oil) ? 1 : Math.pow(B.GLOBALS.oil.per + M.oilBase, s.globals.oil);
     const parts = BN.from(B.GEARS[0].baseSpeed * h.lvl).mul(h.teeth.add(1).pow(B.TEETH_EXP)).mul(oil).mul(M.speed).mul(M.speedRule).mul(ow).mul(sim.timeMul(s, 'main'));
     const whole = sim.speed(s, 'main', 0).mul(sim.timeMul(s, 'main'));
@@ -675,6 +720,90 @@ section('v0.4.1 review fixes: each statement checked against the game');
 }
 
 /* ====================================================================== */
+section('the Clocktower');
+{
+  const T = I.tower, F = x => I.fmt(x), X = x => '×' + I.fmt(x), FI = x => I.fmt(x, { int: true });
+  const tx = (k, id) => textOf(R[k], id);
+  const topic = id => GD.topics.find(t => t.id === id);
+  eq(topic('strike').whyOf(S.fresh), 'Opens later in the Menagerie.', 'a locked tower entry names only the Menagerie before Lucid');
+  ok(topic('bells').whyOf(S.lucid).indexOf('Clocktower') >= 0, 'once Lucid it says where the Hours are struck');
+  ok(tx('awoken', 'dreams').indexOf('a lamp for each Dream') >= 0 && tx('lucid', 'dreams').indexOf('The Clocktower is open') >= 0, 'the Dreams topic points at the Clocktower');
+  ok(!Object.keys(ALL).some(k => /Clocktower[^.]*(not built|future expansion)/i.test(tx(k, 'dreams'))), 'no topic calls the Clocktower unbuilt');
+  ['tower1', 'tower2', 'tower4'].forEach(k => {
+    const s = ALL[k], r = R[k];
+    eq(rowOf(r, 'swings', 'A swing now would add'), F(T.swingPreview(s)) + ' Strokes', k + ': swing row is I.tower.swingPreview');
+    eq(rowOf(r, 'swings', TB.WHEELS[0].name), 'level ' + s.tower.wheels[0].lvl + ', multiplier ' + X(s.tower.wheels[0].mult) + '; next level ' + FI(T.wheelCost(s, 0, 1)) + ' Sparks', k + ': wheel row');
+    eq(rowOf(r, 'strike', 'Chimes you hold'), FI(s.res.chimes), k + ': Chimes row');
+  });
+  {
+    const s = copy(S.tower1);
+    s.tower.strokes = BN.from(TB.HOURS[1].at).mul(3); I.dirty(s);
+    const v = rowOf(render(s), 'strike', 'A Strike now pays');
+    ok(v.indexOf(FI(T.chimeGain(s))) === 0, 'the Strike row is I.tower.chimeGain: ' + v);
+    const c = copy(s); c.res.chimes = BN.ZERO; act(c, { k: 'strike' });
+    ok(c.res.sparks.isZero() && c.tower.strokes.isZero() && c.tower.wheels.every(w => w.lvl === 0) && c.tower.swings === 0, 'a Strike takes Sparks held, wheels, Strokes and the swing count');
+    eq(JSON.stringify(c.creatures), JSON.stringify(s.creatures), 'a Strike keeps every creature');
+    ok(c.tot.sparks.eq(s.tot.sparks) && c.built === s.built && c.res.ticks.eq(s.res.ticks), 'a Strike keeps the Sparks ever struck, the body and the run');
+  }
+  /* after the last built Hour: said plainly, nothing offered as a target */
+  ok(tx('tower4', 'strike').indexOf('Hour ' + TB.HOURS[TB.HOURS_BUILT].roman + ' onward is still being built.') >= 0, 'the Strike topic says what is not built');
+  eq(rowOf(R.tower4, 'strike', 'This Hour'), 'Hour ' + TB.HOURS[TB.HOURS_BUILT].roman + ' onward is still being built.', 'no unbuilt target');
+  ok(rowOf(R.tower4, 'strike', 'Minute hand') === undefined && rowOf(R.tower4, 'strike', 'A Strike now pays') === undefined, 'no progress toward an unbuilt Hour');
+  Object.keys(ALL).forEach(k => TB.HOURS.slice(TB.HOURS_BUILT).forEach(h => ok(R[k].strike.body.every(b => blockTexts(b).join(' ').indexOf(h.name) < 0), k + ': unbuilt Hour ' + h.roman + ' is not named')));
+  /* Pendulum */
+  eq(rowOf(R.tower1, 'pendulum', 'Switch'), 'on', 'Pendulum switch row');
+  eq(rowOf(R.tower1, 'pendulum', 'Length'), TB.LENGTHS[1].name, 'Pendulum length row');
+  eq(rowOf(R.tower1, 'pendulum', 'It swings at'), F(BN.pow10(B.CAP_E + TB.LENGTHS[1].past)) + ' Ticks earned this Awakening, after ' + (m => m)('1 minute 30 seconds'), 'the swing mark is the limit plus the length');
+  {
+    /* the length is measured in Ticks earned, with Awaken ready; the stall clock is held fresh */
+    const tryAt = d => {
+      const s = copy(S.tower1);
+      buildTo(s, B.PARTS.length);
+      s.res.ticks = BN.pow10(B.CAP_E + 1); s.tot.ticksAwaken = BN.pow10(B.CAP_E + TB.LENGTHS[1].past + d);
+      s.time.awaken = Math.max(s.time.awaken, TB.LENGTHS[1].secs);
+      s.tower.pend.bestT = s.time.awaken; s.tower.pend.bestE = s.tot.ticksAwaken.log10(); I.dirty(s);
+      return quiet(() => T.pendTry(s));
+    };
+    ok(!tryAt(-1) && tryAt(1), 'the Pendulum swings on Ticks earned this Awakening, past the length\'s mark');
+  }
+  ok(tx('tower1', 'away').indexOf('Pendulum keeps swinging') >= 0 && tx('ringing', 'away').indexOf('Pendulum keeps swinging') < 0, 'away: the Pendulum swings outside challenges only');
+  {
+    const s = copy(S.tower1), n = s.tower.swingsTotal;
+    /* what a real player brings to the tower: every creature, the Journeys walked and most of a Mind (this state was only handed Lucid) */
+    B.CREATURES.forEach(c => { s.creatures[c.id] = true; });
+    B.JOURNEYS.forEach(j => { s.journeys.done[j.id] = true; });
+    B.MIND.forEach(m => { s.mind[m.id] = true; });
+    I.dirty(s);
+    s._offline = true; run(s, 3600); delete s._offline;
+    ok(s.tower.swingsTotal > n, 'the Pendulum does swing in a muted offline-style run (' + n + ' -> ' + s.tower.swingsTotal + ')');
+  }
+  /* Complications */
+  eq(rowOf(R.tower2, 'complications', 'Slots'), 'Moonphase', 'slot row');
+  eq(rowOf(R.tower2, 'complications', 'Moonphase next swing'), X(T.moon(S.tower2).mult), 'moon row is I.tower.moon');
+  ok(rowOf(R.tower2, 'complications', 'Tourbillon').indexOf('not mounted') === 0, 'an owned, unmounted Complication');
+  ok(rowOf(R.tower2, 'complications', 'Fusee').indexOf('not bought') === 0, 'an unbought Complication shows its price');
+  {
+    const s = copy(S.tower2), wear = s.tower.comps.moonphase.wear, chimes = s.res.chimes;
+    act(s, { k: 'compMount', id: null, slot: 0 });
+    act(s, { k: 'compMount', id: 'moonphase', slot: 0 });
+    ok(wear > 0 && s.tower.comps.moonphase.wear === wear && s.res.chimes.eq(chimes), 'swapping costs nothing and keeps the wear');
+  }
+  /* Bells */
+  {
+    const q = T.quarter(S.tower3);
+    eq(rowOf(R.tower3, 'bells', 'Pips lit'), q.pos + ' of ' + TB.QUARTER_EVERY, 'pips row is I.tower.quarter');
+  }
+  /* Peal */
+  eq(rowOf(R.ringing, 'peals', 'Ringing'), TB.CHANGES.slice(0, TB.PEAL_MIN).map(c => c.name).join(', '), 'ringing row');
+  eq(rowOf(R.ringing, 'peals', 'Score now'), F(T.pealScore(C.ringing)), 'score row is I.tower.pealScore');
+  eq(rowOf(R.tower4, 'peals', 'Your bonus'), 'Chimes ' + X(T.pealBonus(S.tower4)), 'bonus row is I.tower.pealBonus');
+  {
+    const best = 500, want = 1 + Math.pow(best / TB.PEAL_DIV, TB.PEAL_POW);
+    ok(Math.abs(T.pealBonus(S.tower4, best) - want) < 1e-9, 'the Peal bonus is one plus (best ÷ PEAL_DIV) ^ PEAL_POW, as stated');
+  }
+}
+
+/* ====================================================================== */
 section('text follows BAL when it is retuned');
 {
   const probes = [
@@ -688,7 +817,14 @@ section('text follows BAL when it is retuned');
     [B.GOLDEN, 'life', 17, 'overwind', 'pawl', v => 'for ' + v + ' seconds'],
     [B, 'TEETH_EXP', 0.5, 'cascade', 'mid', v => 'to the power ' + v],
     [B, 'BP_DIV', 20, 'overhaul', 'parts', v => 'Every ' + v + ' more zeros'],
-    [B, 'DREAM_SPARK_MULT', 3, 'dreams', 'awoken', v => 'strikes ×' + v + ' the Sparks']
+    [B, 'DREAM_SPARK_MULT', 3, 'dreams', 'awoken', v => 'strikes ×' + v + ' the Sparks'],
+    [TB, 'WHEEL_UNLOCK_LVL', 7, 'swings', 'lucid', v => 'reaches level ' + v],
+    [TB, 'DEPTH_DIV', 170, 'swings', 'lucid', v => 'every ' + v + ' more zeros'],
+    [TB, 'OVERSHOOT_POW', 0.4, 'strike', 'lucid', v => 'to the power ' + v],
+    [TB, 'STALL_SECS', 45, 'pendulum', 'tower1', v => 'in ' + v + ' seconds'],
+    [TB, 'WEAR_MIN', 0.7, 'complications', 'tower2', v => 'from ' + Math.round(v * 100) + '% new'],
+    [TB, 'QUARTER_MULT', 9, 'bells', 'tower3', v => 'counts ×' + v],
+    [TB, 'PEAL_DIV', 700, 'peals', 'tower4', v => 'best ÷ ' + v]
   ];
   probes.forEach(([obj, key, v, id, k, want]) => {
     const old = obj[key];

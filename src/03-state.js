@@ -125,6 +125,21 @@
     return { gears: gears, globals: globals };
   };
 
+  /* the Clocktower (08-tower.js), closed until Lucid */
+  I.newTower = function () {
+    var W = B.TOWER, comps = {};
+    W.COMPS.forEach(function (c) { comps[c.id] = { own: false, wear: 0 }; });
+    return {
+      hour: 0, strokes: BN.ZERO, swings: 0, swingsTotal: 0,                             // hour: Hours struck. swings: since the last Strike
+      wide: 0, moon: 0,                                                                 // wide: width of the swings since the last quarter. moon: the Moonphase's place, 0..MOON_SWINGS
+      wheels: W.WHEELS.map(function () { return { lvl: 0, mult: BN.ONE }; }),
+      pend: { on: false, len: W.LENGTHS[0].id, bestE: 0, bestT: 0, run: 0 },            // bestE, bestT: the climb's last full order and when (time.awaken); run: secs the last automatic swing took
+      comps: comps, slots: W.SLOT_HOURS.map(function () { return null; }),
+      lastE: 0,                                                                         // log10 Ticks of the last real Awakening
+      peal: { active: null, best: 0 }
+    };
+  };
+
   I.newState = function (nowMs) {
     nowMs = nowMs || 0;
     var trains = { main: newTrain(B.GEARS.length, 1) };
@@ -133,9 +148,9 @@
       v: 2,
       time: { created: nowMs, lastSave: nowMs, lastSeen: nowMs, played: 0, rewind: 0, overhaul: 0, awaken: 0 },
       res: { ticks: BN.ZERO, cogs: BN.ZERO, blueprints: BN.ZERO, sparks: BN.ZERO, pulse: BN.ZERO, steam: BN.ZERO,
-             grip: BN.ZERO, reach: BN.ZERO, miles: BN.ZERO, thought: BN.ZERO },
+             grip: BN.ZERO, reach: BN.ZERO, miles: BN.ZERO, thought: BN.ZERO, chimes: BN.ZERO },
       tot: { ticks: BN.ZERO, ticksRewind: BN.ZERO, ticksOverhaul: BN.ZERO, ticksAwaken: BN.ZERO,
-             cogs: BN.ZERO, blueprints: BN.ZERO, blueprintsAw: BN.ZERO, sparks: BN.ZERO, steam: BN.ZERO },
+             cogs: BN.ZERO, blueprints: BN.ZERO, blueprintsAw: BN.ZERO, sparks: BN.ZERO, steam: BN.ZERO, chimes: BN.ZERO },
       pawl: false,
       trains: trains,
       globals: { bell: 0, ratchet: 0, oil: 0, esc: 0 },
@@ -151,6 +166,7 @@
       dreams: { done: {}, active: null, aw: 0, at: 0 },   // aw: Dreams cleared since the last real Awaken; at: parts built at the last clear
       creatures: {},
       lucid: false,
+      tower: I.newTower(),
       counts: { rewinds: 0, overhauls: 0, awakens: 0, golden: 0, overwinds: 0, tempers: 0 },
       auto: {
         gearOn: B.GEARS.map(function () { return true; }),            // the player's per-item switches: never reset

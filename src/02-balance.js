@@ -282,9 +282,104 @@
   /* Dream tiers: the menu is in tier order and a Dream's `needDone` is how many Dreams must be cleared before it can be started
      (locks apply only at start). 0: open after the first Awaken, 2: open at 2 Dreams cleared, 6: open at 6 Dreams cleared. */
   B.TEASERS = [
-    { id: 'clocktower', name: 'Clocktower', hint: 'Beyond Lucid, something far larger is keeping time. A future expansion, not built yet.', req: 'Locked, for now…' },
+    { id: 'clocktower', name: 'Clocktower', hint: 'Something far larger is keeping time. Each Dream you clear lights a lamp.', req: 'Opens at Lucid' },
     { id: 'orrery',     name: 'Orrery',     hint: 'The stars are gears too. A future expansion, not built yet.', req: 'Locked, for now…' }
   ];
+
+  /* ---------- layer 4: the Clocktower (opens at Lucid) -> Strokes -> Hours -> Chimes. See CLOCKTOWER.md ----------
+     One real Awaken is one swing of the pendulum. Outermost tower wheel first: mult[k] += gain[k] * lvl[k] * arc * mult[k+1]
+     (the outermost uses 1), then strokes += lvl[0] * mult[0] * arc * depth * quarter * M.strokes.
+     arc = how wide the swing is: seconds since the last Awaken / ARC_SECS, at most ARC_MAX, x M.arc. A Lucid player with every creature
+     can Awaken every 3 s by hand (every 80 s for the pacing bot), so without it the tower's pace would hang on tapping speed; with it
+     Strokes per minute hardly depend on how often you swing: 5 s taps and 60 s swings strike Hour I at much the same time. */
+  B.TOWER = {
+    /* wheel 0 is the innermost (its level pays the Strokes), wheel 4 the outermost. cost(level n -> n+1) = baseCost * growth^n Sparks, no cap */
+    WHEELS: [
+      { id: 'w1', name: 'Escape Wheel',     baseCost: 2e3, growth: 1.6, gain: 0.10 },
+      { id: 'w2', name: 'Fly Wheel',        baseCost: 8e3, growth: 1.7, gain: 0.08 },
+      { id: 'w3', name: 'Going Wheel',      baseCost: 3e4, growth: 1.8, gain: 0.06 },
+      { id: 'w4', name: 'Strike Wheel',     baseCost: 1.2e5, growth: 1.9, gain: 0.05 },
+      { id: 'w5', name: 'Foundation Wheel', baseCost: 5e5, growth: 2.0, gain: 0.04 }
+    ],
+    WHEEL_UNLOCK_LVL: 3,      // wheel k+1 opens when wheel k reaches this level
+    ARC_SECS: 60,
+    ARC_MAX: 3,
+    DEPTH_DIV: 120,           // depth = 10^((log10(Ticks this Awakening) - 308) / DEPTH_DIV), never below 1
+    /* The twelve Hours of the dial. at = Strokes to strike it, chimes = its base pay, sym = icon key for the dial painter.
+       An Hour past HOURS_BUILT has no `at`: it is engraved on the dial and never offered as a target. */
+    HOURS_BUILT: 4,
+    HOURS: [
+      { n: 1,  roman: 'I',    name: 'The Pendulum',        sym: 'pendulum',   at: 1e5, chimes: 10,  desc: 'The tower Awakens by itself, at the length you set.' },
+      { n: 2,  roman: 'II',   name: 'First Complication',  sym: 'slot',       at: 3.5e5, chimes: 25,  desc: 'One slot for a Complication. Swap it whenever you like.' },
+      { n: 3,  roman: 'III',  name: 'Quarter Bells',       sym: 'bells',      at: 7e6, chimes: 60,  desc: 'Every 4th swing counts ×5.' },
+      { n: 4,  roman: 'IV',   name: 'Change Ringing',      sym: 'changes',    at: 4e8, chimes: 150, desc: 'Choose your own rules and ring a Peal for more Chimes.' },
+      { n: 5,  roman: 'V',    name: 'Second Complication', sym: 'slot2',      at: null, chimes: 0, desc: '' },
+      { n: 6,  roman: 'VI',   name: 'The Procession',      sym: 'procession', at: null, chimes: 0, desc: '' },
+      { n: 7,  roman: 'VII',  name: 'The Ninth Gear',      sym: 'ninth',      at: null, chimes: 0, desc: '' },
+      { n: 8,  roman: 'VIII', name: 'Deeper Dreams',       sym: 'dreams',     at: null, chimes: 0, desc: '' },
+      { n: 9,  roman: 'IX',   name: 'Night Watch',         sym: 'watch',      at: null, chimes: 0, desc: '' },
+      { n: 10, roman: 'X',    name: 'Third Complication',  sym: 'slot3',      at: null, chimes: 0, desc: '' },
+      { n: 11, roman: 'XI',   name: 'The Open Roof',       sym: 'roof',       at: null, chimes: 0, desc: '' },
+      { n: 12, roman: 'XII',  name: 'Midnight',            sym: 'midnight',   at: null, chimes: 0, desc: '' }
+    ],
+    OVERSHOOT_POW: 0.25,      // Chimes = floor(HOURS[hour].chimes * (strokes / at)^OVERSHOOT_POW * pealBonus)
+    /* Hour I, the Pendulum: auto-Awaken once this Awakening's Ticks are `past` orders beyond the limit and it has lasted `secs`.
+       Both, because with every creature a hands-off climb passes the limit in 1.3 s and is 70 orders past it within 2 s: a strong player's
+       length is the time, a weak one's the climb. Short feeds the wheels (most Sparks a minute), Long goes deepest once they are bought. */
+    PEND_HOUR: 1,
+    LENGTHS: [
+      { id: 'short',  name: 'Short',  past: 0,  secs: 60,  desc: 'Swings at the limit, once a minute at most. Most Sparks.' },
+      { id: 'medium', name: 'Medium', past: 40, secs: 90,  desc: 'A minute and a half, and 40 zeros past the limit.' },
+      { id: 'long',   name: 'Long',   past: 55, secs: 150, desc: 'Two and a half minutes, and 55 zeros past the limit. Deepest.' }
+    ],
+    STALL_SECS: 120,          // a climb that gains less than STALL_ORDERS in this long swings anyway
+    STALL_ORDERS: 1,
+    PEND_EFF: [['autoRewind', function () { return 1; }], ['autoOverhaul', function () { return 1; }]],   // from Hour I on: no waiting for Reach in a new Awakening, or the Pendulum would need hands
+    /* Hours II, V, X: the Complication slots. eff = [modKey, fn(strength, s)]; strength runs from WEAR_MIN to 1 as `wear` goes 0 -> 1 */
+    SLOT_HOURS: [2, 5, 10],
+    WEAR_SECS: 1200,          // mounted play time to wear in fully; wear is never lost
+    WEAR_MIN: 0.6,
+    COMPS: [
+      { id: 'tourbillon', name: 'Tourbillon', cost: 15, desc: 'Overwind is always on.',                             drawback: 'Golden Cogs do not appear.',
+        eff: [['owShare', function (n) { return n; }], ['noGolden', function () { return 1; }]] },
+      { id: 'fusee',      name: 'Fusee',      cost: 25, desc: 'Each Awakening starts with Ticks carried from the last one, and swings sweep up to 15% wider.', drawback: '',
+        eff: [['carry', function (n) { return 0.4 * n; }], ['arc', function (n) { return 1 + 0.15 * n; }]] },
+      { id: 'repeater',   name: 'Repeater',   cost: 40, desc: 'Overhauls pay double Blueprints, and Awakens up to 50% more Sparks.', drawback: 'Rewinds pay half the Cogs.',
+        eff: [['blueprints', function (n) { return 1 + n; }], ['sparks', function (n) { return 1 + 0.5 * n; }], ['cogs', function () { return 0.5; }]] },
+      { id: 'moonphase',  name: 'Moonphase',  cost: 60, desc: 'Strokes wax and wane over 8 swings, never below ×1.',  drawback: '',
+        eff: [['strokes', function (n, s) { return moonMult(n, s.tower.moon); }]] }
+    ],
+    CARRY_CAP_E: 150,         // Fusee: Ticks carried = 10^(M.carry * log10 of the last Awakening's Ticks), never past 10^this
+    MOON_SWINGS: 8,
+    MOON_AMP: 1.5,              // strokes x (1 + MOON_AMP * strength) at the full moon, x1 at the new moon
+    /* Hour III */
+    QUARTER_HOUR: 3,
+    QUARTER_EVERY: 4,
+    QUARTER_MULT: 5,          // at even swings; the extra is reckoned on the average width of the QUARTER_EVERY swings (T.quarter)
+    /* Hour IV, Change Ringing: a Peal is any PEAL_MIN or more changes at once. score = total weight * log10(Ticks this Peal);
+       the Chimes of every later Strike x pealBonus = 1 + (best / PEAL_DIV)^PEAL_POW */
+    PEAL_HOUR: 4,
+    PEAL_MIN: 2,
+    PEAL_DIV: 1000,
+    PEAL_POW: 0.5,
+    /* weights set so that Stillness and one more change score about alike (600 to 1100 after ten minutes): a change that costs the climb more weighs more */
+    CHANGES: [
+      { id: 'hand',      name: 'One Hand',  desc: 'No automation of any kind.',               weight: 2,   rules: [['noAuto', 1]] },
+      { id: 'silence',   name: 'Silence',   desc: 'No Bell Cams, Ratchets, Oil or Escapements.', weight: 2.5, rules: [['noGlobals', 1]] },
+      { id: 'teeth',     name: 'Smooth',    desc: 'No cascade teeth.',                        weight: 1.5, rules: [['noTeeth', 1]] },
+      { id: 'still',     name: 'Stillness', desc: 'No Overwind. No time warp.',               weight: 1,   rules: [['noOverwind', 1], ['noWarp', 1]] },
+      { id: 'small',     name: 'Small',     desc: 'Only 4 gears turn, and body trains have 3.', weight: 2, rules: [['gearLimit', 4], ['trainGearLimit', 3]] },
+      { id: 'fog',       name: 'Fog',       desc: 'No Workshop. No Chambers.',                weight: 3, rules: [['noWorkshop', 1], ['noChambers', 1]] },
+      { id: 'lead',      name: 'Lead',      desc: 'Every gear cost is squared.',              weight: 1, rules: [['costPow', 2]] },
+      { id: 'rust',      name: 'Rust',      desc: 'Every payout is raised to the power 0.75.', weight: 2, rules: [['tickPow', 0.75]] },
+      { id: 'alone',     name: 'Alone',     desc: 'No Menagerie and no Journey rewards.',     weight: 2,   rules: [['noMenagerie', 1], ['noJourneyRewards', 1]] }
+    ]
+  };
+  /* the Moonphase multiplier for the swing that follows `n` full swings (a narrow one counts as its width): 1 at the new moon, 1 + MOON_AMP * strength at the full */
+  function moonMult(strength, n) {
+    return 1 + B.TOWER.MOON_AMP * strength * (1 - Math.cos(2 * Math.PI * (n % B.TOWER.MOON_SWINGS) / B.TOWER.MOON_SWINGS)) / 2;
+  }
+  B.TOWER.moonMult = moonMult;
 
   /* ---------- Golden Cog ---------- */
   function spanText(secs) {
@@ -320,7 +415,9 @@
     /* challenge rules */
     noBell: ['flag', 0], noOil: ['flag', 0], noOverwind: ['flag', 0], noTeeth: ['flag', 0], noWorkshop: ['flag', 0], noAuto: ['flag', 0],
     noGlobals: ['flag', 0], noChambers: ['flag', 0], noWarp: ['flag', 0], noJourneyRewards: ['flag', 0], noMenagerie: ['flag', 0],
-    gearLimit: ['min', 8], trainGearLimit: ['min', 6], tickPow: ['nmul', 1], costPow: ['nmul', 1], speedRule: ['nmul', 1]
+    gearLimit: ['min', 8], trainGearLimit: ['min', 6], tickPow: ['nmul', 1], costPow: ['nmul', 1], speedRule: ['nmul', 1],
+    /* the Clocktower: strokes per swing; arc: the width of a swing; owShare: the share (0..1) of Overwind that is always on; carry: the power of the last Awakening's Ticks the next starts with */
+    strokes: ['mul', 1], arc: ['nmul', 1], owShare: ['max', 0], carry: ['max', 0], noGolden: ['flag', 0]
   };
 
   I.BAL = B;

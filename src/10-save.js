@@ -78,6 +78,35 @@
   function nonNeg(x, def) { return isNum(x) && x >= 0 ? x : def; }
   function int0(x, hi) { return clamp(Math.floor(isNum(x) ? x : 0), 0, hi == null ? 1e15 : hi); }
 
+  /* The Clocktower. Before Lucid it has no history, whatever a save claims. `slots` and `peal.active` have null templates, so the merge
+     hands them over raw. */
+  function sanitiseTower(s, fresh) {
+    if (!s.lucid) { s.tower = fresh.tower; s.res.chimes = s.tot.chimes = BN.ZERO; return; }
+    var t = s.tower, W = B.TOWER, p = t.pend, used = {}, open = 0;
+    t.hour = int0(t.hour, W.HOURS_BUILT);
+    t.swings = int0(t.swings);
+    t.swingsTotal = Math.max(int0(t.swingsTotal), t.swings);
+    t.wide = t.swings % W.QUARTER_EVERY ? clamp(nonNeg(t.wide, 0), 0, W.QUARTER_EVERY * W.ARC_MAX) : 0;
+    t.moon = nonNeg(t.moon, 0) % W.MOON_SWINGS;
+    t.lastE = nonNeg(t.lastE, 0);
+    t.wheels.forEach(function (w) { w.lvl = int0(w.lvl, 1e6); if (w.mult.lt(1)) w.mult = BN.ONE; });
+    if (!hasOwn(ids(W.LENGTHS), p.len)) p.len = fresh.tower.pend.len;
+    if (t.hour < W.PEND_HOUR) p.on = false;
+    p.bestE = nonNeg(p.bestE, 0); p.bestT = clamp(nonNeg(p.bestT, 0), 0, s.time.awaken); p.run = nonNeg(p.run, 0);
+    if (p.bestE > s.tot.ticksAwaken.l1p()) p.bestE = 0;
+    for (var id in t.comps) t.comps[id].wear = clamp(t.comps[id].wear, 0, 1);
+    W.SLOT_HOURS.forEach(function (h) { if (t.hour >= h) open++; });
+    t.slots = t.slots.map(function (c, k) {
+      if (k >= open || typeof c !== 'string' || !hasOwn(t.comps, c) || !t.comps[c].own || used[c]) return null;
+      used[c] = true;
+      return c;
+    });
+    var cd = ids(W.CHANGES), a = t.peal.active;
+    a = Array.isArray(a) ? a.filter(function (c, k) { return typeof c === 'string' && hasOwn(cd, c) && a.indexOf(c) === k; }) : [];
+    t.peal.active = a.length >= W.PEAL_MIN && t.hour >= W.PEAL_HOUR && !s.journeys.active && !s.dreams.active ? a : null;
+    t.peal.best = Math.min(nonNeg(t.peal.best, 0), 1e15);
+  }
+
   function sanitise(s, fresh) {
     var k, i, t;
     s.v = fresh.v;
@@ -146,6 +175,7 @@
     if (typeof s.journeys.active !== 'string' || !hasOwn(jd, s.journeys.active)) s.journeys.active = null;
     if (typeof s.dreams.active !== 'string' || !hasOwn(dd, s.dreams.active)) s.dreams.active = null;
     if (s.journeys.active && s.dreams.active) s.journeys.active = null;
+    sanitiseTower(s, fresh);
     var seen = {};
     for (k in s.seen) { v = s.seen[k]; if (v === true || typeof v === 'string' || isNum(v)) seen[k] = v; }
     s.seen = seen;
@@ -426,7 +456,7 @@
       before[RES_KEYS[k]] = s.res[RES_KEYS[k]];
       if (TOT_OF[RES_KEYS[k]]) totBefore[RES_KEYS[k]] = s.tot[TOT_OF[RES_KEYS[k]]];
     }
-    var rw0 = s.counts.rewinds, oh0 = s.counts.overhauls;
+    var rw0 = s.counts.rewinds, oh0 = s.counts.overhauls, aw0 = s.counts.awakens;
 
     s._offline = true;
     try {
@@ -452,7 +482,8 @@
       before: before,
       gained: gained,
       rewinds: Math.max(0, s.counts.rewinds - rw0),
-      overhauls: Math.max(0, s.counts.overhauls - oh0)
+      overhauls: Math.max(0, s.counts.overhauls - oh0),
+      awakens: Math.max(0, s.counts.awakens - aw0)                       // the Pendulum's swings
     };
   };
 

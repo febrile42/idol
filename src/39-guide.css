@@ -74,6 +74,10 @@
 .gd-help-badge { position: absolute; top: -22px; right: 10px; }
 /* the Time Warp toggle fills the warp card's first row, so its disc hangs on the top edge with its 44 px target wholly above the toggle */
 .gd-help-warp { position: absolute; top: -32px; right: 10px; }
+/* the Clocktower: a corner of the dial's card, and over the rule beside each section's title */
+.tw-top, .tw-sec { position: relative; }
+.gd-help-tower { position: absolute; top: 4px; right: 4px; }
+.gd-help-sec { position: absolute; top: -12px; right: 0; }
 @media (hover: hover) { .gd-row:hover { background: rgba(217, 164, 65, 0.05); } }
 @media (prefers-reduced-motion: reduce) { .gd-modal .modal-body { scroll-behavior: auto; } }
 body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }

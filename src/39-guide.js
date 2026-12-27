@@ -269,7 +269,7 @@
         V.shownIds[id] = true;
       } else {
         later[r.t.lockedTitle] = (later[r.t.lockedTitle] || 0) + 1;
-        if (!laterWhy[r.t.lockedTitle]) laterWhy[r.t.lockedTitle] = r.t.why;
+        if (!laterWhy[r.t.lockedTitle]) laterWhy[r.t.lockedTitle] = r.t.whyOf ? r.t.whyOf(s) : r.t.why;
         anyLater = true;
       }
       setCls(r.dot, 'is-on', on && !isSeen(s, id));
@@ -347,7 +347,11 @@
     { sel: '.ws-hero', topic: 'rewind', cls: 'gd-help-hero', label: 'How the Rewind works', text: '.ws-eyebrow', where: function (host, b) { host.appendChild(b); } },
     { sel: '.am-oh', topic: 'overhaul', cls: 'gd-help-badge', label: 'How the Overhaul works', where: function (host, b) { host.appendChild(b); } },
     /* on the card's top edge, clear of the Time Warp toggle that fills the card's first row */
-    { sel: '.am-wv', topic: 'lungs', cls: 'gd-help-warp', label: 'What time warp costs', where: function (host, b) { host.appendChild(b); } }
+    { sel: '.am-wv', topic: 'lungs', cls: 'gd-help-warp', label: 'What time warp costs', where: function (host, b) { host.appendChild(b); } },
+    { sel: '.tw-top', topic: 'swings', cls: 'gd-help-tower', label: 'How the tower swings', where: function (host, b) { host.appendChild(b); } },
+    { sel: '.tw-pend', topic: 'pendulum', cls: 'gd-help-sec', label: 'How the Pendulum works', where: function (host, b) { host.appendChild(b); } },
+    { sel: '.tw-comps', topic: 'complications', cls: 'gd-help-sec', label: 'How Complications work', where: function (host, b) { host.appendChild(b); } },
+    { sel: '.tw-peal', topic: 'peals', cls: 'gd-help-sec', label: 'How a Peal works', where: function (host, b) { host.appendChild(b); } }
   ];
   var helpPending = false;
   /* the disc sits just after the title's last glyph (the 44 px target is 9 px wider than the disc on each side) */

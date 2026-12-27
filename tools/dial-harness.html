@@ -1,0 +1,41 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<style>
+html,body{margin:0;height:100%;background:#050302;overflow:hidden;color:#f3e9d2;font-family:system-ui,sans-serif}
+#app{position:fixed;inset:0;margin:0 auto;max-width:480px;background:linear-gradient(#1a130c,#0d0a07);overflow:hidden}
+#gears{display:none}
+#dial{position:absolute;left:0;top:40px;width:100%}
+#fx{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none}
+</style></head>
+<body>
+<div id="app"><canvas id="gears"></canvas><canvas id="dial" class="tw-dial"></canvas></div>
+<canvas id="fx"></canvas>
+<script src="../src/00-bignum.js"></script>
+<script src="../src/01-format.js"></script>
+<script src="../src/02-balance.js"></script>
+<script src="../src/03-state.js"></script>
+<script src="../src/11-audio.js"></script>
+<script src="../src/21-fx.js"></script>
+<script src="../src/22-dial.js"></script>
+<script>
+/* the dial and the tower effects on their own: H.dial(view, t, size) paints, H.step(ms) runs the effects clock */
+(function (I) {
+  window.addEventListener('error', function (e) { (window.__errs = window.__errs || []).push(String(e.message)); });
+  I.S = I.newState(0);
+  I.S.settings.reducedMotion = /rm=1/.test(location.search);
+  var c = document.getElementById('dial'), t = 0;
+  window.H = {
+    I: I,
+    dial: function (view, tt, size) {
+      var w = size || c.clientWidth || innerWidth, d = devicePixelRatio || 1;
+      if (c.width !== Math.round(w * d)) { c.width = c.height = Math.round(w * d); c.style.height = c.style.width = w + 'px'; }
+      var g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, w);
+      I.dial.paint(g, w, w, view, tt || 0);
+    },
+    step: function (ms) { var n = Math.round(ms / 16.667); while (n-- > 0) { t += 16.667; I.fx.frame(t, 16.667); } }
+  };
+  I.fx.init(document.getElementById('fx'));
+})(globalThis.IDOL);
+</script>
+</body></html>

@@ -1213,6 +1213,12 @@
     cin.fl = {};
     cin.endAt = cin.TL.fade + cin.TL.fadeDur;
     cin.fadeAt = cin.TL.fade; cin.fadeDur = cin.TL.fadeDur;
+    cineOpen(cin);
+    try { if (I.S) { I.S.seen = I.S.seen || {}; I.S.seen['cine:' + partId] = true; } } catch (err) { /* seen is advisory */ }
+    return cin.promise;
+  }
+  /* take the screen: any tap or key after the first second skips */
+  function cineOpen(cin) {
     cin.onDown = function (e) {
       if (e && e.preventDefault) e.preventDefault();
       if (e && e.stopPropagation) e.stopPropagation();
@@ -1225,10 +1231,8 @@
     cv.addEventListener('pointerdown', cin.onDown);
     window.addEventListener('keydown', cin.onKey);
     cin.guard = setTimeout(function () { if (cine === cin) cineEnd(); }, 30000);
-    try { if (I.S) { I.S.seen = I.S.seen || {}; I.S.seen['cine:' + partId] = true; } } catch (err) { /* seen is advisory */ }
     cine = cin;
     dirtyClear = true;
-    return cin.promise;
   }
   function cinSkip() {
     var c = cine;
@@ -1333,6 +1337,8 @@
     var c = cine;
     if (!c) return;
     c.t += dt;
+    if (c.opens) { stepOpens(c, dt); return; }
+    if (c.strike) { stepStrike(c, dt); return; }
     var t = c.t, TL = c.TL, id = c.id, i, pp, p, a;
     c.cam = c.rm ? 1 : 1 + 0.028 * clamp(t / 5.5, 0, 1);
     c.flare = Math.max(0, c.flare - dt * 2.6);
@@ -1521,7 +1527,17 @@
     }
     return sabC.v;
   }
+  function drawSkipHint(g, c, t, outA) {
+    if (t <= 1 || c.skipped) return;
+    var ha = sm((t - 1) / 0.7) * 0.72 * outA * (1 - sm((t - (c.TL.fade - 0.3)) / 0.3));
+    g.globalAlpha = ha; g.fillStyle = '#f3e9d2'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    g.font = '600 13px system-ui, sans-serif';
+    if ('letterSpacing' in g) g.letterSpacing = '3px';
+    g.fillText('TAP TO CONTINUE', W / 2, H - 28 - safeBottom());
+    if ('letterSpacing' in g) g.letterSpacing = '0px';
+  }
   function drawCine(c) {
+    if (c.strike || c.opens) { drawStrike(c); return; }
     var t = c.t, TL = c.TL, g = ctx, i;
     cineState(c);
     var bgA = sm(t / TL.bg), fadeK = clamp((t - c.fadeAt) / c.fadeDur, 0, 1), outA = 1 - sm(fadeK);
@@ -1597,15 +1613,7 @@
     if (t >= TL.name) drawName(g, c, t, outA);
     if (t >= TL.orn) drawOrnament(g, c, t, outA);
     if (t >= TL.blurb) drawBlurb(g, c, t, outA);
-    // skip hint
-    if (t > 1 && !c.skipped) {
-      var ha = sm((t - 1) / 0.7) * 0.72 * outA * (1 - sm((t - (TL.fade - 0.3)) / 0.3));
-      g.globalAlpha = ha; g.fillStyle = '#f3e9d2'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-      g.font = '600 13px system-ui, sans-serif';
-      if ('letterSpacing' in g) g.letterSpacing = '3px';
-      g.fillText('TAP TO CONTINUE', W / 2, H - 28 - safeBottom());
-      if ('letterSpacing' in g) g.letterSpacing = '0px';
-    }
+    drawSkipHint(g, c, t, outA);
     g.restore();
     g.globalAlpha = 1;
     // impact flash (outside shake)
@@ -1665,7 +1673,7 @@
   }
   function drawBlurb(g, c, t, outA) {
     var text = c.def.blurb || '', a = sm((t - c.TL.blurb) / 0.7) * outA;
-    if (!text || a <= 0) return;
+    if (!text || a <= 0) return;                     // -> the baseline a next line would use
     var maxW = Math.min(W * 0.82, 380), sz = clamp(W * 0.04, 14, 17), words = text.split(' '), lines = [], cur = '', i;
     g.font = 'italic 400 ' + sz + 'px ' + SERIF;
     for (i = 0; i < words.length; i++) {
@@ -1677,6 +1685,200 @@
     var y0 = c.nameY + c.name.S0 * 0.42 + 28;
     for (i = 0; i < lines.length && i < 3; i++) g.fillText(lines[i], W / 2, y0 + i * (sz + 5));
     g.globalAlpha = 1;
+    return y0 + min(lines.length, 3) * (sz + 5);
+  }
+
+  /* ================================================================== THE STRIKE (Clocktower)
+     The hand closes on XII, the bells count the Hour with a lamp lit at each, and the last bell sets the new Hour alight.
+     Same slot as the part cinematic (one scene at a time, tap to skip). Every bell is rung from this timeline, so a skip
+     also ends the ringing. */
+  var ST_BELL = 1.95, ST_GAP = 0.95, ST_COUNT = 4.4, OP_SWING = 1.6;                 // first bell; spacing; the longest a full count may take
+  function hourDef(n) { var T = bal().TOWER, hs = T && T.HOURS; return (hs && hs[n - 1]) || { roman: String(n), name: 'Hour ' + n, desc: '' }; }
+  function sound(name, o) { try { if (I.audio && I.audio.play) I.audio.play(name, o); } catch (e) { console.error(e); } }
+  function buzz(k) { try { if (I.haptic) I.haptic(k); } catch (e) { /* ignore */ } }
+
+  function sceneLayout(c) {
+    c.name = buildName(c, c.def.name);
+    c.D = clamp(min(W * 0.94, H * 0.54), 180, 460);
+    c.top = max(10, (H - (c.D + 200)) / 2);
+    c.cx = W / 2; c.cy = c.top + c.D / 2;
+    c.nameY = c.top + c.D + 74;
+    c.motes = [];
+    for (var i = 0; i < 26; i++) c.motes.push({ x: rnd() * W, y: rnd() * H, v: rr(6, 20), ph: rnd() * TAU, s: rr(5, 15), a: rr(0.2, 0.55) });
+    c.fadeAt = c.TL.fade; c.fadeDur = c.TL.fadeDur; c.endAt = c.TL.fade + c.TL.fadeDur;
+  }
+  function strikeScene(n, chimes) {
+    if (cine) return cine.promise;
+    if (!ctx || !(I.dial && I.dial.paint) || !(n >= 1)) return Promise.resolve();
+    n = min(12, floor(n));
+    var rmv = rm(), T = bal().TOWER || {}, gap = n > 1 ? min(ST_GAP, ST_COUNT / (n - 1)) : 0, ig = ST_BELL + gap * (n - 1);
+    var c = { id: 'hour' + n, strike: n, t: 0, rm: rmv, def: { name: hourDef(n).name, blurb: hourDef(n).desc || '' }, fl: {}, skipped: false, rung: 0, bellT: -9, gap: gap, ig: ig,
+      built: T.HOURS_BUILT || 12, roman: hourDef(n).roman, chimes: isZero(chimes) ? null : chimes };
+    c.TL = { bg: 0.6, name: ig + 0.75, orn: ig + 1.35, blurb: ig + 1.55, fade: ig + 4.3, fadeDur: 0.5 };
+    c.promise = new Promise(function (res) { c.resolve = res; });
+    sceneLayout(c);
+    c.view = { hour: n - 1, built: c.built, lit: 0, progress: 0.9, quarterOpen: false, moon: null, swingT: 1e9, reducedMotion: rmv, density: dpr, hot: n - 1, hotK: 0 };
+    cineOpen(c);
+    return c.promise;
+  }
+  /* Lucid: the unlit dial rises and the pendulum takes its first swing. The Strike scene's slot, layout and painter. Resolves when the
+     player is through it; null when it cannot play. A part's scene still running is let finish first. */
+  function towerScene() {
+    if (skip() || !(I.dial && I.dial.paint)) return null;
+    if (cine) return cine.promise.then(towerScene);
+    var rmv = rm(), c = { id: 'tower', opens: true, t: 0, rm: rmv, def: { name: 'The Clocktower opens', blurb: 'The cap is gone. Each Awaken now swings the pendulum.' }, fl: {}, skipped: false,
+      bellT: -9, ig: OP_SWING, chimes: null };
+    c.TL = { bg: 0.6, name: OP_SWING + 0.5, orn: OP_SWING + 1.1, blurb: OP_SWING + 1.3, fade: OP_SWING + 5.2, fadeDur: 0.5 };
+    c.promise = new Promise(function (res) { c.resolve = res; });
+    sceneLayout(c);
+    c.view = { hour: 0, built: (bal().TOWER || {}).HOURS_BUILT || 12, lit: 0, progress: 0, quarterOpen: false, moon: null, swingT: 1e9, reducedMotion: rmv, density: dpr };
+    sceneAwaken(heartAnchor(), rmv, PAL_LUCID);
+    cineOpen(c);
+    return c.promise;
+  }
+  function stepOpens(c, dt) {
+    var t = c.t;
+    if (!c.fl.swing && !c.skipped && t >= OP_SWING) {
+      c.fl.swing = 1; c.bellT = t;
+      sound('handset'); buzz('toll');
+      if (!c.rm) {
+        ring(c.cx, c.cy, c.D * 0.5, c.D * 1.3, 1.4, '#f4d27a', 3, 0.8);
+        burst(c.cx, c.cy + c.D * 0.12, { n: 40, color: GOLDS, speed: 260, life: 1.1, gravity: 120, glints: 8, shavings: 0 });
+        shake(0.25);
+      }
+    }
+    c.view.swingT = c.bellT > 0 && !c.rm ? t - c.bellT : 1e9;
+    if (t >= c.endAt) cineEnd();
+  }
+  function strikeSpot(c, i) { var p = I.dial.hourAt(c.D, c.D, i); return { x: c.cx - c.D / 2 + p.x, y: c.top + p.y, r: p.r }; }
+
+  function stepStrike(c, dt) {
+    var t = c.t, n = c.strike, v = c.view, p, k, last;
+    c.flashA = max(0, (c.flashA || 0) - dt * 1.7);
+    if (!c.skipped) {
+      if (!c.fl.hand && t >= 1.5) {                                  // the hand drops home
+        c.fl.hand = 1; sound('handset');
+        if (!c.rm) { shake(0.12); p = { x: c.cx, y: c.top + c.D * 0.06 }; burst(p.x, p.y, { n: 12, color: GOLDS, speed: 130, life: 0.5, glints: 2, shavings: 0 }); }
+      }
+      while (c.rung < n && t >= ST_BELL + c.gap * c.rung) {
+        last = c.rung === n - 1; p = strikeSpot(c, c.rung);
+        c.rung++; c.bellT = t; v.lit = last ? n - 1 : c.rung;
+        sound('toll', { n: c.rung, of: n, last: last }); buzz(last ? 'strike' : 'toll');
+        if (!c.rm) {
+          ring(c.cx, c.cy, c.D * 0.5, c.D * (last ? 1.5 : 0.86), last ? 1.5 : 1.0, '#f4d27a', last ? 4 : 2, last ? 0.9 : 0.5);
+          glowBlob(p.x, p.y, p.r * 0.8, p.r * (last ? 6 : 3), last ? 1.1 : 0.6, '#ffd98a', last ? 0.9 : 0.6);
+          if (!last) { burst(p.x, p.y, { n: 14, color: GOLDS, speed: 150, life: 0.7, glints: 2, shavings: 0 }); shake(0.1); }
+          else {
+            ring(p.x, p.y, p.r, c.D * 0.7, 0.9, '#fff1c4', 3.5, 0.95);
+            ring(c.cx, c.cy, c.D * 0.5, c.D * 1.1, 1.1, '#ffffff', 2, 0.7);
+            burst(p.x, p.y, { n: 170, color: ['#ffffff', '#fff1c4', '#ffd36a', '#ffb347'], speed: 520, life: 1.5, gravity: 260, glints: 18, shavings: 10 });
+            shake(0.9); c.flashA = 1;
+          }
+        }
+      }
+    }
+    /* the new Hour: a dull heat under the counting bells, then alight */
+    k = t - c.ig;
+    v.hotK = c.rm ? sm(k / 0.8) : (k < 0 ? 0.16 * sm((t - 1.2) / max(0.4, c.ig - 1.2)) * (0.8 + 0.2 * sin(t * 19)) : 1);
+    v.progress = c.rm ? 1 : 0.9 + 0.1 * ei3((t - 0.8) / 0.7);
+    v.swingT = c.bellT > 0 && !c.rm ? t - c.bellT : 1e9;
+    if (!c.rm && k > 0.2 && k < 3.4 && t < c.fadeAt) {               // embers lift off the new lamp
+      c.emb = (c.emb || 0) + dt * 16 * Q();
+      p = strikeSpot(c, n - 1);
+      while (c.emb >= 1) { c.emb -= 1; var e = mk(T_GLOW, p.x + rr(-p.r, p.r), p.y + rr(-p.r, p.r), rr(-16, 16), rr(-60, -18), rr(0.8, 1.7), rr(1.2, 3), pick(GOLDS)); e.a0 = 0.8; e.drag = 0.4; }
+    }
+    if (t >= c.endAt) cineEnd();
+  }
+
+  function drawStrike(c) {
+    var t = c.t, TL = c.TL, g = ctx, i, k = t - c.ig, bgA = sm(t / TL.bg), outA = 1 - sm((t - c.fadeAt) / c.fadeDur);
+    var ox = c.rm ? 0 : sh.ox * 1.6, oy = c.rm ? 0 : sh.oy * 1.6, an, w, y;
+    g.save(); g.translate(ox, oy);
+    g.globalAlpha = bgA * outA; g.fillStyle = '#060504'; g.fillRect(-30, -30, W + 60, H + 60);
+    g.globalAlpha = outA;
+    var heat = c.rm ? 0.5 : (k < 0 ? 0.3 : 0.55 + 0.45 * exp(-k * 1.3)), R = max(W, H) * 0.7;
+    var bl = g.createRadialGradient(c.cx, c.cy, 0, c.cx, c.cy, R);
+    bl.addColorStop(0, 'rgba(116,72,24,' + heat * bgA + ')'); bl.addColorStop(0.5, 'rgba(42,25,10,' + heat * 0.6 * bgA + ')'); bl.addColorStop(1, 'rgba(6,5,4,0)');
+    g.fillStyle = bl; g.fillRect(-30, -30, W + 60, H + 60);
+    g.globalCompositeOperation = 'lighter';
+    if (!c.rm && k > 0) {                                            // light through the tower louvres
+      var ra = (0.075 + 0.22 * exp(-k * 1.1)) * sm(k / 0.25) * outA, RR = max(W, H) * 0.95;
+      var rg = g.createRadialGradient(c.cx, c.cy, c.D * 0.4, c.cx, c.cy, RR);
+      rg.addColorStop(0, 'rgba(255,214,130,1)'); rg.addColorStop(1, 'rgba(255,190,90,0)');
+      g.globalAlpha = ra; g.fillStyle = rg; g.beginPath();
+      for (i = 0; i < 12; i++) { an = i * TAU / 12 + PI / 12 + k * 0.035; w = i % 2 ? 0.05 : 0.09; g.moveTo(c.cx, c.cy); g.lineTo(c.cx + cos(an - w) * RR, c.cy + sin(an - w) * RR); g.lineTo(c.cx + cos(an + w) * RR, c.cy + sin(an + w) * RR); g.closePath(); }
+      g.fill();
+    }
+    for (i = 0; !c.rm && i < c.motes.length; i++) {
+      var m = c.motes[i], my = ((m.y - m.v * t) % (H + 40) + H + 40) % (H + 40) - 20;
+      g.globalAlpha = m.a * (0.5 + 0.5 * sin(t * 1.7 + m.ph)) * bgA * outA * 0.6;
+      g.drawImage(glowSprite(col('#d9a441')), m.x - m.s, my - m.s, m.s * 2, m.s * 2);
+    }
+    g.globalCompositeOperation = 'source-over';
+    /* the dial: rises in, and gives a little at each bell */
+    var da = sm((t - 0.15) / 0.75), sc = 1;
+    if (!c.rm) sc = (0.86 + 0.14 * eo3((t - 0.15) / 0.95)) * (1 + (k >= 0 ? 0.035 : 0.014) * exp(-max(0, t - c.bellT) * 6) * (c.bellT > 0 ? 1 : 0));
+    g.save(); g.globalAlpha = da * outA;
+    g.translate(c.cx, c.cy); g.scale(sc, sc); g.translate(-c.D / 2, -c.D / 2);
+    I.dial.paint(g, c.D, c.D, c.view, t);
+    g.restore();
+    /* words */
+    if (t >= TL.name - 0.3) {
+      g.globalAlpha = sm((t - TL.name + 0.3) / 0.6) * outA; g.fillStyle = '#d9a441'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+      g.font = '600 15px ' + SERIF; if ('letterSpacing' in g) g.letterSpacing = '5px';
+      g.fillText(c.opens ? 'YOU ARE LUCID' : 'HOUR ' + c.roman, W / 2 + 2.5, c.nameY - c.name.S0 - 12);
+      if ('letterSpacing' in g) g.letterSpacing = '0px';
+    }
+    if (t >= TL.name) drawName(g, c, t, outA);
+    if (t >= TL.orn) drawOrnament(g, c, t, outA);
+    if (t >= TL.blurb) {
+      y = drawBlurb(g, c, t, outA) || c.nameY + c.name.S0 * 0.42 + 28;
+      if (c.chimes) {
+        g.globalAlpha = sm((t - TL.blurb - 0.3) / 0.6) * outA; g.fillStyle = '#ffd36a'; g.textAlign = 'center';
+        g.font = '700 19px ' + SERIF; g.fillText('+' + fmtNum(c.chimes) + (+c.chimes === 1 ? ' Chime' : ' Chimes'), W / 2, y + 12);
+      }
+    }
+    drawSkipHint(g, c, t, outA);
+    g.restore();
+    g.globalAlpha = 1;
+    if (c.flashA > 0.01 && !c.rm) {
+      var fa = c.flashA * c.flashA * 0.6 * outA, sp = strikeSpot(c, c.strike - 1), fg = g.createRadialGradient(sp.x, sp.y, 0, sp.x, sp.y, max(W, H));
+      fg.addColorStop(0, 'rgba(255,250,232,' + fa + ')'); fg.addColorStop(0.4, 'rgba(255,220,140,' + fa * 0.4 + ')'); fg.addColorStop(1, 'rgba(255,220,140,0)');
+      g.globalCompositeOperation = 'lighter'; g.fillStyle = fg; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over';
+    }
+  }
+
+  /* -- the swing itself. One comes at every Awaken, by itself about every 80 s: a breath on the dial, no more -- */
+  var SWING_GAP = 2.5, lastSwing = -99, lastQuarter = -99;
+  function dialSpot() {                                             // the dial on screen, or null
+    var e = hasDoc() && document.querySelector('.tw-dial'), r = e && e.getBoundingClientRect();
+    if (!r || r.width < 40 || r.bottom < 40 || r.top > H - 40) return null;
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: min(r.width, r.height) / 2 };
+  }
+  function onSwing(d) {
+    if (skip() || cine) return;
+    var q = !!(d && d.quarter), a = dialSpot(), b = a || heartAnchor(), r = rm();
+    if (q ? clock - lastQuarter < SWING_GAP : clock - lastSwing < SWING_GAP) return;
+    lastSwing = clock; if (q) lastQuarter = clock;
+    if (a && d && !isZero(d.strokes)) popup(a.x, a.y - a.r * 0.18, '+' + fmtNum(d.strokes) + ' Strokes', q ? 'gold' : 'tick');
+    if (!q) {
+      if (a) { ring(a.x, a.y, a.r * 0.4, a.r * (r ? 0.44 : 0.98), 1.1, '#f4d27a', 1.5, 0.4); if (!r) burst(a.x, a.y + a.r * 0.24, { n: 6, color: GOLDS, speed: 60, life: 0.7, gravity: 30, glints: 1, shavings: 0 }); }
+      return;
+    }
+    if (!a) popup(b.x, b.y - b.r - 34, 'Quarter ×' + ((bal().TOWER || {}).QUARTER_MULT || 5), 'gold');
+    if (r) { ring(b.x, b.y, b.r * 0.9, b.r, 1, '#f4d27a', 2.5, 0.7); return; }
+    var R = a ? a.r : b.r * 2;
+    ring(b.x, b.y, R * 0.45, R * 1.05, 0.9, '#fff1c4', 3, 0.85);
+    later(0.16, function () { ring(b.x, b.y, R * 0.45, R * 1.3, 1.1, '#f4d27a', 2.2, 0.6); });
+    burst(b.x, b.y, { n: 34, color: GOLDS, speed: 230, life: 0.95, gravity: 120, glints: 7, shavings: 0 });
+    glowBlob(b.x, b.y, R * 0.4, R * 1.1, 0.7, '#ffd98a', 0.4);
+    shake(0.16);
+  }
+  function onStrike(d) {
+    if (skip()) return;
+    var tw = I.S && I.S.tower, n = tw && tw.hour > 0 ? tw.hour : (d && d.hour) || 1;   // Hours struck, this one included
+    if (cine) { sound('toll', { last: true }); return; }
+    strikeScene(n, d && d.chimes);
   }
 
   /* ================================================================== OVERWIND LINES + BUFF AURAS */
@@ -1974,6 +2176,9 @@
   }
   function isZero(x) { return x == null || (x.isZero ? x.isZero() : !(+x > 0)); }
   function skip() { return !ctx || !!(I.S && I.S._offline); }
+  /* a Lucid climb that runs itself: no scenes for what the player did not do (I.tower.quiet) */
+  function quiet() { return !!(I.S && I.tower && I.tower.quiet && I.tower.quiet(I.S)); }
+  var quietT = -9;
 
   var hr = { sum: null, cd: 0, last: -9, rps: 1, budget: 80, glowCd: 0, fno: -1 };
   function onHeartRev(d) {
@@ -2061,7 +2266,7 @@
      burst and one ring per frame, in the colours of the highest metal it reached; the count still has every event. */
   var tw = { t: -9, n: 0, p: null, tier: 0, q: [], upd: false };
   function onTemper(d) {
-    if (skip() || !d) return;
+    if (skip() || !d || quiet()) return;
     var tier = d.tier | 0, gi = d.i | 0, q = tw.q, k, e = null;
     var first = !(clock - tw.t < 0.4);                 // opens a new group: flash, big burst, shake, engraved popup
     if (first) { tw.n = 1; tw.tier = tier; tw.p = null; }
@@ -2101,7 +2306,7 @@
   }
   var guSeen = {};
   function onGearUnlock(d) {
-    if (skip() || !d) return;
+    if (skip() || !d || quiet()) return;
     var gk = (d.t || 'main') + ':' + (d.i | 0);
     if (guSeen[gk] === fno) return;                    // the same gear again inside one frame: the same burst on the same spot
     guSeen[gk] = fno;
@@ -2135,6 +2340,7 @@
   function onBuild(d) {
     if (skip() || !d) return;
     var id = d.part, seen = I.S && I.S.seen && I.S.seen['cine:' + id];
+    if (seen && quiet()) return;                       // no flash and shake for a body that is rebuilt every minute
     later(0.05, function () {
       if (cine) return;
       if (!seen && partIdx(id) >= 0) cinematic(id);
@@ -2156,10 +2362,21 @@
   }
   function onReset(d) {
     if (skip() || !d) return;
+    if (d.auto && d.tier !== 'awaken' && quiet()) {      // one thin ring now and then, so the train is still seen to turn over
+      if (clock - quietT < 2) return;
+      quietT = clock;
+      var qh = heartAnchor();
+      ring(qh.x, qh.y, qh.r * 0.6, qh.r * 1.8, 0.7, d.tier === 'overhaul' ? '#8fc4ff' : '#f0a860', 1.5, 0.4);
+      return;
+    }
     /* the old run's Tick popups are stale: fade them now, and drop the pending Heart sum */
     hr.sum = null;
     for (var q = 0; q < MAXPOP; q++) { var pp = POP[q]; if (pp.on && pp.k === KIND.tick && pp.age < pp.life * 0.62) pp.age = pp.life * 0.62; }
-    resetFx(d.tier);
+    if (d.auto && d.tier === 'awaken') {               // the Pendulum's own, every 80 s or so while the player does something else: a ring, not the sunrise
+      var h = heartAnchor();
+      ring(h.x, h.y, h.r * 0.6, h.r * 3.4, 1.1, '#ffd36a', 2.5, 0.7);
+      if (!rm()) burst(h.x, h.y, { n: 16, color: PAL_AWAKEN.sparks, speed: 170, life: 0.9, glints: 3, shavings: 0 });
+    } else resetFx(d.tier);
     if (isZero(d.gain)) return;
     var kind = d.tier === 'rewind' ? 'cog' : (d.tier === 'overhaul' ? 'blue' : 'spark');
     var label = d.tier === 'rewind' ? ' Cogs' : (d.tier === 'overhaul' ? ' Blueprints' : ' Sparks');
@@ -2175,11 +2392,6 @@
     flash('#3fb8a6', 300, x, y);
     burst(x, y, { n: 30, color: ['#7fe3d2', '#fff1c4', '#3fb8a6'], speed: 260, life: 0.8, glints: 6, shavings: 0 });
     ring(x, y, 8, 110, 0.7, '#7fe3d2', 3, 0.9);
-  }
-  function onLucid() {
-    if (skip()) return;
-    sceneAwaken(heartAnchor(), rm(), PAL_LUCID);
-    later(0.9, function () { popup(W / 2, H * 0.4, 'Lucid', 'gold'); });
   }
   function onBuffEnd() {
     if (skip()) return;
@@ -2201,9 +2413,10 @@
     I.on('challenge', onChallenge);
     I.on('reset', onReset);
     I.on('unlock', onUnlock);
-    I.on('lucid', onLucid);
     I.on('buffEnd', onBuffEnd);
     I.on('golden', onGoldenEvent);
+    I.on('swing', onSwing);
+    I.on('strike', onStrike);
   }
 
   /* ================================================================== LIFECYCLE */
@@ -2282,6 +2495,7 @@
   api.shake = shake;
   api.flash = flash;
   api.cinematic = cinematic;
+  api.strike = strikeScene;            // (Hours struck, Chimes) -> Promise
   api.resetFx = resetFx;
   api.drawAutomaton = drawAutomaton;
   api.automatonLayout = automatonLayout;
@@ -2289,6 +2503,7 @@
   api.anchor = gearAnchor;
   api.buffColor = buffColor;
   api.aura = { set: auraSet, clear: auraClear };
+  api.towerOpens = towerScene;         // () -> Promise | null; 31-shell plays it at Lucid and then opens the tab
   api.skipCinematic = function () { if (cine) { cine.t = Math.max(cine.t, 1); cinSkip(); } };
   api.cinematicActive = function () { return !!cine; };
   /* true while the cinematic's backdrop fully covers the screen (from its fade-in until its fade-out): callers

@@ -77,10 +77,12 @@
     return m.mul(1 + EPS).floor();
   };
 
+  /* a Peal is left by ringing out, never by Awakening: that would wipe its score unread */
+  function pealOn(s) { return !!(s.lucid && s.tower && s.tower.peal.active); }
   L.canRewind = function (s) { return s.tot.ticksRewind.gte(rewindFloor()); };
   L.canOverhaul = function (s) { return s.tot.ticksOverhaul.gte(overhaulFloor()); };
   L.canAwaken = function (s) {
-    return s.built >= B.PARTS.length && s.res.ticks.log10() >= B.CAP_E - AWAKEN_TOL;
+    return s.built >= B.PARTS.length && s.res.ticks.log10() >= B.CAP_E - AWAKEN_TOL && !pealOn(s);
   };
 
   /* ====================================================================== */
@@ -127,13 +129,14 @@
     s.seen['unlock:' + tier] = true;
   }
 
-  /* the modifier set without any Journey/Dream rules (for the keep flags) */
+  /* the modifier set without any Journey, Dream or Peal rules (for the keep flags) */
   function keepMods(s, M) {
-    var j = s.journeys.active, d = s.dreams.active;
-    if (!j && !d) return M;
+    var j = s.journeys.active, d = s.dreams.active, p = pealOn(s) ? s.tower.peal.active : null;
+    if (!j && !d && !p) return M;
     var K;
     s.journeys.active = null; s.dreams.active = null;
-    try { I.dirty(s); K = I.mods(s); } finally { s.journeys.active = j; s.dreams.active = d; I.dirty(s); }
+    if (p) s.tower.peal.active = null;
+    try { I.dirty(s); K = I.mods(s); } finally { s.journeys.active = j; s.dreams.active = d; if (p) s.tower.peal.active = p; I.dirty(s); }
     return K;
   }
 
@@ -156,7 +159,7 @@
       if (!K.keepWorkshopAw) M.startTicks = 0;
       if (!K.keepSpine) { M.startGears = 0; M.startCogs = 0; }
     }
-    var T = s.time, C = s.counts, St = s.stats;
+    var T = s.time, C = s.counts, St = s.stats, swing = null;
     var gain = noGain ? ZERO : (tier === 'rewind' ? L.cogGain(s) : tier === 'overhaul' ? L.bpGain(s) : L.sparkGain(s));
     var elapsed = tier === 'rewind' ? T.rewind : tier === 'overhaul' ? T.overhaul : T.awaken;
     var prevOverhauls = C.overhauls;
@@ -164,6 +167,8 @@
     /* the Ticks record of this Awakening is read before the wipe: an offline step can reset inside one step, so the 1 Hz sampler alone would miss it */
     var tkE = log10of(s.res.ticks);
     if (tkE > St.awBestE) St.awBestE = tkE;
+    /* a real Awaken is one swing of the Clocktower's pendulum. A direct call, not an event: offline automation runs with events muted */
+    if (tier === 'awaken' && !noGain && I.tower) swing = I.tower.swing(s);
     if (tier !== 'rewind') St.bpPeak = 0;               // a new Overhaul run: its best Blueprints/min starts over (paceStep also notices the clock restarting)
 
     /* every tier: the main train goes back to the start */
@@ -189,6 +194,8 @@
       if (!M.keepSpine) { C.overhauls = 0; s.tot.blueprintsAw = ZERO; }      // the Owl keeps what the Spine has learned
       s.warp.on = false;
       s.tot.ticksAwaken = ZERO; T.awaken = 0;
+      if (s.tower) { s.tower.pend.bestE = 0; s.tower.pend.bestT = 0; }                     // the Pendulum's stall clock starts over with the climb
+      if (swing) s.res.ticks = s.res.ticks.max(swing.carry);                               // the Fusee. Held Ticks only: the tot.* counters stay honest
     }
 
     /* bookkeeping and the payout */
@@ -224,7 +231,8 @@
     s.res.cogs = snap(s.res.cogs); s.res.blueprints = snap(s.res.blueprints); s.res.sparks = snap(s.res.sparks);
     markSeen(s, tier);
     I.dirty(s);
-    I.emit('reset', { tier: tier, gain: gain });
+    I.emit('reset', s._autoReset ? { tier: tier, gain: gain, auto: true } : { tier: tier, gain: gain });    // auto: made by the automation or the Pendulum
+    if (swing) I.emit('swing', swing.ev);
 
     if (tier === 'overhaul' && !noGain && s.built >= SPINE_BUILT && SPINE_BUILT > 0) {
       var nowSpineE = s.tot.blueprintsAw.l1p();
@@ -243,6 +251,7 @@
   function lockedText(s, tier) {
     if (tier === 'rewind') return L.canRewind(s) ? null : 'Earn ' + fmtSafe(B.REWIND_AT) + ' Ticks in one run';
     if (tier === 'overhaul') return L.canOverhaul(s) ? null : 'Earn ' + fmtSafe(overhaulFloor()) + ' Ticks in one Overhaul';
+    if (pealOn(s)) return 'Ring out of your Peal first';
     if (s.built < B.PARTS.length) return 'Build every part of the body first';
     return L.canAwaken(s) ? null : 'Reach the limit of Ticks (' + fmtSafe(BN.pow10(B.CAP_E)) + ')';
   }
@@ -690,6 +699,11 @@
     return r;
   };
 
+  /* a reset the player did not tap: its event says so */
+  function autoAct(s, tier) {
+    s._autoReset = true;
+    try { return !!I.act(s, { k: tier }); } finally { delete s._autoReset; }
+  }
   /* fire the player's auto-Rewind / auto-Overhaul if its condition holds; true when a reset happened */
   function autoReset(s, tier) {
     if (tier === 'overhaul') {
@@ -697,7 +711,7 @@
       var rule = L.ohRule(s);
       if (rule.state !== 'due') return false;
       var runLen = s.time.overhaul;
-      if (!I.act(s, { k: 'overhaul' })) return false;
+      if (!autoAct(s, tier)) return false;
       var runs = s.stats.ohRuns;
       runs.push(runLen);
       if (runs.length > B.AUTO_OH_RUNS) runs.splice(0, runs.length - B.AUTO_OH_RUNS);
@@ -715,7 +729,7 @@
       var gain = L.cogGain(s);
       if (gain.lt(BN.from(value > 0 ? value : 0).mul(s.res.cogs).max(1))) return false;
     }
-    return !!I.act(s, { k: tier });
+    return autoAct(s, tier);
   }
 
   /* is any gear / global auto-buyer installed (the passes then check each one's switch) */
@@ -735,6 +749,7 @@
   }
 
   function runPass(s) {
+    if (s.lucid && I.tower && I.tower.pendTry(s)) return;         // first: a Rewind or Overhaul would spend the Ticks that make it due
     var M = I.mods(s);
     if (M.autoOverhaul && armed(s, 'overhaul') && !s.journeys.active && autoReset(s, 'overhaul')) return;   // never mid-Journey: it would wipe the goal's progress
     if (M.autoRewind && armed(s, 'rewind') && autoReset(s, 'rewind')) return;
@@ -937,6 +952,11 @@
       o.frac = clamp01(o.frac);
       o.ghost = o.ghost === undefined ? o.frac : Math.max(o.frac, clamp01(o.ghost));
       return o;
+    }
+    if (s.lucid && I.tower) {                             // once Lucid the strip follows the Clocktower
+      var tg = goal(I.tower.goal(s));
+      tg.to = tg.at ? ['tower', tg.at] : ['tower'];       // `at`: what to act on there, so the tab opens with it in view
+      return tg;
     }
     if (!(C.rewinds || C.overhauls || C.awakens)) {
       if (!s.pawl) return null;

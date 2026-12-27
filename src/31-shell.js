@@ -81,6 +81,7 @@
     reach: '<path d="M7 12h12M14.500 6.500 20.500 12l-6 5.500" ' + SK + ' stroke-width="2.200"/><circle cx="4.600" cy="12" r="2.300" fill="currentColor"/>',
     miles: '<path d="M8.300 21.200 10.400 3h3.200l2.100 18.200z" ' + SK + ' stroke-width="2"/><path d="M12 6.200v2.600M12 11.200v2.600M12 16.200v2.600" ' + SK + ' stroke-width="1.800"/>',
     thought: '<path d="M12 2.800a6 6 0 0 0-3.700 10.700c.7.600 1.100 1.300 1.100 2.200h5.200c0-.9.400-1.600 1.100-2.200A6 6 0 0 0 12 2.800zM9.600 19h4.800M10.500 21.600h3" ' + SK + ' stroke-width="2"/>',
+    chimes: '<path fill="currentColor" d="M12 2.300a1.700 1.700 0 0 0-1.700 1.900C7.400 5 5.900 7.400 5.900 10.300c0 3.900-.9 5.400-2.300 6.700h16.800c-1.400-1.300-2.300-2.800-2.300-6.700 0-2.900-1.500-5.300-4.400-6.100A1.700 1.700 0 0 0 12 2.300z"/><path d="M9.700 19.600a2.400 2.400 0 0 0 4.600 0" ' + SK + ' stroke-width="2"/>',
     lock: '<rect x="5" y="10.500" width="14" height="10" rx="2.300" fill="currentColor"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500" ' + SK + ' stroke-width="2.200"/>',
     check: '<path d="M4.500 12.800l4.800 4.800L19.600 6.800" ' + SK + ' stroke-width="2.800"/>',
     close: '<path d="M6 6l12 12M18 6 6 18" ' + SK + ' stroke-width="2.400"/>'
@@ -101,6 +102,7 @@
     workshop: tabSvg('<path class="soft" d="M2.500 9.500c3.300-.2 4.700-3.500 8.700-3.500h10.300v4H17.800c-.9 1.500-2.300 2.100-3.700 2.200V14l2.600 2.500V19H7.300v-2.500L9.900 14v-1.800c-3.600-.1-6.300-1.200-7.400-2.700z"/>'),
     automaton: tabSvg('<rect class="soft" x="8" y="2.800" width="8" height="6" rx="2"/><path d="M12 8.800v1.400"/><rect class="soft" x="6.500" y="10.200" width="11" height="6.600" rx="1.800"/><path d="M6.500 11.700 3.300 15M17.500 11.700l3.200 3.300M9.700 16.800v4.500M14.300 16.800v4.500"/><circle cx="12" cy="13.500" r="1.400" fill="currentColor" stroke="none"/><circle cx="10.200" cy="5.800" r=".7" fill="currentColor" stroke="none"/><circle cx="13.800" cy="5.800" r=".7" fill="currentColor" stroke="none"/>'),
     menagerie: tabSvg(MOTH_WING + '<g transform="matrix(-1 0 0 1 24 0)">' + MOTH_WING + '</g><path d="M12 7v12.200"/><circle cx="12" cy="6.200" r="1.300" fill="currentColor"/><path d="M11.300 5.200C10.600 3.600 9.400 3 8.300 3.200M12.700 5.200c.7-1.600 1.900-2.200 3-2"/>'),
+    tower: tabSvg('<path class="soft" d="M6.200 21V9.200L12 2.600l5.800 6.600V21z"/><circle cx="12" cy="12" r="3.500"/><path d="M12 10v2l1.300.9M4.300 21h15.400M10 21v-3h4v3"/>'),
     more: tabSvg('<path d="M4.500 16.500 10 9.500l4.500 3.700 5-6.200"/><circle cx="4.500" cy="16.500" r="2.200" fill="currentColor"/><circle cx="10" cy="9.500" r="2.200" fill="currentColor"/><circle cx="14.500" cy="13.200" r="2.200" fill="currentColor"/><circle cx="19.500" cy="7" r="2.200" fill="currentColor"/><path d="M3 21h18" opacity=".45"/>')
   };
 
@@ -109,6 +111,7 @@
     { id: 'workshop',  label: 'Workshop',  lock: 'The Workshop opens at 10M Ticks in a run, or on your first Rewind.' },
     { id: 'automaton', label: 'Automaton', lock: 'The Automaton wakes at 1e30 Ticks in a single Overhaul run.' },
     { id: 'menagerie', label: 'Menagerie', lock: 'Build the Head, or Awaken, to open the Menagerie.' },
+    { id: 'tower',     label: 'Clocktower', late: true },   // absent, not locked, until Lucid: nobody else loses tab width
     { id: 'more',      label: 'More' }
   ];
   var TABIDX = {};
@@ -124,12 +127,16 @@
      ==================================================================== */
   function tabUnlocked(s, id) {
     if (id === 'mech' || id === 'more') return true;
+    if (id === 'tower') return towerOpen(s);             // before `seen`: that only says it was visited
     if (s.seen && s.seen['tab:' + id]) return true;
     var c = s.counts || {}, t = s.tot || {};
     if (id === 'workshop') return (c.rewinds || 0) >= 1 || bnGte(t.ticksRewind, 1e7);
     if (id === 'automaton') return (c.overhauls || 0) >= 1 || bnGte(t.ticksOverhaul, 1e30);
     if (id === 'menagerie') return (s.built || 0) >= 7 || (c.awakens || 0) >= 1;
     return true;
+  }
+  function towerOpen(s) {
+    try { return !!(s && s.tower && I.tower && I.tower.open && I.tower.open(s)); } catch (e) { errOnce('tower.open', e); return false; }
   }
   ui.tabState = function (id) { return tabUnlocked(curState(), id); };
 
@@ -146,7 +153,27 @@
     }
   }
 
+  /* A late tab has no place in the bar until it opens, so the glow under the selected tab counts only the tabs shown. */
+  function placeTabs(s) {
+    var n = 0, i, t, on = 0;
+    for (i = 0; i < TABS.length; i++) {
+      t = TABS[i];
+      var show = !t.late || tabUnlocked(s, t.id);
+      setHidden(t.node, !show);
+      if (!show) continue;
+      if (ui.tab === t.id) on = n;
+      n++;
+    }
+    setCls(D.tabbar, 'is-six', n > 5);
+    /* with six tabs the last one is 0.72 of a tab wide (31-shell.css): the glow keeps its width and centres on it */
+    setVar(D.tabbar, '--n', String(n > 5 ? n - 0.28 : n));
+    setVar(D.tabbar, '--i', String(n > 5 && on === n - 1 ? on - 0.14 : on));
+  }
+
   function syncTabs(s) {
+    /* a reset or an imported save can close the Clocktower while it is on screen */
+    if (ui.tab && TABIDX[ui.tab].late && !tabUnlocked(s, ui.tab)) { ui.go('mech'); return; }
+    placeTabs(s);
     for (var i = 0; i < TABS.length; i++) {
       var t = TABS[i], n = t.node;
       var open = tabUnlocked(s, t.id);
@@ -188,6 +215,13 @@
       var cr = BAL.CREATURES || [];
       for (i = 0; i < cr.length; i++) can({ k: 'creature', id: cr[i].id }, 'cr:' + cr[i].id);
       try { if (I.layers && I.layers.canAwaken(s)) out.awaken = 1; } catch (e3) { /* ignore */ }
+    } else if (tab === 'tower') {
+      var tb = BAL.TOWER || {}, cs = tb.COMPS || [];
+      try {
+        if (I.tower.hourAt(s)) for (i = 0; i < (tb.WHEELS || []).length; i++) can({ k: 'towerWheel', i: i, n: 1 }, 'tw:' + i);   // no Hour left to strike: nothing to point at
+        if (I.tower.slotsOpen(s) > 0) for (i = 0; i < cs.length; i++) can({ k: 'compBuy', id: cs[i].id }, 'co:' + cs[i].id);
+      } catch (e5) { /* ignore */ }
+      try { if (I.tower.canStrike(s)) out.strike = 1; } catch (e4) { /* ignore */ }
     }
     return out;
   }
@@ -206,6 +240,7 @@
         for (k in cur) { if (prev[k]) kept[k] = 1; else fresh = true; }
         known[t.id] = kept;
       }
+      if (t.late && unlocked && !s.seen['tab:' + t.id]) fresh = true;   // opened, never visited
       setCls(t.node, 'has-dot', fresh && unlocked);
     }
   }
@@ -252,6 +287,7 @@
     if (!built) return false;
     var t = TABIDX[tab], s = curState();
     if (!t) return false;
+    if (t.late && !(s && tabUnlocked(s, tab))) return false;
     if (s && !tabUnlocked(s, tab)) {
       ui.toast(t.lock, 'warn');
       emitUi('deny');
@@ -274,7 +310,7 @@
     /* Back from any other tab returns to the Mechanism; one entry covers all of them */
     if (tab !== 'mech' && !tabNav) tabNav = ui.navPush('tab', function () { tabNav = null; ui.go('mech'); });
     else if (tab === 'mech' && tabNav) { var te = tabNav; tabNav = null; ui.navDrop(te); }
-    D.tabbar.style.setProperty('--i', t.i);
+    if (t.late && s.seen) s.seen['tab:' + tab] = true;
     if (tab !== 'automaton' && I.view) I.view.train = 'main';
     var pe = panelEls[tab], p = ui.panels[tab];
     pe.hidden = false;
@@ -307,8 +343,10 @@
      Toasts
      ==================================================================== */
   var toastList = [];
+  var held = null;                                       // toasts waiting for the Clocktower's opening scene to end
   ui.toast = function (msg, kind) {
     if (!doc || !D.toasts || !msg) return;
+    if (held) { held.push([msg, kind]); return; }
     var i, ex;
     for (i = 0; i < toastList.length; i++) {
       if (toastList[i].msg === msg && !toastList[i].dead) { ex = toastList[i]; break; }
@@ -325,7 +363,7 @@
     n.appendChild(el('span', 'toast-msg', msg));
     D.toasts.appendChild(n);
     var life = Math.min(5200, 2100 + msg.length * 38);
-    var t = { msg: msg, node: n, life: life, dead: false, timer: 0 };
+    var t = { msg: msg, kind: kind, node: n, life: life, dead: false, timer: 0 };
     t.timer = setTimeout(function () { dismiss(t); }, life);
     toastList.push(t);
     while (toastList.filter(function (x) { return !x.dead; }).length > 3) {
@@ -334,6 +372,20 @@
     }
     requestAnimationFrame(function () { n.classList.add('in'); });
   };
+  /* take back what is on screen (the Dream that made the player Lucid has just said so) and keep all that follows until freeToasts */
+  function holdToasts() {
+    held = [];
+    toastList.forEach(function (t) {
+      if (t.dead) return;
+      held.push([t.msg, t.kind]);
+      dismiss(t);
+    });
+  }
+  function freeToasts() {
+    var h = held || [];
+    held = null;
+    h.forEach(function (x) { ui.toast(x[0], x[1]); });
+  }
   function dismiss(t) {
     if (t.dead) return;
     t.dead = true;
@@ -702,8 +754,8 @@
     if (!hero.raf) hero.raf = requestAnimationFrame(heroTick);
   }
 
-  var CURS = ['cogs', 'blueprints', 'sparks'];
-  var CUR_USE = { cogs: 'struck by Rewinds, spent in the Workshop', blueprints: 'drawn by Overhauls, spent on the body', sparks: 'struck by Awakening, spent in the Menagerie' };
+  var CURS = ['cogs', 'blueprints', 'sparks', 'chimes'];
+  var CUR_USE = { cogs: 'struck by Rewinds, spent in the Workshop', blueprints: 'drawn by Overhauls, spent on the body', sparks: 'struck by Awakening, spent in the Menagerie', chimes: 'struck with each Hour, spent on Complications' };
   var curNodes = {};
   function updateCurrencies(s) {
     for (var i = 0; i < CURS.length; i++) {
@@ -725,6 +777,7 @@
     var any = false;
     for (var k in curNodes) { any = true; break; }
     setCls(D.cur, 'has', any);
+    setCls(D.cur, 'is-four', !!curNodes.chimes);
   }
 
   var buffNodes = {}, buffMax = {};
@@ -804,7 +857,30 @@
     if (D.goalGhost._f !== gh) { D.goalGhost._f = gh; D.goalGhost.style.transform = 'scaleX(' + gh + ')'; }
   }
 
+  /* A Peal uses the Dream's banner. It cannot be failed, so its button rings out at once and the figure is the live score. */
+  function updatePeal(s, box) {
+    var T = I.tower, on = s.tower.peal.active, k = 'peal:' + on.join('+');
+    if (box._k !== k) {
+      box._k = k;
+      box.innerHTML =
+        '<div class="chal-top"><span class="chal-kind">Peal</span><span class="chal-name"></span><button type="button" class="chal-leave">Ring out</button></div>' +
+        '<div class="chal-rule"></div>';
+      box._name = box.querySelector('.chal-name');
+      box.classList.add('is-dream');
+      var names = [], defs = T.changes() || [], i;
+      for (i = 0; i < defs.length; i++) if (on.indexOf(defs[i].id) >= 0) names.push(defs[i].name);
+      setText(box.querySelector('.chal-rule'), names.join(' · '));
+      box.querySelector('.chal-leave').addEventListener('click', function () { haptic('tap'); if (I.act) I.act(curState(), { k: 'pealEnd' }); });
+    }
+    setHidden(box, false);
+    var sc = T.pealScore(s);
+    setText(box._name, 'Score ' + fmt(sc, { int: true }) + (sc > (s.tower.peal.best || 0) ? ' · best yet' : ' · best ' + fmt(s.tower.peal.best || 0, { int: true })));
+  }
+
   function updateChallenge(s) {
+    if (s.tower && s.tower.peal && s.tower.peal.active && I.tower) {
+      try { updatePeal(s, D.chal); return; } catch (e0) { errOnce('peal', e0); }
+    }
     var ch = null;
     try { ch = I.challenge && I.challenge.active ? I.challenge.active(s) : null; } catch (e) { errOnce('challenge', e); }
     var box = D.chal;
@@ -1028,7 +1104,21 @@
       }
       ui.toast(msg, 'gold');
     });
-    on('lucid', function () { ui.toast('You are Lucid. The cap is gone.', 'gold'); });
+    on('lucid', function () {
+      /* a new layer gets a scene of its own (21-fx), then the tab it opened */
+      var open = towerOpen(curState()), scene = open && I.fx && I.fx.towerOpens ? I.fx.towerOpens() : null;
+      if (open) D.popTab = 'tower';
+      if (!scene) {
+        ui.toast('You are Lucid. The cap is gone.', 'gold');
+        if (open) ui.toast('The Clocktower opens.', 'gold');
+        return;
+      }
+      holdToasts();
+      scene.then(function () {
+        freeToasts();
+        if (!modalStack.length) ui.go('tower');
+      });
+    });
 
     var s0 = curState();
     if (s0) {

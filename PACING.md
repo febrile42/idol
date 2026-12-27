@@ -1379,3 +1379,95 @@ complete. Time to Lucid, seeds 1 / 2 / 3, `NO_STALL_STOP=1 node tools/bot.js --p
 - **Trade-off:** until the last part is built, the Moth holds up to about one level's price per fed gear, part of what v0.4.5 removed.
 - **Tried:** `MOTH_RESERVE` on by default never reached Lucid within 70 h. A float of 3 levels gave 35:12 by hand, 8 levels 32:10 (seed 1).
 - **Not measured:** `CHAIN=2`, sloppy, auto, seeds 4-6.
+
+## v0.5: the Clocktower, Hours I to IV (2026-12-27)
+
+`tools/bot.js` now plays past Lucid (`decideTower`; the options are in its header). Runs start from three Lucid checkpoints (seeds 1, 2, 3)
+and all times are minutes from Lucid. The checkpoints come from greedy runs of v0.4.6 and are almost the same state (5 creatures, 32 Sparks,
+11 of 12 Mind nodes), so the seeds test luck, not different players. Three facts the first measurements missed:
+
+- **Step size.** With the bot's usual 1 s steps an Awakening takes 2 to 4 minutes; with the game's own 0.05 s steps a climb passes the limit
+  in seconds. After Lucid the bot therefore uses the live steps (`I.sim.advance`). The "80 s Awaken" in CLOCKTOWER.md section 2 is that artifact.
+- **The last Mind node, Self (1e48 Thought).** It needs about 4 minutes in one Awakening and is worth about 50 orders a climb from then on,
+  so x2.6 Strokes a swing. A player who swings every minute never reaches it. The attentive bot holds one Awakening for it; `--no-mind` does
+  not. The Clocktower tab now says so in words when Self is the only node left.
+- **Both** move the pace by about a third, more than any seed or length.
+
+### Final numbers (`BAL.TOWER.HOURS[].at`)
+
+3.5e4 / 6.5e4 / 1.4e6 / 8e7 became **1e5 / 3.5e5 / 7e6 / 4e8**. Wheels, gains, arc and depth are the core lane's.
+
+| Attentive, `--comp` default | seed | Hour I | II | III | IV | longest wait for a purchase, first hour / all |
+|---|---|---|---|---|---|---|
+| target (section 8) | | 20-30 | ~60 | ~120 | 210-240 | 10 / - |
+| Short | 1 / 2 / 3 | 21.5 / 21.7 / 20.3 | 54.6 / 54.8 / 53.3 | 110.6 / 110.8 / 109.4 | 207.7 / 206.9 / 207.5 | 4.1 / 10.0 |
+| Medium | 1 / 2 / 3 | 21.5 / 21.7 / 20.3 | 56.1 / 56.2 / 54.8 | 114.6 / 114.8 / 113.3 | 216.7 / 216.8 / 215.4 | 4.5 / 12.0 |
+| Long | 1 / 2 / 3 | 21.5 / 21.7 / 20.3 | 56.6 / 56.7 / 55.3 | 119.1 / 116.8 / 115.3 | 229.1 / 226.8 / 225.4 | 5.0 / 12.5 |
+| Awaken every 5 s by hand, then Short | 1 / 2 / 3 | 18.0 / 18.2 / 16.8 | 50.1 / 50.3 / 48.8 | 105.1 / 105.3 / 103.9 | 201.2 / 201.4 / 200.0 | 4.1 / 10.0 |
+| Never finds Self (`--no-mind`), Short | 1 / 2 / 3 | 30.0 / 30.0 / 30.0 | 81.1 / 80.1 / 81.1 | 165.2 / 163.2 / 165.2 | 306.4 / 304.3 / 307.3 | 4.1 / 14.0 |
+
+The first wheel is bought on the first Awaken and the hand passes 10% within about a minute.
+
+**Lengths.** From Hour I to IV the three are within 12% in time. Short pays the most Sparks (57k a minute, against 43k at Medium and 29k at
+Long, all creatures, seed 1) and is quickest overall; Long goes deepest (1e427 against 1e407) and reaches Self unaided, so without Self it
+beat Short on the last leg (110 against 141 minutes). Medium sits between and is never clearly best.
+
+**Complications**, one mounted for good against none, Short, minutes for the leg:
+
+| | none | Tourbillon | Fusee | Repeater | Moonphase |
+|---|---|---|---|---|---|
+| Hour II to III, seeds 1 / 2 / 3 | 60 / 60 / 60 | 56 / 56 / 56 | 54 / 54 / 54 | not affordable yet | not affordable yet |
+| Hour III to IV, seeds 1 / 2 / 3 | 108 / 107 / 108 | 100 / 100 / 100 | 96 / 96 / 96 | 97 / 96 / 97 | 97 / 96 / 99 |
+| Hour III to IV on Long, seed 1 | 120 | 110 | 107.5 | 110 | 107.5 |
+
+None is a trap and none leads by more than 5%. They are close, so mounting one matters more than which one. A player who
+swaps every 10 minutes (`--comp swap`) struck Hour IV at 208.7, the same as one who does not: swapping costs nothing, as decided.
+
+**The lazy player** (`--lazy SECS`: looks in only that often, automation on, the Pendulum on once it can be):
+
+| looks in every | seed | Hour I | II | III | IV |
+|---|---|---|---|---|---|
+| 5 min, Short | 1 / 2 / 3 | 110 / 146 / 115 | 151 / 201 / 156 | 211 / 291 / 216 | 311 / 437 / 316 |
+| 10 min, Medium | 1 | 271 | 331 | 431 | 591 |
+| 15 min, Short, never finds Self | 1 | 406 | 466 | 571 | not within 12 h |
+
+It always progresses. All of the delay is before Hour I, where every Awaken needs a hand; after it, the legs are those of an attentive player.
+
+**Peals.** Weights were retuned so that Stillness plus one more change scores about alike after ten minutes. As first set, Lead (which
+barely slows a Lucid player) was the best change and Fog among the worst. Lead 1.5 -> 1, Fog 1.5 -> 3, Rust 1.5 -> 2, Silence 2 -> 2.5. One Hand and Alone reward playing
+by hand: 1124 and 1048 with a player buying, 255 and 291 without. The score is nearly settled after one minute, so a Peal is short. The
+Pendulum swings again after ringing out (4 swings in the next 5 minutes, every set tried).
+
+### Misses and caveats
+
+- **A player who never finds Self** is over the targets by 25 to 35% from Hour II on (Hour IV at about 5.1 h).
+- **Hour IV on Short is 3 minutes under 210**, and rapid tapping brings Hour I at 17 to 18 minutes.
+- **Looking in every 10 or 15 minutes makes Hour I slow** (hours, table above).
+- After the first hour the longest wait without a purchase is 10 to 12.5 minutes (Hour IV); swings still land every minute.
+- **Offline**: 3 swings in 1 h and 4 in 8 h (Medium, seed 1), against about 40 an hour live. The Night Watch (Hour IX) is meant to fix this.
+- With auto-Overhaul on and no Pendulum, Awaken is ready only part of the time (9 to 57% in the first three minutes of an Awakening from the
+  Lucid checkpoint, 84% and up after that), so its button flickers. That is not new; the Pendulum removes the problem.
+- Lucid itself comes at 39 to 40 h on current code, not the 31 to 32 h of the v0.4.4 table: a regression from v0.4.5 that is not fixed here.
+
+### Swing patterns and the Quarter Bells
+
+Real engine, 40 minutes, all creatures, whole Mind, Hour III struck, first wheel held at level 8. Strokes a minute:
+
+| Awaken every | 60 s | 90 s | 180 s | three taps, then 180 s |
+|---|---|---|---|---|
+| Bells on the quarter's own width (first build) | 1645 | 1937 | 2724 | **7040** |
+| Bells on the average width of the four swings (now) | 1645 | 1937 | 2724 | 2851 |
+| now, Moonphase mounted | | | 5140 | 5390 |
+
+Even swings pay what they did, so the tables above stand: the Hour times of Short (three seeds), Medium and Long (seed 1) were run again
+and are unchanged. With fixed wheels, 180 s swings pay the most Strokes and the fewest Sparks (989K against 2.17M at 60 s).
+
+### Before Lucid nothing changed
+
+The greedy bot, seeds 1 and 12345, to the first Awaken, on b17f0f0 and on this tree: the output is identical apart from wall-clock time, and so is the save apart
+from the new `tower` and `chimes` fields. Seed 1 run on to Lucid (40:20:23 on both) is the same too, but for the new TOWER line.
+
+### Commands
+
+`node tools/bot.js --load lucid1.json --seed 1 --until hour4 --max-hours 6 --line --quiet --len short|medium|long [--comp none|fusee|...] [--aw 5]
+[--no-mind] [--lazy 300]`, about a minute each. The TOWER line has the results.
