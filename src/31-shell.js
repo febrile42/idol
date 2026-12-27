@@ -757,7 +757,19 @@
   var CURS = ['cogs', 'blueprints', 'sparks', 'chimes'];
   var CUR_USE = { cogs: 'struck by Rewinds, spent in the Workshop', blueprints: 'drawn by Overhauls, spent on the body', sparks: 'struck by Awakening, spent in the Menagerie', chimes: 'struck with each Hour, spent on Complications' };
   var curNodes = {};
-  function updateCurrencies(s) {
+  function updateCurrencies(s, clock) {
+    if (clock || curNodes.ticks) {                         // the clock has the big figure: Ticks take a chip, and what the tower never uses steps aside
+      var tk = curNodes.ticks;
+      if (!tk) {
+        tk = curNodes.ticks = el('div', 'cur res-ticks');
+        tk.innerHTML = icon('ticks') + '<b class="num"></b>'; tk._b = tk.lastChild;
+        D.cur.insertBefore(tk, D.cur.firstChild);
+      }
+      setHidden(tk, !clock);
+      if (clock) { setText(tk._b, fmt(s.res.ticks)); tk.setAttribute('data-tip', 'Ticks: ' + fmt(s.res.ticks) + ', the height of this climb'); }
+      if (curNodes.cogs) setHidden(curNodes.cogs, clock);
+      if (curNodes.blueprints) setHidden(curNodes.blueprints, clock);
+    }
     for (var i = 0; i < CURS.length; i++) {
       var r = CURS[i], n = curNodes[r];
       var earned = s.tot && s.tot[r] && !bnZero(s.tot[r]);
@@ -949,12 +961,31 @@
     if (D.hintFill._p !== pv) { D.hintFill._p = pv; D.hintFill.style.transform = 'scaleX(' + pv + ')'; }
   }
 
+  /* On the Clocktower tab the header reads the clock: Strokes a minute, and the swing to come. In a Dream, Journey or Peal nothing
+     swings and the Ticks are what counts, so it reads them as everywhere else. */
+  function clockHud(s) {
+    var T = I.tower;
+    if (ui.tab !== 'tower' || !T || !T.open(s) || T.resting(s)) return false;
+    setHero(T.pace(s), s.settings && s.settings.reducedMotion);
+    setText(D.heroL, 'Strokes a minute');
+    var p = T.pendulum(s), q = T.quarter(s).next;
+    setText(D.rateB, '+' + fmt(T.swingPreview(s)));
+    /* what a swing now would add: it grows until the swing, so it is never called the next one's size */
+    setText(D.rateU, p.on && p.left > 0 ? (q ? 'so far, the quarter in ' : 'so far, swings in ') + I.fmtTime(p.left) :
+      !p.on && I.layers.canAwaken(s) ? (q ? 'if you Awaken now, a quarter' : 'if you Awaken now') : q ? 'so far, a quarter' : 'so far');
+    return true;
+  }
   function updateHud(s) {
-    setHero(s.res.ticks, s.settings && s.settings.reducedMotion);
-    var rate = null;
-    try { rate = I.sim && I.sim.rate ? I.sim.rate(s, 'main') : null; } catch (e) { errOnce('rate', e); }
-    if (rate) setText(D.rateB, fmt(rate));
-    updateCurrencies(s);
+    var clock = false;
+    try { clock = clockHud(s); } catch (e0) { errOnce('clock', e0); }
+    if (!clock) {
+      setHero(s.res.ticks, s.settings && s.settings.reducedMotion);
+      setText(D.heroL, 'Ticks'); setText(D.rateU, 'Ticks/s');
+      var rate = null;
+      try { rate = I.sim && I.sim.rate ? I.sim.rate(s, 'main') : null; } catch (e) { errOnce('rate', e); }
+      if (rate) setText(D.rateB, fmt(rate));
+    }
+    updateCurrencies(s, clock);
     updateBuffs(s);
     updateWarp(s);
     setCls(D.chips, 'compact', Object.keys(buffNodes).length + (D.warp.hidden ? 0 : 1) >= 3);
@@ -987,7 +1018,7 @@
   ui.init = function () {
     if (built || !doc) return;
     D.app = byId('app'); D.hud = byId('hud'); D.stage = byId('stage'); D.panel = byId('panel'); D.tabbar = byId('tabbar');
-    D.ticks = byId('ticks'); D.rate = byId('rate'); D.rateB = D.rate.querySelector('b');
+    D.ticks = byId('ticks'); D.rate = byId('rate'); D.rateB = D.rate.querySelector('b'); D.rateU = D.rate.querySelector('span'); D.heroL = D.hud.querySelector('.hud-label');
     D.chips = byId('chips'); D.cur = byId('currencies'); D.chal = byId('challenge');
     D.goal = byId('goal');
     if (D.goal) {

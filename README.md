@@ -11,14 +11,15 @@ Live: https://idol.joshgister.com
   The Guide (More → Guide) is two files: `38-guide-content.js` writes every topic from `I.BAL` and the live state, with no
   DOM, and `39-guide.js` / `39-guide.css` draw the list, the topic sheets and the "?" buttons. `tools/test-guide.js` checks
   the Guide's statements against the game.
-- The Clocktower (the layer after Lucid) is `08-tower.js` (DOM-free logic, `I.tower`), `22-dial.js` (the dial painter)
-  and `36b-tower.js` / `36b-tower.css` (its tab). `CLOCKTOWER.md` is its design contract; Hours I to IV are built.
+- The Clocktower (the layer after Lucid) is `08-tower.js` (DOM-free logic, `I.tower`), `22-dial.js` (the dial painter),
+  `23-towerstage.js` (the clock on the stage) and `36b-tower.js` / `36b-tower.css` (its tab). `CLOCKTOWER.md` is its design contract; Hours I to IV are built.
 - `dist/idol.html` — the built game, committed. CI fails if it is stale.
 - `CONTRACT.md` — state shape, formulas, module APIs. `PACING.md` — measured milestone times.
 - `tools/` — Node tests, the headless pacing bot, browser smoke test and profiling scripts.
 - `deploy/` — the static-asset Worker config. Only `deploy/public/` is uploaded.
   Beside the game it holds the app manifest, the icons (drawn by `tools/make-icons.js`) and `sw.js`, the service worker
   that makes it installable and playable offline. `src/98-pwa.js` links them in only when the file is served over http(s).
+  `deploy/publish-staging.sh` puts the checked-out commit on idol-staging.joshgister.com, a separate Worker with its own saves.
 
 ## Working on it
 

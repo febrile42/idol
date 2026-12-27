@@ -7,8 +7,9 @@
 
 /* ---------- the dial and the Hour in hand ---------- */
 .tw-top { padding: 12px 14px 16px; text-align: center; }
-/* sized by the screen's height, so the whole dial is in view when the tab opens */
-.tw-dial { display: block; width: min(100%, clamp(180px, 24vh, 300px)); aspect-ratio: 1; margin: 0 auto; touch-action: pan-y; }
+/* the clock itself is on the stage, over the gear canvas */
+#tower { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; background: radial-gradient(62% 70% at 60% 50%, #2e1f10 0%, #1a110a 55%, #0e0906 100%); }
+#tower[hidden] { display: none; }
 .tw-kick { margin-top: 8px; min-height: 13px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; color: var(--brass-300); }
 .tw-h {
   margin: 4px 0 0;
@@ -30,7 +31,7 @@
 .tw-fig span { display: block; font-size: 11px; color: var(--ivory-3); letter-spacing: 0.03em; }
 .tw-fig b { display: block; margin-top: 2px; font-size: 15px; font-weight: 700; color: var(--ivory); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.tw-strike { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; margin-top: 12px; }
+.tw-strike, .tw-swing { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; margin-top: 12px; }
 .tw-gain { display: inline-flex; align-items: center; gap: 5px; }
 .tw-gain .ico { width: 17px; height: 17px; }
 .tw-strike.is-deny, .tw-pealbtn.is-deny { animation: sh-deny 300ms var(--ease); }

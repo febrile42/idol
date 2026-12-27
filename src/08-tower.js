@@ -115,6 +115,8 @@
     var t = s.tower, p = plan(s), carry = I.mods(s).carry;
     for (var k = 0; k < t.wheels.length; k++) t.wheels[k].mult = p.mult[k];
     t.strokes = t.strokes.add(p.strokes);
+    (s._beats || (s._beats = [])).push([s.time.played, p.strokes]);
+    if (s._beats.length > W.PACE_SWINGS + 1) s._beats.shift();
     t.swings++;
     t.swingsTotal++;
     t.wide = t.swings % W.QUARTER_EVERY ? t.wide + p.arc : 0;
@@ -136,11 +138,30 @@
     var d = T.hourDef(s);
     return T.open(s) && d && s.tower.hour < W.HOURS_BUILT ? BN.from(d.at) : null;
   };
-  /* the minute hand: 0..1 on a log scale, so that the first swing already moves it */
-  T.progress = function (s) {
-    var at = T.hourAt(s);
-    if (!at) return 0;
-    return I.util.clamp(s.tower.strokes.l1p() / at.l1p(), 0, 1);
+  /* the minute hand: 0..1, a root of the way there, so that the first swing already moves it and the late ones still do.
+     more (BN, optional): where it would stand with that many Strokes added. */
+  T.progress = function (s, more) {
+    var at = T.hourAt(s), have = more ? s.tower.strokes.add(more) : s.tower.strokes;
+    if (!at || have.isZero()) return 0;
+    return I.util.clamp(Math.pow(10, (have.log10() - at.log10()) * W.HAND_POW), 0, 1);
+  };
+  /* Strokes a minute (BN), over the last PACE_SWINGS swings; before there are three, what the coming swing is worth for its time.
+     A player who stops swinging sees it fall: waiting past twice the usual gap counts as time. */
+  T.pace = function (s) {
+    if (!T.open(s)) return ZERO;
+    var l = s._beats, n = l ? l.length : 0, sum = ZERO, k, span, late;
+    if (n >= 3) {
+      for (k = 1; k < n; k++) sum = sum.add(l[k][1]);
+      span = l[n - 1][0] - l[0][0];
+      late = s.time.played - l[n - 1][0] - 2 * span / (n - 1);
+      return sum.mul(60 / Math.max(1, span + Math.max(0, late)));
+    }
+    return s.time.awaken >= 1 ? T.swingPreview(s).mul(60 / s.time.awaken) : ZERO;
+  };
+  /* seconds to the Hour at that pace, or null: nothing to strike, ready already, or no pace yet */
+  T.eta = function (s) {
+    var at = T.hourAt(s), p = at && !T.canStrike(s) ? T.pace(s) : ZERO;
+    return p.isZero() ? null : at.sub(s.tower.strokes).div(p).toNumber() * 60;
   };
   T.canStrike = function (s) { var at = T.hourAt(s); return !!at && s.tower.strokes.gte(at); };
   /* Chimes a Strike would pay right now; ZERO while it cannot be struck */
@@ -164,6 +185,7 @@
     s.res.sparks = ZERO;
     t.wheels = I.newTower().wheels;
     t.strokes = ZERO;
+    s._beats = null;
     t.swings = 0;
     t.wide = 0;
     t.hour++;
@@ -178,6 +200,8 @@
   /* Hour I: the Pendulum                                                   */
   /* ====================================================================== */
 
+  /* a Journey, Dream or Peal is under way: Awakens swing nothing */
+  T.resting = function (s) { return inRun(s); };
   function inRun(s) { return !!(s.journeys.active || s.dreams.active || s.tower.peal.active); }
   /* The climb runs itself: a hundred Overhauls and thousands of Tempers a minute, and the whole body rebuilt after each Awaken. 11-audio
      and 21-fx then leave out the scenes, flashes and chords of whatever the player did not do; on every tab they would bury the screen. */
@@ -205,7 +229,7 @@
   T.pendulum = function (s) {
     var open = hourIs(s, W.PEND_HOUR), p = open ? s.tower.pend : null;
     var left = p && p.on && !inRun(s) ? Math.max(p.run, lenDef(s).secs) - s.time.awaken : 0;
-    return { open: open, on: !!p && p.on, len: p ? p.len : W.LENGTHS[0].id, targetE: p ? targetE(s) : B.CAP_E,
+    return { open: open, on: !!p && p.on, left: Math.max(0, left), secs: p ? lenDef(s).secs : 0, len: p ? p.len : W.LENGTHS[0].id, targetE: p ? targetE(s) : B.CAP_E,
              etaText: left > 0 && I.fmtTime ? I.fmtTime(left) : null, hands: p ? handsText(s) : null };
   };
   /* Awaken if the Pendulum is due; true when it did. L's automation pass asks before it Rewinds or Overhauls: on a long offline step
@@ -377,6 +401,11 @@
   /* ====================================================================== */
 
   /* L.nextGoal once Lucid, in its own shape (it fills in the fields left out). An Hour that is not built is never a target. */
+  /* only once the Pendulum keeps the pace: by hand it is whatever the player makes it */
+  function etaLine(s) {
+    var e = s.tower.pend.on && hourIs(s, W.PEND_HOUR) ? T.eta(s) : null;
+    return e !== null && e < B.PACE_ETA_MAX ? 'About ' + (e < 90 ? 'a minute' : e < 5400 ? Math.round(e / 60) + ' min' : Math.round(e / 3600) + ' h') + ' at this pace' : '';
+  }
   T.goal = function (s) {
     var t = s.tower, at = T.hourAt(s), d = T.hourDef(s);
     if (t.peal.active) {
@@ -392,7 +421,7 @@
     if (at) {
       var ok = T.canStrike(s);
       return { kind: 'strike', name: 'Hour ' + d.roman, v: ok ? 'Ready to strike' : fmt(t.strokes) + ' / ' + fmt(at) + ' Strokes',
-               sub: ok ? '+' + fmt(T.chimeGain(s)) + ' Chimes' : T.quarter(s).next ? 'The next swing counts ×' + W.QUARTER_MULT : 'Awaken to swing: +' + fmt(T.swingPreview(s)),
+               sub: ok ? '+' + fmt(T.chimeGain(s)) + ' Chimes' : T.quarter(s).next ? 'The next swing counts ×' + W.QUARTER_MULT : etaLine(s) || 'Awaken to swing: +' + fmt(T.swingPreview(s)),
                frac: T.progress(s), ready: ok, at: ok ? 'strike' : null, res: 'strokes', have: t.strokes, need: at, log: true };
     }
     return { kind: 'built', name: 'Hour ' + W.HOURS[t.hour - 1].roman + ' has struck', v: d ? 'Hour ' + d.roman + ' is still being built' : '',

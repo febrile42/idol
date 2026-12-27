@@ -36,7 +36,7 @@ New resource `chimes`. All numbers live in `BAL.TOWER`; those below are starting
   `mult[k] += gain[k] * lvl[k] * mult[k+1]` (outermost uses 1), then
   `strokes += lvl[0] * mult[0] * depth * quarter * M.strokes`.
   `depth = 10^((log10(ticksAwaken) - 308) / DEPTH_DIV)`, never below 1. The Sparks an Awaken pays are unchanged.
-- **Minute hand** = progress of `strokes` to this Hour's target, on a log scale that visibly moves on the first swing.
+- **Minute hand** = progress of `strokes` to this Hour's target, `(strokes / at)^HAND_POW`: the first swing visibly moves it, and so do the late ones.
 - **Strike the Hour** at `strokes >= HOURS[hour].at`. Manual button. Resets: Sparks HELD, wheels, strokes. Keeps everything
   else: creatures, all-time Sparks (the Whale), Dreams, Journeys, body, Complications. It does not Awaken. Pays
   `chimes = floor(base[hour] * overshoot^0.25 * pealBonus)`, then `hour += 1`.
@@ -91,8 +91,9 @@ Events: `swing {strokes, quarter, n}` · `strike {hour, chimes}` · `comp {id, s
 Tower modifiers fold into `I.mods`; new keys go into `BAL.MODS`. `nextGoal(s)` returns a tower goal once Lucid.
 
 ## 7. Screen
-A sixth tab, **Clocktower**, absent (not locked) until Lucid so nobody else loses tab width; six tabs must fit 360 px. Top to
-bottom: the dial (12 engraved Hours, lit ones glowing, minute hand, quarter pips), Strike button, wheels, Pendulum,
+A sixth tab, **Clocktower**, absent (not locked) until Lucid so nobody else loses tab width; six tabs must fit 360 px. While it is
+open the clock takes the stage in place of the gears (see 8a, 9): the dial (12 engraved Hours, lit ones glowing, minute hand, quarter
+pips), the wheels and the Idol. The tab below holds, top to bottom: Awaken (while the Pendulum is off), Strike, wheels, Pendulum,
 Complications, Change Ringing. A section appears when its Hour is struck. Before that, its Hour on the dial shows only its symbol
 and name. Lucid players tapping the Menagerie's Clocktower door go to the tab. Before Lucid, the door shows eight
 lamps, one lit per Dream cleared. Swapping a Complication is two taps at most, with no confirm dialog.
@@ -121,6 +122,11 @@ Measured: PACING.md "v0.5: the Clocktower".
    (`tower.wide`), not its own. Counted on its own width, three taps and one 180 s swing beat every even cadence by 2.6. The Moonphase
    turns by the width of a swing, at most one step (`tower.moon`), for the same reason.
 8. **The opening** has a scene of its own at Lucid, which ends on the Clocktower tab (`I.fx.towerOpens`). Toasts wait for it.
+9. **The clock is on the stage** (`src/23-towerstage.js`, `I.view.train = 'tower'`), because the gears are not worth watching once they run
+   themselves. Five wheels hug the dial and turn on each swing; a tap on one buys it. The Idol below them spins faster the higher the climb
+   is, and a tap on it goes to the Mechanism. A gauge winds up toward the swing, and a faint hand shows where the swing would land.
+   The header reads Strokes a minute (`T.pace`) and the next swing; it stays on Ticks in a Dream, Journey or Peal. The gears keep
+   running unseen, so their effects draw nothing over the clock.
 
 Open for Release B: a Peal pays nothing until Hour V can be struck; Strokes keep piling up after the fourth Strike, so Hour V needs a
 reset or a cap when it ships; offline swings are rare (3 or 4 in 8 h) until the Night Watch.

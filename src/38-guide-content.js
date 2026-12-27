@@ -1320,7 +1320,7 @@
       var T = TW();
       return [
         para(function () {
-          return 'The dial has ' + F(TB.HOURS.length) + ' Hours. The minute hand shows your Strokes against this Hour\'s mark, counted in powers of ten. At the mark, you may strike the Hour. Each Hour adds a new rule.';
+          return 'The dial has ' + F(TB.HOURS.length) + ' Hours. The minute hand shows your Strokes against this Hour\'s mark. It moves furthest on the first swings of an Hour. At the mark, you may strike the Hour. Each Hour adds a new rule.';
         }),
         para(function () { return 'Striking is a button and never happens by itself. It does not Awaken you.'; }),
         head('What goes back, and what stays'),

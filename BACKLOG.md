@@ -25,13 +25,13 @@ Known and not fixed. All from the review of the Clocktower (v0.5.0), measured on
 ## Clocktower: screen
 
 - **With no Sparks the text asks for what cannot be done** (`T.goal`, `updateTop`), at Lucid and after each of the first three Strikes: "Buy the
-  Escape Wheel below", "32 / 2.00K Sparks". Neither says that an Awaken pays the Sparks, or that its button is in the Menagerie.
+  Escape Wheel below", "32 / 2.00K Sparks". Neither says that an Awaken pays the Sparks. The tab now has the Awaken button.
   *Fix:* while the wheel is out of reach, "Awaken for Sparks: +4.47K" in the strip and "Awaken for Sparks, then buy the Escape Wheel" on the tab, and
   send the strip to the Menagerie when Awaken is ready.
 - **The tab is long for a small panel** (`src/36b-tower.js`, `.css`). At Hour III and 360x740 the panel is 210 px high and its content 2167: first wheel at
-  643, Pendulum 1017, Complications 1329. *Fix:* a smaller dial on short panels, and the mounted Complication as a chip near the top that jumps down.
+  643, Pendulum 1017, Complications 1329 (measured before the dial moved to the stage). *Fix:* the mounted Complication as a chip near the top that jumps down.
 - **Hour III arrives with nothing to look at** (`reveal`). It has no case for Hour III, so the panel stays at the dimmed Strike button with the new pips off
-  screen. *Fix:* scroll to the dial, make the pips glow, and show the quarter line before the first wheel is bought.
+  screen. *Fix:* make the pips glow, and show the quarter line before the first wheel is bought.
 - **Back during the Strike scene** changes the tab underneath to the Mechanism while the scene plays; the new section is never revealed, and the tab had no
   dot with 182 Chimes to spend (`reveal`, `src/99-main.js`). *Fix:* Back skips the scene first; keep a pending reveal for the next time the tab shows.
 - **Hour IV promises "more Chimes", then the section says the bonus waits for Hour V**, and the strip reads "Hour IV has struck" for good with a full bar

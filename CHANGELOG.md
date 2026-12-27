@@ -7,6 +7,9 @@
 - **The Clocktower.** Being Lucid now opens a new layer on its own tab; a save that is already Lucid finds it open. Each
   Awaken is one swing of the tower's pendulum, and Sparks buy five wheels that turn swings into Strokes. Enough Strokes
   lets you strike the Hour, which gives up your held Sparks and wheels for Chimes and a new rule. Creatures are always kept.
+- **The clock takes the stage.** On the Clocktower tab the dial, its wheels and the Idol replace the gears above. The big number
+  becomes Strokes a minute, a gauge winds up to the next swing, and a faint hand shows where that swing would land. Tap a
+  wheel to buy it. Until the Pendulum runs, Awaken is on this tab too.
 - **The opening is a scene.** The dial rises when you become Lucid, and it ends on the new tab.
 - **Hour I, the Pendulum:** the tower can Awaken by itself, at one of three lengths.
 - **Hour II, the first Complication slot:** four mechanisms bought with Chimes. Swap them whenever you like; wear-in is

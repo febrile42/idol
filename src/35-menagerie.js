@@ -1206,6 +1206,7 @@
   }
   function sparkGain(s) { try { return I.layers && I.layers.sparkGain ? I.layers.sparkGain(s) : BN.ZERO; } catch (e) { errOnce('gain', e); return BN.ZERO; } }
 
+  /* also the Clocktower's Awaken button, through ui.askAwaken */
   function onAwaken() {
     var s = I.S;
     if (!s) return;
@@ -1214,7 +1215,7 @@
     if (!ok) {
       toast(awakenInfo(s).locked || 'Not yet.', 'warn');
       emitUi('deny'); haptic('tap');
-      var b = P.aw.btn; b.classList.remove('is-deny'); void b.offsetWidth; b.classList.add('is-deny');
+      var b = P && P.aw && P.aw.btn; if (!b) return; b.classList.remove('is-deny'); void b.offsetWidth; b.classList.add('is-deny');
       return;
     }
     var gain = sparkGain(s), M = {}, kept = ['Journeys', 'Dreams', 'the Menagerie', 'every Spark'];
@@ -1223,8 +1224,9 @@
     if (M.keepSpine) kept.push('the Vertebrae');
     if (M.keepChambers) kept.push('the Chambers');
     if (M.keepWorkshopAw) kept.push('the Workshop, the Masterworks and every fitted auto-buyer');
+    var swing = I.tower && I.tower.open(s) && I.tower.hourAt(s) && !I.tower.resting(s) ? fmt(I.tower.swingPreview(s), { int: true }) : '';
     ask('Awaken?', [
-      { text: 'You will strike ' + fmt(gain, { int: true }) + (gain.eq(1) ? ' Spark.' : ' Sparks.'), cls: 'mg-ask-big' },
+      { text: 'You will strike ' + fmt(gain, { int: true }) + (gain.eq(1) ? ' Spark' : ' Sparks') + (swing ? ' and swing the clock ' + swing + ' Strokes.' : '.'), cls: 'mg-ask-big' },
       (M.keepWorkshopAw ? 'Gears, Cogs, ' : 'Gears, Cogs, the Workshop, ') + 'Blueprints, the body and everything it breathes, grips, walks and thinks all reset.',
       { text: 'Kept: ' + kept.join(', ') + '.', cls: 'mg-ask-keep' }
     ], 'Awaken', true, function () {
@@ -1590,6 +1592,7 @@
     } catch (e) { errOnce('update', e); }
   }
 
+  ui.askAwaken = onAwaken;
   ui.panels.menagerie = {
     mount: mount,
     update: update,

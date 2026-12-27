@@ -223,7 +223,7 @@
 
     var ms = Math.min(realDt * 1000, 250);
     /* behind an opaque cinematic the gear canvas cannot be seen: keep stepping the sim, skip its drawing */
-    var hidden = !!(I.fx && I.fx.cinematicOpaque && I.fx.cinematicOpaque());
+    var hidden = !!(I.fx && I.fx.cinematicOpaque && I.fx.cinematicOpaque()) || !!(I.view && I.view.train === 'tower');   // the Clocktower tab has the stage
     if (I.render && I.render.draw && !hidden) guard('render', function () { I.render.draw(s, I.view, t, ms); });
     if (I.fx && I.fx.frame) guard('fx', function () { I.fx.frame(t, ms); });
     if (I.audio && I.audio.frame) guard('audio', function () { I.audio.frame(s, ms); });

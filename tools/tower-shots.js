@@ -68,7 +68,7 @@ function check() {
   p.querySelectorAll('.tw-fig b, .tw-slot b, .tw .buy-title').forEach(n => { if (n.offsetWidth && n.scrollWidth > n.clientWidth + 1) bad.push('clipped: ' + n.textContent); });
   const lb = [...document.querySelectorAll('.tab')].filter(n => !n.hidden).map(n => { const l = n.querySelector('.tab-lbl'); const g = document.createRange(); g.selectNodeContents(l); return [l.textContent, g.getBoundingClientRect(), n.getBoundingClientRect()]; });
   lb.forEach(x => { if (x[1].width > x[2].width - 2) bad.push('tab label too wide: ' + x[0] + ' ' + x[1].width.toFixed(1) + '/' + x[2].width.toFixed(1)); });
-  const cs = [...document.querySelectorAll('.cur')].map(n => n.getBoundingClientRect());
+  const cs = [...document.querySelectorAll('.cur')].map(n => n.getBoundingClientRect()).filter(r => r.width);
   if (cs.length && (Math.max(...cs.map(r => r.top)) - Math.min(...cs.map(r => r.top)) > 2 || cs.some(r => r.right > innerWidth || r.left < 0))) bad.push('currency row wraps or overflows');
   p.querySelectorAll('.tw, .mg-door').forEach(n => { if (n.innerText.includes('\u2014')) bad.push('em dash on screen'); });
   return bad;
@@ -102,8 +102,7 @@ await p.goBack();await p.waitForTimeout(300);ok('Back returns to Mechanism',awai
 await tap('.tab[aria-label="Clocktower"]');await p.waitForTimeout(300);await ev(()=>document.querySelector('.panel:not([hidden])').scrollTop=0);
 ok('dot cleared',await ev(()=>!document.querySelector('[aria-label="Clocktower"].tab').classList.contains('has-dot')));
 const lv=()=>ev(()=>IDOL.S.tower.wheels.map(w=>w.lvl).join());const l0=await lv();await tap('.tw-list .buy');ok('wheel buys',(await lv())!==l0,await lv());
-await ev(()=>{const c=document.querySelector('.tw-dial'),h=IDOL.dial.hourAt(c.clientWidth,c.clientHeight,6),r=c.getBoundingClientRect();window.__tap=[r.left+h.x,r.top+h.y]});
-await ev(()=>{document.querySelector('.panel:not([hidden])').scrollTop=80;const c=document.querySelector('.tw-dial'),h=IDOL.dial.hourAt(c.clientWidth,c.clientHeight,6),r=c.getBoundingClientRect();window.__tap=[r.left+h.x,r.top+h.y]});
+await ev(()=>{const c=document.getElementById('tower'),h=IDOL.towerStage.hourAt(c.clientWidth,c.clientHeight,6),r=c.getBoundingClientRect();window.__tap=[r.left+h.x,r.top+h.y]});
 {const t=await ev(()=>__tap);await g.touch('touchStart',t[0],t[1]);await p.waitForTimeout(40);await g.touch('touchEnd');await p.waitForTimeout(300);}
 ok('dial names an Hour',await ev(()=>/Hour VII\. .*Still being built/.test(document.getElementById('toasts').innerText)),await ev(()=>document.getElementById('toasts').innerText));
 await tap('.tw-names-btn');ok('twelve names',await ev(()=>[...document.querySelectorAll('.tw-names li')].filter(n=>n.offsetWidth&&n.scrollWidth<=n.clientWidth).length)===12);await p.screenshot({path:OUT+'/f-names.png'});await tap('.tw-names-btn');
@@ -124,9 +123,9 @@ ok('peal rings',await ev(()=>IDOL.S.tower.peal.active));ok('banner',!!(await g.v
 await p.waitForTimeout(1500);await tap('.chal-leave');await p.waitForTimeout(400);ok('rung out from banner',await ev(()=>IDOL.S.tower.peal.active===null&&IDOL.S.tower.peal.best>0),await ev(()=>IDOL.S.tower.peal.best));
 await p.screenshot({path:OUT+'/f-after.png'});
 await ev(()=>document.querySelector('.panel:not([hidden])').scrollTop=0);await p.waitForTimeout(3000);
-const cost=await ev(()=>{const c=document.createElement('canvas');c.width=c.height=660;const x=c.getContext('2d'),v={hour:3,built:4,progress:.5,quarterPos:1,quarterOpen:true,moon:{phase:.3},swingT:1};IDOL.dial.paint(x,220,220,v,0);const t=performance.now();for(let i=0;i<100;i++)IDOL.dial.paint(x,220,220,v,i/30);return (performance.now()-t)/100});ok('dial ms a frame',cost<4,cost);
-const lr=await ev(async()=>{let n=0;const d=Object.getOwnPropertyDescriptor(Element.prototype,'clientWidth').get,o=Element.prototype.getBoundingClientRect;const dial=document.querySelector('.tw-dial');Object.defineProperty(dial,'clientWidth',{get(){n++;return d.call(this)}});dial.getBoundingClientRect=function(){n++;return o.call(this)};await new Promise(r=>setTimeout(r,1000));return n});ok('no layout reads while idle',lr===0,lr);
-await ev(()=>{IDOL.S.settings.reducedMotion=true;IDOL.ui.update(IDOL.S)});const n=await ev(async()=>{const o=IDOL.dial.paint;let n=0;IDOL.dial.paint=function(){n++;return o.apply(this,arguments)};await new Promise(r=>setTimeout(r,1000));IDOL.dial.paint=o;return n});ok('reduced motion: still dial',n<=1,n);
+const cost=await ev(()=>{const c=document.createElement('canvas');c.width=1170;c.height=870;const x=c.getContext('2d'),v={hour:3,built:4,progress:.5,quarterPos:1,quarterOpen:true,moon:{phase:.3},swingT:1,next:.6,wind:.5,climb:.5,spin:1,swings:3,wheels:[9,4,2,1,0].map(l=>({lvl:l,open:true,can:true}))};IDOL.towerStage.paint(x,390,290,v,0);const t=performance.now();for(let i=0;i<100;i++)IDOL.towerStage.paint(x,390,290,v,i/30);return (performance.now()-t)/100});ok('dial ms a frame',cost<4,cost);
+const lr=await ev(async()=>{let n=0;const d=Object.getOwnPropertyDescriptor(Element.prototype,'clientWidth').get,o=Element.prototype.getBoundingClientRect;const dial=document.getElementById('tower');Object.defineProperty(dial,'clientWidth',{get(){n++;return d.call(this)}});dial.getBoundingClientRect=function(){n++;return o.call(this)};await new Promise(r=>setTimeout(r,1000));return n});ok('no layout reads while idle',lr===0,lr);
+await ev(()=>{IDOL.S.settings.reducedMotion=true;IDOL.ui.update(IDOL.S)});const n=await ev(async()=>{const o=IDOL.towerStage.paint;let n=0;IDOL.towerStage.paint=function(){n++;return o.apply(this,arguments)};await new Promise(r=>setTimeout(r,1000));IDOL.towerStage.paint=o;return n});ok('reduced motion: still dial',n<=1,n);
 await ev(()=>{IDOL.S.lucid=false;IDOL.dirty(IDOL.S);IDOL.ui.update(IDOL.S)});ok('closes if not Lucid',await ev(()=>IDOL.ui.tab)==='mech');
 ok('no errors',!g.errs.length,g.errs);
 return bad;

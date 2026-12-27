@@ -391,6 +391,7 @@
     return rectCache.r;
   }
   function gearAnchor(t, i) {
+    if (I.view && I.view.train === 'tower') { var sp = dialSpot(); if (sp) return { x: sp.x, y: sp.y, r: sp.r * 0.45 }; }   // the clock has the stage: no gear is on it
     var r = stageRect(), gp = null;
     try { if (I.render && I.render.gearPos) gp = I.render.gearPos(t, i); } catch (err) { gp = null; }
     if (r && r.width > 0 && gp && isFinite(gp.x) && isFinite(gp.y)) {
@@ -1851,9 +1852,11 @@
   /* -- the swing itself. One comes at every Awaken, by itself about every 80 s: a breath on the dial, no more -- */
   var SWING_GAP = 2.5, lastSwing = -99, lastQuarter = -99;
   function dialSpot() {                                             // the dial on screen, or null
-    var e = hasDoc() && document.querySelector('.tw-dial'), r = e && e.getBoundingClientRect();
-    if (!r || r.width < 40 || r.bottom < 40 || r.top > H - 40) return null;
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: min(r.width, r.height) / 2 };
+    if (!I.towerStage || !(I.view && I.view.train === 'tower')) return null;
+    var e = document.getElementById('tower'), r = e && e.getBoundingClientRect(), g;
+    if (!r || r.width < 40) return null;
+    g = I.towerStage.layout(r.width, r.height);
+    return { x: r.left + g.x, y: r.top + g.y, r: g.R };
   }
   function onSwing(d) {
     if (skip() || cine) return;
@@ -1906,7 +1909,7 @@
     }
   }
   function drawOw() {
-    if (ow.k <= 0) return;
+    if (ow.k <= 0 || (I.view && I.view.train === 'tower')) return;      // the lines stream from the Heart, and it is not on stage
     var a = heartAnchor(), cx = a.x, cy = a.y, maxR = Math.sqrt(W * W + H * H) * 0.62, i, n = Math.max(10, Math.round(ow.lines.length * Q()));
     var s = I.S, warn = s && s.overwind && s.overwind.active < 3 && s.overwind.active > 0 ? 0.6 + 0.4 * sin(clock * 18) : 1;
     ctx.globalCompositeOperation = 'lighter';
@@ -2178,6 +2181,8 @@
   function skip() { return !ctx || !!(I.S && I.S._offline); }
   /* a Lucid climb that runs itself: no scenes for what the player did not do (I.tower.quiet) */
   function quiet() { return !!(I.S && I.tower && I.tower.quiet && I.tower.quiet(I.S)); }
+  /* the clock has the stage: the gears run out of sight, so what happens to them draws nothing over it */
+  function clockUp() { return !!(I.view && I.view.train === 'tower'); }
   var quietT = -9;
 
   var hr = { sum: null, cd: 0, last: -9, rps: 1, budget: 80, glowCd: 0, fno: -1 };
@@ -2266,7 +2271,7 @@
      burst and one ring per frame, in the colours of the highest metal it reached; the count still has every event. */
   var tw = { t: -9, n: 0, p: null, tier: 0, q: [], upd: false };
   function onTemper(d) {
-    if (skip() || !d || quiet()) return;
+    if (skip() || !d || quiet() || clockUp()) return;
     var tier = d.tier | 0, gi = d.i | 0, q = tw.q, k, e = null;
     var first = !(clock - tw.t < 0.4);                 // opens a new group: flash, big burst, shake, engraved popup
     if (first) { tw.n = 1; tw.tier = tier; tw.p = null; }
@@ -2306,7 +2311,7 @@
   }
   var guSeen = {};
   function onGearUnlock(d) {
-    if (skip() || !d || quiet()) return;
+    if (skip() || !d || quiet() || clockUp()) return;
     var gk = (d.t || 'main') + ':' + (d.i | 0);
     if (guSeen[gk] === fno) return;                    // the same gear again inside one frame: the same burst on the same spot
     guSeen[gk] = fno;
@@ -2315,7 +2320,7 @@
     ring(a.x, a.y, a.r * 0.4, a.r * 1.9, 0.6, '#7fe3d2', 2.5, 0.85);
   }
   function onPawl() {
-    if (skip()) return;
+    if (skip() || clockUp()) return;
     var a = heartAnchor();
     burst(a.x, a.y, { n: 44, color: GOLDS, speed: 300, life: 0.85, glints: 6 });
     ring(a.x, a.y, a.r * 0.6, a.r * 3, 0.7, '#f4d27a', 3.5, 0.95);
@@ -2325,7 +2330,7 @@
     if (st && st.seen && !st.seen.payHint) { st.seen.payHint = 1; setTimeout(function () { I.emit('toast', { msg: 'Each turn of the Heart Gear pays Ticks: the numbers rising from it are your income, not bonuses.' }); }, 1600); }
   }
   function onOverwind(d) {
-    if (skip() || !d) return;
+    if (skip() || !d || clockUp()) return;
     var a = heartAnchor();
     if (d.on) {
       flash('#fff0b0', 360, a.x, a.y);
@@ -2361,7 +2366,7 @@
     }
   }
   function onReset(d) {
-    if (skip() || !d) return;
+    if (skip() || !d || (d.tier !== 'awaken' && clockUp())) return;
     if (d.auto && d.tier !== 'awaken' && quiet()) {      // one thin ring now and then, so the train is still seen to turn over
       if (clock - quietT < 2) return;
       quietT = clock;
@@ -2372,7 +2377,7 @@
     /* the old run's Tick popups are stale: fade them now, and drop the pending Heart sum */
     hr.sum = null;
     for (var q = 0; q < MAXPOP; q++) { var pp = POP[q]; if (pp.on && pp.k === KIND.tick && pp.age < pp.life * 0.62) pp.age = pp.life * 0.62; }
-    if (d.auto && d.tier === 'awaken') {               // the Pendulum's own, every 80 s or so while the player does something else: a ring, not the sunrise
+    if (d.tier === 'awaken' && (d.auto || clockUp())) {   // the Pendulum's own, or one made to swing the clock on the stage: a ring, not the sunrise
       var h = heartAnchor();
       ring(h.x, h.y, h.r * 0.6, h.r * 3.4, 1.1, '#ffd36a', 2.5, 0.7);
       if (!rm()) burst(h.x, h.y, { n: 16, color: PAL_AWAKEN.sparks, speed: 170, life: 0.9, glints: 3, shavings: 0 });

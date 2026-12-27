@@ -2,6 +2,7 @@ node_modules/
 *.log
 tools/shots/
 deploy/public/index.html
+deploy/staging/public/
 dist/index.html
 .claude/
 *.out

@@ -511,6 +511,9 @@ that was off becomes all-off per-item switches whether or not the Hand / Apprent
 Vertebra-granted auto-buyers). A save that has `autoOwn` is never migrated. The new fields are sanitised by
 the template merge: arrays keep length 8, unknown ids are dropped, non-booleans fall back to the default.
 
+**The stage** shows what `I.view.train` names: `'main'`, a body part's train, or `'tower'`, the clock on the canvas `#tower` over the undrawn gear canvas
+(`I.towerStage`, 23-towerstage.js: `paint`, `layout`, `hit`, `hourAt`). `ui.askAwaken()` opens the Awaken prompt from any tab.
+
 **The Clocktower** (08, `I.tower`; design and API in `CLOCKTOWER.md` 4-6, numbers in `BAL.TOWER`). What the code adds to that file:
 - `arc`: a swing's gains and Strokes are both multiplied by `T.arc(s) = min(time.awaken / ARC_SECS, ARC_MAX) x M.arc`. A Lucid player with
   every creature can Awaken every 3 s, not every 80; without the arc the pace of the whole layer would be tapping speed.
