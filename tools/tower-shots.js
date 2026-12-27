@@ -106,6 +106,9 @@ await ev(()=>{const c=document.getElementById('tower'),h=IDOL.towerStage.hourAt(
 {const t=await ev(()=>__tap);await g.touch('touchStart',t[0],t[1]);await p.waitForTimeout(40);await g.touch('touchEnd');await p.waitForTimeout(300);}
 ok('dial names an Hour',await ev(()=>/Hour VII\. .*Still being built/.test(document.getElementById('toasts').innerText)),await ev(()=>document.getElementById('toasts').innerText));
 await tap('.tw-names-btn');ok('twelve names',await ev(()=>[...document.querySelectorAll('.tw-names li')].filter(n=>n.offsetWidth&&n.scrollWidth<=n.clientWidth).length)===12);await p.screenshot({path:OUT+'/f-names.png'});await tap('.tw-names-btn');
+{const build=()=>ev(async()=>{const s=IDOL.S,b=s.built;s.built=1;delete s.seen['cine:'+IDOL.BAL.PARTS[1].id];s.res.blueprints=IDOL.BN.pow10(60);IDOL.dirty(s);const ok=IDOL.act(s,{k:'build'});await new Promise(r=>setTimeout(r,400));const c=IDOL.fx.cinematicActive();s.built=b;IDOL.dirty(s);return [!!ok,c]});
+await tap('.tw-skip .toggle');ok('skip build scenes: on, and Settings agrees',await ev(()=>IDOL.S.settings.skipBuilds===true&&document.querySelector('.tw-skip .toggle').getAttribute('aria-pressed')==='true'));
+const q=await build();ok('a part goes in with no scene',q[0]&&!q[1],q);await tap('.tw-skip .toggle');ok('and off again',await ev(()=>IDOL.S.settings.skipBuilds===false));}
 await tap('.tw-strike');await p.waitForTimeout(300);await p.screenshot({path:OUT+'/f-ask.png'});await g.confirm();
 await p.waitForTimeout(2500);await p.screenshot({path:OUT+'/f-cine.png'});
 ok('struck',await ev(()=>IDOL.S.tower.hour)===1);

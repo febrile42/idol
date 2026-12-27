@@ -61,6 +61,8 @@
 .tw-row .grow, .tw-change .grow { flex: 1 1 auto; min-width: 0; }
 .tw-name { display: block; font-family: var(--font-display); font-size: 17px; font-weight: 600; color: var(--brass-50); }
 .tw-row .tw-desc { margin-top: 2px; }
+.tw-skip { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(217, 164, 65, 0.18); }
+.tw-skip b { font-size: 14px; font-weight: 600; color: var(--ivory); }
 .tw-back { color: var(--ember-300); }
 .tw-seg { display: flex; margin: 14px 0 8px; }
 

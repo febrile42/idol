@@ -71,6 +71,7 @@
     var pd = I.tower.pendulum(s), away = I.tower.resting(s), at = I.tower.hourAt(s), i, w;
     v.next = at && !away ? I.tower.progress(s, I.tower.swingPreview(s)) : 0;
     v.wind = away ? 0 : Math.min(1, s.time.awaken / (pd.on ? pd.secs + 0.01 : T.ARC_SECS * T.ARC_MAX));
+    v.steps = pd.on || away ? 0 : T.ARC_MAX;
     v.swings = s.tower.swingsTotal;
     v.climb = Math.max(0, Math.min(1, s.tot.ticksAwaken.l1p() / B.CAP_E));
     v.wheels = v.wheels || T.WHEELS.map(function () { return {}; });
@@ -176,6 +177,12 @@
     P.namesBtn = c.appendChild(btn('tw-names-btn', 'The twelve Hours', function () { P.namesOpen = !P.namesOpen; emitUi('tap'); haptic('tap'); update(I.S); }));
     P.namesBox = c.appendChild(el('ol', 'tw-names'));
     P.names = hours().map(function (h) { var li = P.namesBox.appendChild(el('li')); li.appendChild(el('span', '', h.roman)); li.appendChild(el('b', '', h.name)); return li; });
+    /* the same setting as More > Settings: every Awaken builds the body again */
+    var row = c.appendChild(el('div', 'tw-row tw-skip')), t = row.appendChild(el('div', 'grow'));
+    t.appendChild(el('b', '', 'Skip build scenes'));
+    t.appendChild(el('p', 'tw-desc', 'Body parts go in at once.'));
+    P.skip = row.appendChild(btn('toggle', null, function () { var o = I.S.settings; o.skipBuilds = !o.skipBuilds; emitUi('tap'); haptic('tap'); update(I.S); }));
+    P.skip.setAttribute('aria-label', 'Skip build scenes');
     return c;
   }
 
@@ -310,12 +317,13 @@
   }
 
   /* ---------------------------------------------------------------- updating */
-  /* why to Awaken now, or wait. Past the full width only a higher climb adds to a swing, and slowly */
+  /* under Awaken: how wide a swing is by now and when it reaches the next step, x1 a minute up to ARC_MAX (the notches of the gauge) */
   function swingWhy(s, wake) {
-    var left = Math.ceil(T.ARC_SECS * T.ARC_MAX - s.time.awaken), full = left <= 0;
     if (!wake) return why(s, { k: 'awaken' }) || 'Not ready to Awaken yet.';
     if (s.tower.wheels[0].lvl === 0) return 'Sparks buy the first wheel';
-    return full ? 'Full swing: waiting longer adds little' : 'Worth more if you wait: full swing in ' + I.fmtTime(left);
+    var at = Math.min(T.ARC_MAX, Math.floor(s.time.awaken / T.ARC_SECS)), left = Math.ceil((at + 1) * T.ARC_SECS - s.time.awaken);
+    if (at >= T.ARC_MAX) return '×' + at + ' swing · full';
+    return (at ? '×' + at + ' swing · ' : '') + '×' + (at + 1) + (at ? ' in ' : ' swing in ') + I.fmtTime(left);
   }
 
   function updateTop(s) {
@@ -348,6 +356,7 @@
       setText(P.sub, h ? 'Hour ' + h.roman + ' onward is still being built. Everything you unlocked keeps working.' : 'Everything you unlocked keeps working.');
       setHidden(P.line, true);
     }
+    setAttr(P.skip, 'aria-pressed', s.settings.skipBuilds ? 'true' : 'false');
     setHidden(P.namesBox, !P.namesOpen); setAttr(P.namesBtn, 'aria-expanded', P.namesOpen ? 'true' : 'false'); setCls(P.namesBtn, 'is-open', P.namesOpen);
     P.names.forEach(function (li, i) { setCls(li, 'is-lit', i < hour); setCls(li, 'is-next', !!at && i === hour); });
     setAttr(dial.cv, 'aria-label', hour + ' of 12 Hours struck' + (at ? ', the hand is ' + Math.floor(tw.progress(s) * 100) + '% of the way to Hour ' + h.roman : ''));

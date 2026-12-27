@@ -9,7 +9,8 @@
   lets you strike the Hour, which gives up your held Sparks and wheels for Chimes and a new rule. Creatures are always kept.
 - **The clock takes the stage.** On the Clocktower tab the dial, its wheels and the Idol replace the gears above. The big number
   becomes Strokes a minute, a gauge winds up to the next swing, and a faint hand shows where that swing would land. Tap a
-  wheel to buy it. Until the Pendulum runs, Awaken is on this tab too, and says whether waiting would make the swing worth more.
+  wheel to buy it. Until the Pendulum runs, Awaken is on this tab too, with a countdown to the
+  swing's next step (×1, ×2, ×3).
 - **The opening is a scene.** The dial rises when you become Lucid, and it ends on the new tab.
 - **Hour I, the Pendulum:** the tower can Awaken by itself, at one of three lengths.
 - **Hour II, the first Complication slot:** four mechanisms bought with Chimes. Swap them whenever you like; wear-in is
@@ -17,6 +18,8 @@
 - **Hour III, Quarter Bells:** every fourth swing counts ×5, reckoned on the average width of the four.
 - **Hour IV, Change Ringing:** pick your own rules and ring a Peal to raise the Chimes of later Strikes.
 - **Guide:** topics for each of the above, and the topics that said nothing lies past Lucid are corrected.
+- **Skip build scenes.** A switch on the Clocktower tab and in Settings puts body parts in at once, with no scene. It stays as
+  you set it through every reset.
 
 ### Changed
 

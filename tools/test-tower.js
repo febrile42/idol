@@ -384,5 +384,18 @@ section('saves');
   h = bad({ hour: 4, swings: 9 }, { lucid: false, res: { chimes: '5:5' } }); ok(h.tower.hour === 0 && h.res.chimes.isZero(), 'no tower history before Lucid');
 }
 
+section('skip build scenes: the switch outlives every reset');
+{
+  const s = lucid(W.PEAL_HOUR - 1), on = m => ok(s.settings.skipBuilds === true && T.skipBuilds(s), 'still on after ' + m);
+  ok(!T.skipBuilds(s), 'off to begin with'); s.settings.skipBuilds = true;
+  s.res.cogs = BN.pow10(40); ready(s, 0); ok(I.act(s, { k: 'awaken' }), 'Awaken'); on('an Awaken');
+  s.tower.strokes = BN.from(W.HOURS[s.tower.hour].at); ok(I.act(s, { k: 'strike' }), 'Strike'); on('a Strike');
+  ok(I.act(s, { k: 'pealStart', changes: ['teeth', 'small'] }), 'a Peal'); on('the start of a Peal'); I.act(s, { k: 'pealEnd' }); on('its end');
+  L.reset(s, 'rewind'); on('a Rewind'); L.reset(s, 'overhaul'); on('an Overhaul');
+  ok(T.skipBuilds(I.save.importString(I.save.exportString(s))), 'and a save code');
+  s.settings.skipBuilds = false; ready(s, 0); I.act(s, { k: 'awaken' }); ok(!T.skipBuilds(s), 'off stays off');
+  s.settings.skipBuilds = true; s.lucid = false; ok(!T.skipBuilds(s), 'no effect before the Clocktower');
+}
+
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -180,7 +180,7 @@
       buffs: [],
       stats: { graph: [], bestRateE: 0, fastRewind: 0, fastOverhaul: 0, fastAwaken: 0, maxTicksE: 0, bpPeak: 0, heartRevs: BN.ZERO,
                bpBestPart: 0, awBestE: 0, bpSpentPart: BN.ZERO, ohLog: [], ohRuns: [] },
-      settings: { sound: true, volume: 0.7, haptics: true, notation: 'suffix', reducedMotion: false },
+      settings: { sound: true, volume: 0.7, haptics: true, notation: 'suffix', reducedMotion: false, skipBuilds: false },
       seen: {},
       dev: { speed: 1 }
     };

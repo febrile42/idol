@@ -125,7 +125,8 @@ All resource values are BN. Plain JSON-able apart from BN (serialised via `toJSO
            bpSpentPart: BN0,   // Blueprints spent on body-train gears since the last part was built; zeroed like bpBestPart
            ohLog: [],          // [[played secs, log10 payout]] of the last <= BAL.OH_LOG_MAX real Overhauls this Awakening (cleared by Awaken-tier resets)
            ohRuns: [] },       // the last <= BAL.AUTO_OH_RUNS run lengths (secs) at which auto-Overhaul fired (never reset)
-  settings: { sound: true, volume: 0.7, haptics: true, notation: 'suffix', reducedMotion: false },
+  settings: { sound: true, volume: 0.7, haptics: true, notation: 'suffix', reducedMotion: false,
+              skipBuilds: false },                        // no scene or fanfare for a built part; obeyed once the Clocktower is open (I.tower.skipBuilds)
   seen: { /* string flags for one-time UI, e.g. tutorial steps */ },
   dev: { speed: 1 }
 }

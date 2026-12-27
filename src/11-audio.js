@@ -1147,6 +1147,7 @@
     });
     on('build', function (d) {
       if (!manual() && quiet()) return;
+      if (I.S && I.tower && I.tower.skipBuilds(I.S)) { if (manual()) play('buy', {}); return; }      // a click, not the fanfare of a scene that is not shown
       var idx = 0;
       if (BAL.PARTS) for (var i = 0; i < BAL.PARTS.length; i++) if (BAL.PARTS[i].id === d.part) idx = i;
       play('build', { idx: idx });

@@ -206,6 +206,8 @@
   /* The climb runs itself: a hundred Overhauls and thousands of Tempers a minute, and the whole body rebuilt after each Awaken. 11-audio
      and 21-fx then leave out the scenes, flashes and chords of whatever the player did not do; on every tab they would bury the screen. */
   T.quiet = function (s) { return T.open(s) && (s.auto.overhaul.on || (hourIs(s, W.PEND_HOUR) && s.tower.pend.on)); };
+  /* the player's switch: parts go in with no scene. A setting, so no reset touches it; offered once the body is rebuilt every few minutes */
+  T.skipBuilds = function (s) { return T.open(s) && !!s.settings.skipBuilds; };
   function lenDef(s) { return byId(W.LENGTHS, s.tower.pend.len); }
   function targetE(s) { return B.CAP_E + lenDef(s).past; }
   /* the climb has gained less than STALL_ORDERS in STALL_SECS: any length swings, so none can hang */

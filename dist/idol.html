@@ -4545,6 +4545,8 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 .tw-row .grow, .tw-change .grow { flex: 1 1 auto; min-width: 0; }
 .tw-name { display: block; font-family: var(--font-display); font-size: 17px; font-weight: 600; color: var(--brass-50); }
 .tw-row .tw-desc { margin-top: 2px; }
+.tw-skip { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(217, 164, 65, 0.18); }
+.tw-skip b { font-size: 14px; font-weight: 600; color: var(--ivory); }
 .tw-back { color: var(--ember-300); }
 .tw-seg { display: flex; margin: 14px 0 8px; }
 
@@ -5993,7 +5995,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
       buffs: [],
       stats: { graph: [], bestRateE: 0, fastRewind: 0, fastOverhaul: 0, fastAwaken: 0, maxTicksE: 0, bpPeak: 0, heartRevs: BN.ZERO,
                bpBestPart: 0, awBestE: 0, bpSpentPart: BN.ZERO, ohLog: [], ohRuns: [] },
-      settings: { sound: true, volume: 0.7, haptics: true, notation: 'suffix', reducedMotion: false },
+      settings: { sound: true, volume: 0.7, haptics: true, notation: 'suffix', reducedMotion: false, skipBuilds: false },
       seen: {},
       dev: { speed: 1 }
     };
@@ -8863,6 +8865,8 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
   /* The climb runs itself: a hundred Overhauls and thousands of Tempers a minute, and the whole body rebuilt after each Awaken. 11-audio
      and 21-fx then leave out the scenes, flashes and chords of whatever the player did not do; on every tab they would bury the screen. */
   T.quiet = function (s) { return T.open(s) && (s.auto.overhaul.on || (hourIs(s, W.PEND_HOUR) && s.tower.pend.on)); };
+  /* the player's switch: parts go in with no scene. A setting, so no reset touches it; offered once the body is rebuilt every few minutes */
+  T.skipBuilds = function (s) { return T.open(s) && !!s.settings.skipBuilds; };
   function lenDef(s) { return byId(W.LENGTHS, s.tower.pend.len); }
   function targetE(s) { return B.CAP_E + lenDef(s).past; }
   /* the climb has gained less than STALL_ORDERS in STALL_SECS: any length swings, so none can hang */
@@ -10742,6 +10746,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     });
     on('build', function (d) {
       if (!manual() && quiet()) return;
+      if (I.S && I.tower && I.tower.skipBuilds(I.S)) { if (manual()) play('buy', {}); return; }      // a click, not the fanfare of a scene that is not shown
       var idx = 0;
       if (BAL.PARTS) for (var i = 0; i < BAL.PARTS.length; i++) if (BAL.PARTS[i].id === d.part) idx = i;
       play('build', { idx: idx });
@@ -15142,6 +15147,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
   function onBuild(d) {
     if (skip() || !d) return;
     var id = d.part, seen = I.S && I.S.seen && I.S.seen['cine:' + id];
+    if (I.S && I.tower && I.tower.skipBuilds(I.S)) return;
     if (seen && quiet()) return;                       // no flash and shake for a body that is rebuilt every minute
     later(0.05, function () {
       if (cine) return;
@@ -15833,6 +15839,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
      next     where the minute hand would stand after a swing now, 0..1 (drawn as a faint hand and groove ahead of the real one)
      wind     how far the coming swing has wound up, 0..1
      wheels   [{ lvl, open, can }], the wheel that drives the hand first; can = affordable now
+     steps    notches on that gauge, evenly spaced (0 = none)
      swings   swings ever made: each turns the wheels by TURN teeth
      climb    how far the Idol has climbed to the Awaken, 0..1;  spin = its angle, radians
    layout(w, h) -> { x, y, R, r, wheels: [{x, y}], idol: {x, y, r} };  hit(w, h, x, y) -> { hour } | { wheel } | { idol } | null
@@ -16001,6 +16008,12 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     if (wind > 0.004) {
       ctx.beginPath(); ctx.arc(0, 0, L.R * WELL, -PI / 2, -PI / 2 + TAU * wind);
       ctx.lineWidth = max(2, L.R * 0.022); ctx.strokeStyle = wind >= 1 ? '#b8fff3' : '#5fc9bb'; ctx.stroke();
+    }
+    /* its steps: a notch at each, lit once passed */
+    for (k = 1; k <= (v.steps || 0); k++) {
+      a = k / v.steps * TAU - PI / 2; c = L.R * WELL;
+      ctx.beginPath(); ctx.moveTo(cos(a) * (c - L.R * 0.05), sin(a) * (c - L.R * 0.05)); ctx.lineTo(cos(a) * (c + L.R * 0.022), sin(a) * (c + L.R * 0.022));
+      ctx.lineWidth = max(2.5, L.R * 0.024); ctx.strokeStyle = wind >= k / v.steps - 0.001 ? '#e8fffb' : '#f4d27a'; ctx.stroke();
     }
     /* and where it would carry the hand: the groove ahead of it, and a ghost of the hand */
     var from = clamp(+v.progress || 0, 0, 1), to = clamp(+v.next || 0, 0, 1);
@@ -19751,7 +19764,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
       toast(p.name + ': ' + p.blurb + ' Needs ' + fmt(need) + ' more Blueprint' + (need.eq && need.eq(1) ? '' : 's') + '.', 'warn');
       return;
     }
-    var first = true;                                  // a manual build always gets its cinematic (Beetle auto-builds get a flash)
+    var first = !(I.tower && I.tower.skipBuilds(s));   // a manual build gets its cinematic (Beetle auto-builds get a flash), unless switched off
     P.busy = true;
     var ok = false;
     try { ok = !!I.act(s, { k: 'build' }); } catch (e) { errOnce('build', e); }
@@ -23848,6 +23861,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     var pd = I.tower.pendulum(s), away = I.tower.resting(s), at = I.tower.hourAt(s), i, w;
     v.next = at && !away ? I.tower.progress(s, I.tower.swingPreview(s)) : 0;
     v.wind = away ? 0 : Math.min(1, s.time.awaken / (pd.on ? pd.secs + 0.01 : T.ARC_SECS * T.ARC_MAX));
+    v.steps = pd.on || away ? 0 : T.ARC_MAX;
     v.swings = s.tower.swingsTotal;
     v.climb = Math.max(0, Math.min(1, s.tot.ticksAwaken.l1p() / B.CAP_E));
     v.wheels = v.wheels || T.WHEELS.map(function () { return {}; });
@@ -23953,6 +23967,12 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     P.namesBtn = c.appendChild(btn('tw-names-btn', 'The twelve Hours', function () { P.namesOpen = !P.namesOpen; emitUi('tap'); haptic('tap'); update(I.S); }));
     P.namesBox = c.appendChild(el('ol', 'tw-names'));
     P.names = hours().map(function (h) { var li = P.namesBox.appendChild(el('li')); li.appendChild(el('span', '', h.roman)); li.appendChild(el('b', '', h.name)); return li; });
+    /* the same setting as More > Settings: every Awaken builds the body again */
+    var row = c.appendChild(el('div', 'tw-row tw-skip')), t = row.appendChild(el('div', 'grow'));
+    t.appendChild(el('b', '', 'Skip build scenes'));
+    t.appendChild(el('p', 'tw-desc', 'Body parts go in at once.'));
+    P.skip = row.appendChild(btn('toggle', null, function () { var o = I.S.settings; o.skipBuilds = !o.skipBuilds; emitUi('tap'); haptic('tap'); update(I.S); }));
+    P.skip.setAttribute('aria-label', 'Skip build scenes');
     return c;
   }
 
@@ -24087,12 +24107,13 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
   }
 
   /* ---------------------------------------------------------------- updating */
-  /* why to Awaken now, or wait. Past the full width only a higher climb adds to a swing, and slowly */
+  /* under Awaken: how wide a swing is by now and when it reaches the next step, x1 a minute up to ARC_MAX (the notches of the gauge) */
   function swingWhy(s, wake) {
-    var left = Math.ceil(T.ARC_SECS * T.ARC_MAX - s.time.awaken), full = left <= 0;
     if (!wake) return why(s, { k: 'awaken' }) || 'Not ready to Awaken yet.';
     if (s.tower.wheels[0].lvl === 0) return 'Sparks buy the first wheel';
-    return full ? 'Full swing: waiting longer adds little' : 'Worth more if you wait: full swing in ' + I.fmtTime(left);
+    var at = Math.min(T.ARC_MAX, Math.floor(s.time.awaken / T.ARC_SECS)), left = Math.ceil((at + 1) * T.ARC_SECS - s.time.awaken);
+    if (at >= T.ARC_MAX) return '×' + at + ' swing · full';
+    return (at ? '×' + at + ' swing · ' : '') + '×' + (at + 1) + (at ? ' in ' : ' swing in ') + I.fmtTime(left);
   }
 
   function updateTop(s) {
@@ -24125,6 +24146,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
       setText(P.sub, h ? 'Hour ' + h.roman + ' onward is still being built. Everything you unlocked keeps working.' : 'Everything you unlocked keeps working.');
       setHidden(P.line, true);
     }
+    setAttr(P.skip, 'aria-pressed', s.settings.skipBuilds ? 'true' : 'false');
     setHidden(P.namesBox, !P.namesOpen); setAttr(P.namesBtn, 'aria-expanded', P.namesOpen ? 'true' : 'false'); setCls(P.namesBtn, 'is-open', P.namesOpen);
     P.names.forEach(function (li, i) { setCls(li, 'is-lit', i < hour); setCls(li, 'is-next', !!at && i === hour); });
     setAttr(dial.cv, 'aria-label', hour + ' of 12 Hours struck' + (at ? ', the hand is ' + Math.floor(tw.progress(s) * 100) + '% of the way to Hour ' + h.roman : ''));
@@ -24652,6 +24674,8 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
       document.body.classList.toggle('reduced-motion', !!on);
     });
 
+    V.skipRow = toggleRow(feel, 'skipBuilds', 'Skip build scenes', 'Body parts go in at once. Stays as you set it through every reset.');
+
     /* Numbers */
     var nums = card(root, 'Numbers');
     var nWrap = el('div', 'st-stack');
@@ -24760,6 +24784,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     if (!s) return;
     var set = s.settings || {};
     V.toggles.forEach(function (t) { setPressed(t.btn, !!set[t.key]); });
+    V.skipRow.hidden = !(I.tower && I.tower.open(s));                   // parts are rebuilt too rarely to matter before the Clocktower
     var pct = Math.round((Number(set.volume) || 0) * 100);
     if (document.activeElement !== V.slider && V.slider.value !== String(pct)) V.slider.value = String(pct);
     setText(V.volVal, pct + '%');

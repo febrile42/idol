@@ -71,7 +71,7 @@ function midGame() {
   s.buffs = [{ id: 'frenzy', t: 12.5 }];
   s.stats.graph = [[0, 0], [5, 1.5], [10, 3.25]];
   s.stats.bestRateE = 612.5; s.stats.maxTicksE = 400.2;
-  s.settings = { sound: false, volume: 0.35, haptics: false, notation: 'eng', reducedMotion: true };
+  s.settings = { sound: false, volume: 0.35, haptics: false, notation: 'eng', reducedMotion: true, skipBuilds: true };
   s.seen = { tutorial: true, tab2: true };
   s.time.played = 98765.5; s.time.lastSeen = T0 + 5000;
   s._m = { junk: 1 }; s._rev = 99; s._dm = true;          // caches must never be saved

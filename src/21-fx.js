@@ -2345,6 +2345,7 @@
   function onBuild(d) {
     if (skip() || !d) return;
     var id = d.part, seen = I.S && I.S.seen && I.S.seen['cine:' + id];
+    if (I.S && I.tower && I.tower.skipBuilds(I.S)) return;
     if (seen && quiet()) return;                       // no flash and shake for a body that is rebuilt every minute
     later(0.05, function () {
       if (cine) return;

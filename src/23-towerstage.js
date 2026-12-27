@@ -4,6 +4,7 @@
      next     where the minute hand would stand after a swing now, 0..1 (drawn as a faint hand and groove ahead of the real one)
      wind     how far the coming swing has wound up, 0..1
      wheels   [{ lvl, open, can }], the wheel that drives the hand first; can = affordable now
+     steps    notches on that gauge, evenly spaced (0 = none)
      swings   swings ever made: each turns the wheels by TURN teeth
      climb    how far the Idol has climbed to the Awaken, 0..1;  spin = its angle, radians
    layout(w, h) -> { x, y, R, r, wheels: [{x, y}], idol: {x, y, r} };  hit(w, h, x, y) -> { hour } | { wheel } | { idol } | null
@@ -172,6 +173,12 @@
     if (wind > 0.004) {
       ctx.beginPath(); ctx.arc(0, 0, L.R * WELL, -PI / 2, -PI / 2 + TAU * wind);
       ctx.lineWidth = max(2, L.R * 0.022); ctx.strokeStyle = wind >= 1 ? '#b8fff3' : '#5fc9bb'; ctx.stroke();
+    }
+    /* its steps: a notch at each, lit once passed */
+    for (k = 1; k <= (v.steps || 0); k++) {
+      a = k / v.steps * TAU - PI / 2; c = L.R * WELL;
+      ctx.beginPath(); ctx.moveTo(cos(a) * (c - L.R * 0.05), sin(a) * (c - L.R * 0.05)); ctx.lineTo(cos(a) * (c + L.R * 0.022), sin(a) * (c + L.R * 0.022));
+      ctx.lineWidth = max(2.5, L.R * 0.024); ctx.strokeStyle = wind >= k / v.steps - 0.001 ? '#e8fffb' : '#f4d27a'; ctx.stroke();
     }
     /* and where it would carry the hand: the groove ahead of it, and a ghost of the hand */
     var from = clamp(+v.progress || 0, 0, 1), to = clamp(+v.next || 0, 0, 1);

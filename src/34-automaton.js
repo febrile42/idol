@@ -414,7 +414,7 @@
       toast(p.name + ': ' + p.blurb + ' Needs ' + fmt(need) + ' more Blueprint' + (need.eq && need.eq(1) ? '' : 's') + '.', 'warn');
       return;
     }
-    var first = true;                                  // a manual build always gets its cinematic (Beetle auto-builds get a flash)
+    var first = !(I.tower && I.tower.skipBuilds(s));   // a manual build gets its cinematic (Beetle auto-builds get a flash), unless switched off
     P.busy = true;
     var ok = false;
     try { ok = !!I.act(s, { k: 'build' }); } catch (e) { errOnce('build', e); }
