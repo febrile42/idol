@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.8 — 2026-12-27
+
+### Fixed
+
+- **An imported save shows at once.** The save was stored, but the old game stayed on screen, frozen, until the page was
+  reloaded by hand.
+
 ## v0.4.7 — 2026-12-27
 
 ### Fixed
