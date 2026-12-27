@@ -139,4 +139,5 @@ becomes one part again. Each scale must change what the player DOES, not only it
 - **Planet**: seasons and tides. Long cycles to plan around, still never punishing absence.
 - **Solar system (the Orrery)**: alignment. Orbits with different periods, set so they line up.
 - **Galaxy**: the last scale. Whole systems as gears.
+- **Enlightenment**: the ending, after the galaxy. Not a scale to play; see `BACKLOG.md`, "The ending".
 Rule for all: the scale below becomes automatic and visible inside the new one, and nothing unlocked is lost.

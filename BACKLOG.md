@@ -41,3 +41,12 @@ Known and not fixed. All from the review of the Clocktower (v0.5.0), measured on
   (`src/38-guide-content.js`, `src/39-guide.js`). *Fix:* hide the tower topics until Lucid, or have the owner accept the group.
 - **"Next swing (300% wide)" wraps at 360 px**, so the two figure boxes do not line up, and "300% wide" needs the help page to make sense.
   *Fix:* shorten it, for example "Next swing ×3".
+
+## The ending: Enlightenment (the owner's idea, 2026-12-27; a future to-do, after the galaxy)
+
+- **The moment.** At the end of the galaxy scale comes a moment of enlightenment. The view pulls out to the whole universe and keeps going,
+  until the universe is seen to be the first Heart cog of a new automaton. It is a scene, not another scale: nothing in it is played.
+- **Congratulations, and a choice.** The player is back at the very beginning, one Heart cog, so the scene congratulates them and offers:
+  1. **Begin again**: a fresh game from that Heart cog. A full reset, so it asks first.
+  2. **Return**: back from enlightenment to the last stage they were playing, with nothing reset.
+- **Still to decide:** whether a returned player can reach the moment again, and whether beginning again carries any mark of having finished.
