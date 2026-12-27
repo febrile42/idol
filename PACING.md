@@ -1362,3 +1362,20 @@ From the worktree, each with `NO_STALL_STOP=1`:
 ### Test expectations updated (numbers only)
 
 - **test-endgame:** the Dream tiers section states the new goals (`205,77,100.5,110,77,230,217,166`) and the Fox's 30 Sparks.
+
+## v0.4.7: the Moth keeps a float while a part is unbuilt (2026-12-27)
+
+v0.4.5 made the bulk Moth buy cheapest-first and empty the purse on every pass. The even split it replaced had held back about one
+level's price per fed gear, which worked as savings toward the next part. `buyCheapest` now keeps that float until the body is
+complete. Time to Lucid, seeds 1 / 2 / 3, `NO_STALL_STOP=1 node tools/bot.js --policy greedy --until lucid --max-hours 70 --line --seed N`:
+
+| | by hand | shipped auto rules (`GREEDY_AUTO=1 NO_HOLD=1`) |
+|---|---|---|
+| v0.4.4 | 31:43 / 31:27 / 31:22 | 37:12 / 34:14 / 34:33 |
+| v0.4.5, v0.4.6 | 40:20 / 40:22 / 39:24 | 50:21 / 51:10 / 49:39 |
+| v0.4.7 | 30:41 / 29:50 / 29:50 | 38:42 / 36:06 / 36:01 |
+
+- **Misses:** two seeds land about 10 min under the 30 h floor, and the Dream of the Small takes 51-53 min against its designed 75-80.
+- **Trade-off:** until the last part is built, the Moth holds up to about one level's price per fed gear, part of what v0.4.5 removed.
+- **Tried:** `MOTH_RESERVE` on by default never reached Lucid within 70 h. A float of 3 levels gave 35:12 by hand, 8 levels 32:10 (seed 1).
+- **Not measured:** `CHAIN=2`, sloppy, auto, seeds 4-6.
