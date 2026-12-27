@@ -2883,6 +2883,9 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 .am { display: block; }
 .am > [hidden], .am-partwrap[hidden] { display: none !important; }
 .am-hub > * + *, .am-part > * + * { margin-top: 12px; }
+.am-skip { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 0 14px; font-size: 14px; color: var(--ivory-2); }
+.am-skip[hidden] { display: none; }
+.am-skip:not([hidden]) + * { margin-top: 22px; }      /* clear of the ? on the next card */
 .am-in { animation: am-in 260ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)) both; }
 @keyframes am-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
@@ -4545,8 +4548,6 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 .tw-row .grow, .tw-change .grow { flex: 1 1 auto; min-width: 0; }
 .tw-name { display: block; font-family: var(--font-display); font-size: 17px; font-weight: 600; color: var(--brass-50); }
 .tw-row .tw-desc { margin-top: 2px; }
-.tw-skip { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(217, 164, 65, 0.18); }
-.tw-skip b { font-size: 14px; font-weight: 600; color: var(--ivory); }
 .tw-back { color: var(--ember-300); }
 .tw-seg { display: flex; margin: 14px 0 8px; }
 
@@ -19700,7 +19701,19 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     var foot = el('div', 'am-fig-foot dim small', 'Built parts glow. Tap one to open its screen.');
     fig.appendChild(foot);
     H.foot = foot;
-    hub.appendChild(fig); hub.appendChild(oh);
+    /* the same setting as More > Settings; here once the Clocktower is open, when every Awaken builds the body again */
+    var skip = el('div', 'am-skip');
+    skip.appendChild(el('span', '', 'Skip build scenes'));
+    H.skip = skip; H.skipBtn = el('button', 'toggle'); H.skipBtn.type = 'button';
+    H.skipBtn.setAttribute('aria-label', 'Skip build scenes');
+    H.skipBtn.addEventListener('click', function () {
+      I.S.settings.skipBuilds = !I.S.settings.skipBuilds;
+      haptic('tap'); I.emit('ui', { type: 'tap' });
+      updateSkip(I.S);
+    });
+    skip.appendChild(H.skipBtn);
+    skip.hidden = true; skip._h = true;
+    hub.appendChild(fig); hub.appendChild(skip); hub.appendChild(oh);
 
     P.hub = H;
     if (typeof ResizeObserver !== 'undefined') {
@@ -20083,6 +20096,10 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     });
   }
 
+  function updateSkip(s) {
+    setHidden(P.hub.skip, !(I.tower && I.tower.open(s)));
+    setAttr(P.hub.skipBtn, 'aria-pressed', s.settings.skipBuilds ? 'true' : 'false');
+  }
   function updateHub(s) {
     var H = P.hub;
     layoutHub(s, false);
@@ -20329,7 +20346,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
       s = s || I.S;
       if (!s) return;
       try {
-        if (P.view === 'hub') updateHub(s); else updatePart(s);
+        if (P.view === 'hub') { updateSkip(s); updateHub(s); } else updatePart(s);
       } catch (e) { errOnce('update', e); }
     },
     onShow: function () {
@@ -23967,12 +23984,6 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     P.namesBtn = c.appendChild(btn('tw-names-btn', 'The twelve Hours', function () { P.namesOpen = !P.namesOpen; emitUi('tap'); haptic('tap'); update(I.S); }));
     P.namesBox = c.appendChild(el('ol', 'tw-names'));
     P.names = hours().map(function (h) { var li = P.namesBox.appendChild(el('li')); li.appendChild(el('span', '', h.roman)); li.appendChild(el('b', '', h.name)); return li; });
-    /* the same setting as More > Settings: every Awaken builds the body again */
-    var row = c.appendChild(el('div', 'tw-row tw-skip')), t = row.appendChild(el('div', 'grow'));
-    t.appendChild(el('b', '', 'Skip build scenes'));
-    t.appendChild(el('p', 'tw-desc', 'Body parts go in at once.'));
-    P.skip = row.appendChild(btn('toggle', null, function () { var o = I.S.settings; o.skipBuilds = !o.skipBuilds; emitUi('tap'); haptic('tap'); update(I.S); }));
-    P.skip.setAttribute('aria-label', 'Skip build scenes');
     return c;
   }
 
@@ -24146,7 +24157,6 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
       setText(P.sub, h ? 'Hour ' + h.roman + ' onward is still being built. Everything you unlocked keeps working.' : 'Everything you unlocked keeps working.');
       setHidden(P.line, true);
     }
-    setAttr(P.skip, 'aria-pressed', s.settings.skipBuilds ? 'true' : 'false');
     setHidden(P.namesBox, !P.namesOpen); setAttr(P.namesBtn, 'aria-expanded', P.namesOpen ? 'true' : 'false'); setCls(P.namesBtn, 'is-open', P.namesOpen);
     P.names.forEach(function (li, i) { setCls(li, 'is-lit', i < hour); setCls(li, 'is-next', !!at && i === hour); });
     setAttr(dial.cv, 'aria-label', hour + ' of 12 Hours struck' + (at ? ', the hand is ' + Math.floor(tw.progress(s) * 100) + '% of the way to Hour ' + h.roman : ''));

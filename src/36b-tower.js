@@ -177,12 +177,6 @@
     P.namesBtn = c.appendChild(btn('tw-names-btn', 'The twelve Hours', function () { P.namesOpen = !P.namesOpen; emitUi('tap'); haptic('tap'); update(I.S); }));
     P.namesBox = c.appendChild(el('ol', 'tw-names'));
     P.names = hours().map(function (h) { var li = P.namesBox.appendChild(el('li')); li.appendChild(el('span', '', h.roman)); li.appendChild(el('b', '', h.name)); return li; });
-    /* the same setting as More > Settings: every Awaken builds the body again */
-    var row = c.appendChild(el('div', 'tw-row tw-skip')), t = row.appendChild(el('div', 'grow'));
-    t.appendChild(el('b', '', 'Skip build scenes'));
-    t.appendChild(el('p', 'tw-desc', 'Body parts go in at once.'));
-    P.skip = row.appendChild(btn('toggle', null, function () { var o = I.S.settings; o.skipBuilds = !o.skipBuilds; emitUi('tap'); haptic('tap'); update(I.S); }));
-    P.skip.setAttribute('aria-label', 'Skip build scenes');
     return c;
   }
 
@@ -356,7 +350,6 @@
       setText(P.sub, h ? 'Hour ' + h.roman + ' onward is still being built. Everything you unlocked keeps working.' : 'Everything you unlocked keeps working.');
       setHidden(P.line, true);
     }
-    setAttr(P.skip, 'aria-pressed', s.settings.skipBuilds ? 'true' : 'false');
     setHidden(P.namesBox, !P.namesOpen); setAttr(P.namesBtn, 'aria-expanded', P.namesOpen ? 'true' : 'false'); setCls(P.namesBtn, 'is-open', P.namesOpen);
     P.names.forEach(function (li, i) { setCls(li, 'is-lit', i < hour); setCls(li, 'is-next', !!at && i === hour); });
     setAttr(dial.cv, 'aria-label', hour + ' of 12 Hours struck' + (at ? ', the hand is ' + Math.floor(tw.progress(s) * 100) + '% of the way to Hour ' + h.roman : ''));

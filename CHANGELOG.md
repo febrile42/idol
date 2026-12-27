@@ -18,8 +18,8 @@
 - **Hour III, Quarter Bells:** every fourth swing counts ×5, reckoned on the average width of the four.
 - **Hour IV, Change Ringing:** pick your own rules and ring a Peal to raise the Chimes of later Strikes.
 - **Guide:** topics for each of the above, and the topics that said nothing lies past Lucid are corrected.
-- **Skip build scenes.** A switch on the Clocktower tab and in Settings puts body parts in at once, with no scene. It stays as
-  you set it through every reset.
+- **Skip build scenes.** Once the Clocktower is open, a switch under the figure on the Automaton tab, and in Settings, puts
+  body parts in at once, with no scene. It stays as you set it through every reset.
 
 ### Changed
 

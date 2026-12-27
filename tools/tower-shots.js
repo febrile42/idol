@@ -77,6 +77,7 @@ function check() {
 async function flow(b) {
 let bad = 0; const ok = (n, c, x) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAIL', n, x === undefined ? '' : JSON.stringify(x)); };
 const g=await open(b,{vp:process.argv[3]==='390'?{width:390,height:844}:{width:360,height:740},wait:400});const {p,ev,tap}=g;
+await ev(()=>{const s=IDOL.S;s.pawl=true;s.seen['tab:automaton']=true;s.counts.overhauls=1;IDOL.dirty(s);IDOL.ui.go('automaton');IDOL.ui.update(s)});ok('no skip switch before Lucid',!(await g.visible('.am-skip')));await ev(()=>IDOL.ui.go('mech'));
 ok('no tower tab before Lucid',await ev(()=>document.querySelector('[aria-label="Clocktower"].tab').offsetWidth===0&&IDOL.ui.go('tower')===false&&IDOL.ui.tab==='mech'));
 await ev(()=>{const I=IDOL,s=I.S,BN=I.BN;s.pawl=true;s.built=7;s.counts.rewinds=90;s.counts.overhauls=30;s.counts.awakens=24;I.BAL.DREAMS.forEach(d=>s.dreams.done[d.id]=true);I.BAL.CREATURES.forEach(c=>s.creatures[c.id]=true);
  s.lucid=true;s.res.sparks=BN.from(5e6);s.tot.sparks=BN.from(6e9);s.tower.wheels[0].lvl=9;s.tower.strokes=BN.from(I.BAL.TOWER.HOURS[0].at);['workshop','automaton','menagerie'].forEach(t=>s.seen['tab:'+t]=true);I.dirty(s);I.emit('challenge',{type:'done',kind:'dream',id:I.BAL.DREAMS[0].id});I.emit('lucid',{});});
@@ -107,8 +108,9 @@ await ev(()=>{const c=document.getElementById('tower'),h=IDOL.towerStage.hourAt(
 ok('dial names an Hour',await ev(()=>/Hour VII\. .*Still being built/.test(document.getElementById('toasts').innerText)),await ev(()=>document.getElementById('toasts').innerText));
 await tap('.tw-names-btn');ok('twelve names',await ev(()=>[...document.querySelectorAll('.tw-names li')].filter(n=>n.offsetWidth&&n.scrollWidth<=n.clientWidth).length)===12);await p.screenshot({path:OUT+'/f-names.png'});await tap('.tw-names-btn');
 {const build=()=>ev(async()=>{const s=IDOL.S,b=s.built;s.built=1;delete s.seen['cine:'+IDOL.BAL.PARTS[1].id];s.res.blueprints=IDOL.BN.pow10(60);IDOL.dirty(s);const ok=IDOL.act(s,{k:'build'});await new Promise(r=>setTimeout(r,400));const c=IDOL.fx.cinematicActive();s.built=b;IDOL.dirty(s);return [!!ok,c]});
-await tap('.tw-skip .toggle');ok('skip build scenes: on, and Settings agrees',await ev(()=>IDOL.S.settings.skipBuilds===true&&document.querySelector('.tw-skip .toggle').getAttribute('aria-pressed')==='true'));
-const q=await build();ok('a part goes in with no scene',q[0]&&!q[1],q);await tap('.tw-skip .toggle');ok('and off again',await ev(()=>IDOL.S.settings.skipBuilds===false));}
+ok('no switch on the Clocktower',!(await g.visible('.tw-skip')));await tap('.tab[aria-label="Automaton"]');await p.waitForTimeout(500);await ev(()=>document.querySelector('.am-skip').scrollIntoView({block:'center'}));await p.waitForTimeout(300);await p.screenshot({path:OUT+'/f-skip.png'});
+await tap('.am-skip .toggle');ok('skip build scenes: on, and Settings agrees',await ev(()=>IDOL.S.settings.skipBuilds===true&&document.querySelector('.am-skip .toggle').getAttribute('aria-pressed')==='true'));
+const q=await build();ok('a part goes in with no scene',q[0]&&!q[1],q);await tap('.am-skip .toggle');ok('and off again',await ev(()=>IDOL.S.settings.skipBuilds===false));await tap('.tab[aria-label="Clocktower"]');await p.waitForTimeout(300);}
 await tap('.tw-strike');await p.waitForTimeout(300);await p.screenshot({path:OUT+'/f-ask.png'});await g.confirm();
 await p.waitForTimeout(2500);await p.screenshot({path:OUT+'/f-cine.png'});
 ok('struck',await ev(()=>IDOL.S.tower.hour)===1);
