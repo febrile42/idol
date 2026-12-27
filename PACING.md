@@ -1440,7 +1440,7 @@ barely slows a Lucid player) was the best change and Fog among the worst. Lead 1
 by hand: 1124 and 1048 with a player buying, 255 and 291 without. The score is nearly settled after one minute, so a Peal is short. The
 Pendulum swings again after ringing out (4 swings in the next 5 minutes, every set tried).
 
-### Every struck Hour raises Ticks to a power (`BAL.TOWER.HOUR_POW` = 0.04): the current numbers
+### Every struck Hour raises Ticks to a power (`BAL.TOWER.HOUR_POW` = 0.04): the current marks
 
 Strokes gave nothing back to the Idol's own speed. A plain multiplier would not be felt: a Lucid climb passes the limit in about 1.4 s, and
 gears twice as fast add only about 3 orders to a 1e372 swing (6% more Strokes). A power is felt: ^1.04 takes the same 60 s swing to about
@@ -1460,6 +1460,16 @@ On the first marks that ended Hour IV at 142.7 minutes instead of 207.7 (3%: 155
 The longest wait for a purchase was 9 to 10.5 minutes for attentive play, 15 without Self and 20 for the 5-minute player. A Peal's score
 counts log10 of Ticks, so it rises with the boost too: at most 16% at Hour IV, about 8% on the bonus above x1. The Complications table was
 not measured again.
+
+### Wheels 2 to 5 start at x2 (`BAL.TOWER.WHEEL_START`): the current times
+
+Same marks as above, measured with the boost of the Hours. About 8% quicker all the way; the marks were left alone, so the gain is felt.
+
+| | seed | Hour I | II | III | IV | longest wait for a purchase |
+|---|---|---|---|---|---|---|
+| Short | 1 / 2 | 19.5 / 19.6 | 49.5 / 50.7 | 100.6 / 100.7 | 188.6 / 188.8 | 9.0 |
+| Long | 1 | 19.5 | 52.0 | 107.0 | 204.5 | 10.0 |
+| Never finds Self, Short | 1 | 26.9 | 75.0 | 153.1 | 288.2 | 13.0 |
 
 ### Misses and caveats
 

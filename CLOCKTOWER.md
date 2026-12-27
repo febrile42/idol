@@ -79,6 +79,7 @@ tower: { hour: 0, strokes: BN, swings: 0, swingsTotal: 0, wide: 0, moon: 0,
 ```
 open(s)  wheelCost(s,i,n)  wheelLocked(s,i)  swingPreview(s) -> BN strokes a swing now would add
 hourDef(s)  hourAt(s) -> BN|null  progress(s) -> 0..1  canStrike(s)  chimeGain(s)
+wheelMult(s,i,add?) -> BN the multiplier wheel i works at, x2 at the start included
 wheelYield(s,i,add?) -> BN what wheel i does in a x1 swing (w1: Strokes; others: growth of its own mult), with `add` more levels
 hourPow(n) -> the power Ticks are raised to after n Hours
 quarter(s) -> { open, pos 0..3, next: bool }
@@ -132,6 +133,8 @@ Measured: PACING.md "v0.5: the Clocktower".
 10. **Every Hour struck raises Ticks to a power, for good** (`T.hourPow`, `HOUR_POW` 0.04 an Hour, so ^1.16 at Hour IV). The owner asked
    what Strokes do for the Tick speed, and the answer was nothing. A plain multiplier is not felt at Lucid; more zeros are, and they widen
    the swing too. The marks of Hours II to IV rose to 1e6, 5e7 and 1e10 to keep the times of section 8.
+11. **Wheels 2 to 5 start at x2 once installed** (`WHEEL_START`, `T.wheelMult`). At x1 a new wheel did nothing at first: a Strike Wheel for
+   120K Sparks added 0.3% to the next swing, 10% over ten. The extra 1 is counted, not saved, so owned wheels have it too.
 
 Open for Release B: a Peal pays nothing until Hour V can be struck; Strokes keep piling up after the fourth Strike, so Hour V needs a
 reset or a cap when it ships; offline swings are rare (3 or 4 in 8 h) until the Night Watch.

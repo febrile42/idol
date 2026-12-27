@@ -1286,9 +1286,9 @@
         para(function () { return 'A swing adds Strokes, and Strokes only move the minute hand to the Hour: they do not make swings. What comes back to the Idol comes from striking the Hour: a new rule, and Ticks with ' + PCT(TB.HOUR_POW) + ' more zeros for good.'; }),
         para(function () {
           return 'Sparks buy the tower\'s wheels, with no cap; each level costs more than the last. A wheel opens when the one before it reaches level ' + TB.WHEEL_UNLOCK_LVL +
-            '. The wheels turn only when you Awaken, and the Sparks an Awaken pays are not changed.';
+            ', and works at ' + X(TB.WHEEL_START) + ' at once. The wheels turn only when you Awaken, and the Sparks an Awaken pays are not changed.';
         }),
-        para(function () { return 'A swing works from the outermost wheel inward. Each wheel\'s multiplier gains: its gain × its level × the width of the swing × the multiplier of the wheel outside it. Then the first wheel, the ' + W[0].name + ', strikes Strokes, and those count the width of the swing once more:'; }),
+        para(function () { return 'A swing works from the outermost wheel inward. Each wheel\'s multiplier gains: its gain × its level × the width of the swing × the multiplier of the wheel outside it. Then the first wheel, the ' + W[0].name + ', strikes Strokes, and those count the width once more:'; }),
         rule(function () {
           return 'Strokes = ' + W[0].name + ' level × its multiplier × width × depth' + (struck(s, TB.QUARTER_HOUR) ? ' × the Bells' : '') +
             (struck(s, TB.SLOT_HOURS[0]) ? ' × any Complication bonus' : '');
@@ -1306,7 +1306,7 @@
         ].concat(W.map(function (w, i) {
           return [w.name, function () {
             if (T.wheelLocked(s, i)) return i > 0 && !T.wheelLocked(s, i - 1) ? 'opens when the ' + W[i - 1].name + ' reaches level ' + TB.WHEEL_UNLOCK_LVL : SKIP;
-            return 'level ' + s.tower.wheels[i].lvl + ', multiplier ' + X(s.tower.wheels[i].mult) + '; next level ' + FI(T.wheelCost(s, i, 1)) + ' Sparks';
+            return 'level ' + s.tower.wheels[i].lvl + ', multiplier ' + X(T.wheelMult(s, i)) + '; next level ' + FI(T.wheelCost(s, i, 1)) + ' Sparks';
           }];
         })).concat([
           ['Width of a swing now', function () { return towerOpen(s) ? PCT(T.arc(s)) : SKIP; }],

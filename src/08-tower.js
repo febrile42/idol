@@ -97,12 +97,19 @@
     return { open: open, pos: pos, next: open && pos === W.QUARTER_EVERY - 1 };
   };
 
+  /* what an installed wheel behind the first has over the growth it saved (`mult`, from 1): it starts at WHEEL_START. Never saved, so
+     every wheel already owned has it too */
+  function head(k, lvl) { return k > 0 && lvl > 0 ? W.WHEEL_START - 1 : 0; }
+  /* the multiplier wheel i works at, with `add` more levels on it */
+  T.wheelMult = function (s, i, add) { var w = s.tower.wheels[i]; return w.mult.add(head(i, w.lvl + (add || 0))); };
   /* what a swing `arc` wide does to the wheels: how much each multiplier grows, and where it ends. add = levels more on wheel i */
   function turn(ws, arc, i, add) {
     var mult = [], grow = [], up = ONE;
     for (var k = ws.length - 1; k >= 0; k--) {
-      grow[k] = up.mul(W.WHEELS[k].gain * (ws[k].lvl + (k === i ? add : 0)) * arc);
-      mult[k] = up = ws[k].mult.add(grow[k]);
+      var lvl = ws[k].lvl + (k === i ? add : 0);
+      grow[k] = up.mul(W.WHEELS[k].gain * lvl * arc);
+      mult[k] = ws[k].mult.add(grow[k]);
+      up = mult[k].add(head(k, lvl));
     }
     return { mult: mult, grow: grow };
   }

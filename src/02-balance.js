@@ -301,6 +301,7 @@
       { id: 'w4', name: 'Strike Wheel',     baseCost: 1.2e5, growth: 1.9, gain: 0.05 },
       { id: 'w5', name: 'Foundation Wheel', baseCost: 5e5, growth: 2.0, gain: 0.04 }
     ],
+    WHEEL_START: 2,           // wheels 2 to 5 start at this multiplier once installed (the first pays by its level at once): a new wheel is felt
     WHEEL_UNLOCK_LVL: 3,      // wheel k+1 opens when wheel k reaches this level
     ARC_SECS: 60,
     ARC_MAX: 3,
@@ -312,7 +313,7 @@
     HAND_POW: 0.25,           // the minute hand stands at (strokes / at)^HAND_POW: the first swing shows, and late ones still move it
     PACE_SWINGS: 8,           // Strokes a minute are read over this many swings (two quarters)
     HOURS: [
-      { n: 1,  roman: 'I',    name: 'The Pendulum',        sym: 'pendulum',   at: 1e5, chimes: 10,  desc: 'The tower Awakens by itself, at the length you set.' },
+      { n: 1,  roman: 'I',    name: 'The Pendulum',        sym: 'pendulum',   at: 1e5, chimes: 10,  desc: 'The tower Awakens by itself, about every 1 to 3 minutes. You choose how often.' },
       { n: 2,  roman: 'II',   name: 'First Complication',  sym: 'slot',       at: 1e6, chimes: 25,  desc: 'One slot for a Complication. Swap it whenever you like.' },
       { n: 3,  roman: 'III',  name: 'Quarter Bells',       sym: 'bells',      at: 5e7, chimes: 60,  desc: 'Every 4th swing counts ×5.' },
       { n: 4,  roman: 'IV',   name: 'Change Ringing',      sym: 'changes',    at: 1e10, chimes: 150, desc: 'Choose your own rules and ring a Peal for more Chimes.' },

@@ -210,7 +210,7 @@
         desc: function (s) {
           var w = s.tower.wheels[i], y = I.tower.wheelYield, info = I.info(s, { k: 'towerWheel', i: i, n: s.buyMode });
           var gain = (w.lvl ? '+' + fmt(y(s, i)) + ' → +' : '+') + fmt(y(s, i, info.batch)) + ' a swing';
-          return i ? 'Speeds up the ' + T.WHEELS[i - 1].name + ' ×' + fmt(w.mult) + ', growing ' + gain
+          return i ? 'Speeds up the ' + T.WHEELS[i - 1].name + ' ×' + fmt(I.tower.wheelMult(s, i, w.lvl ? 0 : info.batch)) + ', growing ' + gain
             : 'Makes the Strokes: ' + gain;
         },
         showPct: false
@@ -229,7 +229,7 @@
     P.pendOn = row.appendChild(btn('toggle', null, function () { act({ k: 'pendSet', on: !I.S.tower.pend.on }); }));
     P.pendOn.setAttribute('aria-label', 'Swing by itself');
     var seg = c.appendChild(el('div', 'seg tw-seg'));
-    seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Swing length');
+    seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'How often it swings');
     P.lens = (T.LENGTHS || []).map(function (def) {
       var b = seg.appendChild(btn('', def.name, function () { if (I.S.tower.pend.len !== def.id) act({ k: 'pendSet', len: def.id }); }));
       return { b: b, def: def };

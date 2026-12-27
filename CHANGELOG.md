@@ -14,6 +14,8 @@
 - **The opening is a scene.** The dial rises when you become Lucid, and it ends on the new tab.
 - **Every Hour struck speeds the Idol up for good:** each one gives your Ticks 4% more zeros, so later climbs go higher and
   swings grow with them.
+- **A new wheel is felt at once:** every wheel behind the first starts at ×2, so installing one doubles how fast the wheel
+  it drives grows.
 - **Each wheel says what it does:** its row shows what a swing gets from it now, and what it would get after the purchase.
 - **Hour I, the Pendulum:** the tower can Awaken by itself, at one of three lengths.
 - **Hour II, the first Complication slot:** four mechanisms bought with Chimes. Swap them whenever you like; wear-in is

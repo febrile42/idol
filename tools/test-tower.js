@@ -123,11 +123,15 @@ section('the swing');
   lv.forEach((l, k) => { s.tower.wheels[k].lvl = l; }); s.tower.wheels[1].mult = BN.from(3); I.dirty(s);
   /* by hand, outermost first */
   const m = [1, 3, 1, 1, 1]; let up = 1;
-  for (let k = 4; k >= 0; k--) { m[k] += W.WHEELS[k].gain * lv[k] * arc * up; up = m[k]; }
+  for (let k = 4; k >= 0; k--) { m[k] += W.WHEELS[k].gain * lv[k] * arc * up; up = m[k] + (k ? W.WHEEL_START - 1 : 0); }
   const want = lv[0] * m[0] * arc * 100;
   near(T.swingPreview(s), want, 'preview: lvl x mult x arc x depth');
   const slow = I.util.clone(s); slow.time.awaken = W.ARC_SECS; near(T.wheelYield(slow, 0), T.swingPreview(slow).toNumber(), 'the first wheel row: the Strokes of a x1 swing');
   const more = I.util.clone(slow); more.tower.wheels[0].lvl += 10; near(T.wheelYield(slow, 0, 10), T.swingPreview(more).toNumber(), 'and with ten more levels, what buying them gives');
+  const bare = I.util.clone(slow); bare.tower.wheels.forEach((w, k) => { w.mult = BN.ONE; if (k > 1) w.lvl = 0; });
+  near(T.wheelMult(bare, 0), 1, 'the first wheel starts at x1'); near(T.wheelMult(bare, 1), W.WHEEL_START, 'a wheel behind it starts at x2'); near(T.wheelMult(bare, 2), 1, 'one not installed does nothing');
+  near(T.wheelMult(bare, 2, 1), W.WHEEL_START, 'its row shows x2 before the purchase');
+  const had = T.wheelYield(bare, 1).toNumber(); bare.tower.wheels[2].lvl = 1; ok(T.wheelYield(bare, 1).toNumber() > had * W.WHEEL_START, 'installing it doubles the growth of the wheel it drives, at once');
   const grew = I.util.clone(slow); I.act(grew, { k: 'awaken' });
   for (let k = 1; k < 5; k++) near(T.wheelYield(slow, k), grew.tower.wheels[k].mult.sub(slow.tower.wheels[k].mult).toNumber(), 'wheel ' + k + ' row: what a x1 swing really adds to it');
   const sparks = L.sparkGain(s), held = s.res.sparks;

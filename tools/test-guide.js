@@ -732,7 +732,7 @@ section('the Clocktower');
   ['tower1', 'tower2', 'tower4'].forEach(k => {
     const s = ALL[k], r = R[k];
     eq(rowOf(r, 'swings', 'A swing now would add'), F(T.swingPreview(s)) + ' Strokes', k + ': swing row is I.tower.swingPreview');
-    eq(rowOf(r, 'swings', TB.WHEELS[0].name), 'level ' + s.tower.wheels[0].lvl + ', multiplier ' + X(s.tower.wheels[0].mult) + '; next level ' + FI(T.wheelCost(s, 0, 1)) + ' Sparks', k + ': wheel row');
+    eq(rowOf(r, 'swings', TB.WHEELS[0].name), 'level ' + s.tower.wheels[0].lvl + ', multiplier ' + X(T.wheelMult(s, 0)) + '; next level ' + FI(T.wheelCost(s, 0, 1)) + ' Sparks', k + ': wheel row');
     eq(rowOf(r, 'strike', 'Chimes you hold'), FI(s.res.chimes), k + ': Chimes row');
   });
   {

@@ -5689,6 +5689,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
       { id: 'w4', name: 'Strike Wheel',     baseCost: 1.2e5, growth: 1.9, gain: 0.05 },
       { id: 'w5', name: 'Foundation Wheel', baseCost: 5e5, growth: 2.0, gain: 0.04 }
     ],
+    WHEEL_START: 2,           // wheels 2 to 5 start at this multiplier once installed (the first pays by its level at once): a new wheel is felt
     WHEEL_UNLOCK_LVL: 3,      // wheel k+1 opens when wheel k reaches this level
     ARC_SECS: 60,
     ARC_MAX: 3,
@@ -5700,7 +5701,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     HAND_POW: 0.25,           // the minute hand stands at (strokes / at)^HAND_POW: the first swing shows, and late ones still move it
     PACE_SWINGS: 8,           // Strokes a minute are read over this many swings (two quarters)
     HOURS: [
-      { n: 1,  roman: 'I',    name: 'The Pendulum',        sym: 'pendulum',   at: 1e5, chimes: 10,  desc: 'The tower Awakens by itself, at the length you set.' },
+      { n: 1,  roman: 'I',    name: 'The Pendulum',        sym: 'pendulum',   at: 1e5, chimes: 10,  desc: 'The tower Awakens by itself, about every 1 to 3 minutes. You choose how often.' },
       { n: 2,  roman: 'II',   name: 'First Complication',  sym: 'slot',       at: 1e6, chimes: 25,  desc: 'One slot for a Complication. Swap it whenever you like.' },
       { n: 3,  roman: 'III',  name: 'Quarter Bells',       sym: 'bells',      at: 5e7, chimes: 60,  desc: 'Every 4th swing counts ×5.' },
       { n: 4,  roman: 'IV',   name: 'Change Ringing',      sym: 'changes',    at: 1e10, chimes: 150, desc: 'Choose your own rules and ring a Peal for more Chimes.' },
@@ -8759,12 +8760,19 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     return { open: open, pos: pos, next: open && pos === W.QUARTER_EVERY - 1 };
   };
 
+  /* what an installed wheel behind the first has over the growth it saved (`mult`, from 1): it starts at WHEEL_START. Never saved, so
+     every wheel already owned has it too */
+  function head(k, lvl) { return k > 0 && lvl > 0 ? W.WHEEL_START - 1 : 0; }
+  /* the multiplier wheel i works at, with `add` more levels on it */
+  T.wheelMult = function (s, i, add) { var w = s.tower.wheels[i]; return w.mult.add(head(i, w.lvl + (add || 0))); };
   /* what a swing `arc` wide does to the wheels: how much each multiplier grows, and where it ends. add = levels more on wheel i */
   function turn(ws, arc, i, add) {
     var mult = [], grow = [], up = ONE;
     for (var k = ws.length - 1; k >= 0; k--) {
-      grow[k] = up.mul(W.WHEELS[k].gain * (ws[k].lvl + (k === i ? add : 0)) * arc);
-      mult[k] = up = ws[k].mult.add(grow[k]);
+      var lvl = ws[k].lvl + (k === i ? add : 0);
+      grow[k] = up.mul(W.WHEELS[k].gain * lvl * arc);
+      mult[k] = ws[k].mult.add(grow[k]);
+      up = mult[k].add(head(k, lvl));
     }
     return { mult: mult, grow: grow };
   }
@@ -24037,7 +24045,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
         desc: function (s) {
           var w = s.tower.wheels[i], y = I.tower.wheelYield, info = I.info(s, { k: 'towerWheel', i: i, n: s.buyMode });
           var gain = (w.lvl ? '+' + fmt(y(s, i)) + ' → +' : '+') + fmt(y(s, i, info.batch)) + ' a swing';
-          return i ? 'Speeds up the ' + T.WHEELS[i - 1].name + ' ×' + fmt(w.mult) + ', growing ' + gain
+          return i ? 'Speeds up the ' + T.WHEELS[i - 1].name + ' ×' + fmt(I.tower.wheelMult(s, i, w.lvl ? 0 : info.batch)) + ', growing ' + gain
             : 'Makes the Strokes: ' + gain;
         },
         showPct: false
@@ -24056,7 +24064,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     P.pendOn = row.appendChild(btn('toggle', null, function () { act({ k: 'pendSet', on: !I.S.tower.pend.on }); }));
     P.pendOn.setAttribute('aria-label', 'Swing by itself');
     var seg = c.appendChild(el('div', 'seg tw-seg'));
-    seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Swing length');
+    seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'How often it swings');
     P.lens = (T.LENGTHS || []).map(function (def) {
       var b = seg.appendChild(btn('', def.name, function () { if (I.S.tower.pend.len !== def.id) act({ k: 'pendSet', len: def.id }); }));
       return { b: b, def: def };
@@ -26584,9 +26592,9 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
         para(function () { return 'A swing adds Strokes, and Strokes only move the minute hand to the Hour: they do not make swings. What comes back to the Idol comes from striking the Hour: a new rule, and Ticks with ' + PCT(TB.HOUR_POW) + ' more zeros for good.'; }),
         para(function () {
           return 'Sparks buy the tower\'s wheels, with no cap; each level costs more than the last. A wheel opens when the one before it reaches level ' + TB.WHEEL_UNLOCK_LVL +
-            '. The wheels turn only when you Awaken, and the Sparks an Awaken pays are not changed.';
+            ', and works at ' + X(TB.WHEEL_START) + ' at once. The wheels turn only when you Awaken, and the Sparks an Awaken pays are not changed.';
         }),
-        para(function () { return 'A swing works from the outermost wheel inward. Each wheel\'s multiplier gains: its gain × its level × the width of the swing × the multiplier of the wheel outside it. Then the first wheel, the ' + W[0].name + ', strikes Strokes, and those count the width of the swing once more:'; }),
+        para(function () { return 'A swing works from the outermost wheel inward. Each wheel\'s multiplier gains: its gain × its level × the width of the swing × the multiplier of the wheel outside it. Then the first wheel, the ' + W[0].name + ', strikes Strokes, and those count the width once more:'; }),
         rule(function () {
           return 'Strokes = ' + W[0].name + ' level × its multiplier × width × depth' + (struck(s, TB.QUARTER_HOUR) ? ' × the Bells' : '') +
             (struck(s, TB.SLOT_HOURS[0]) ? ' × any Complication bonus' : '');
@@ -26604,7 +26612,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
         ].concat(W.map(function (w, i) {
           return [w.name, function () {
             if (T.wheelLocked(s, i)) return i > 0 && !T.wheelLocked(s, i - 1) ? 'opens when the ' + W[i - 1].name + ' reaches level ' + TB.WHEEL_UNLOCK_LVL : SKIP;
-            return 'level ' + s.tower.wheels[i].lvl + ', multiplier ' + X(s.tower.wheels[i].mult) + '; next level ' + FI(T.wheelCost(s, i, 1)) + ' Sparks';
+            return 'level ' + s.tower.wheels[i].lvl + ', multiplier ' + X(T.wheelMult(s, i)) + '; next level ' + FI(T.wheelCost(s, i, 1)) + ' Sparks';
           }];
         })).concat([
           ['Width of a swing now', function () { return towerOpen(s) ? PCT(T.arc(s)) : SKIP; }],
