@@ -185,7 +185,7 @@
       s.tot.ticksOverhaul = ZERO; T.overhaul = 0;
     }
     if (tier === 'awaken') {
-      s.res.blueprints = ZERO;
+      s.res.blueprints = ZERO; s._bpAw = null;
       s.built = 0;
       resetBodyTrains(s);
       s.res.pulse = ZERO; s.res.steam = ZERO; s.res.grip = ZERO; s.res.reach = ZERO; s.res.miles = ZERO; s.res.thought = ZERO;
@@ -208,6 +208,7 @@
         C.overhauls++;
         if (!St.fastOverhaul || elapsed < St.fastOverhaul) St.fastOverhaul = elapsed;
         I.sim.addRes(s, 'blueprints', gain);
+        s._bpAw = (s._bpAw || ZERO).add(gain);                 // earned this climb, spent or not: L.ohBase. Not saved: after a load the rule fires once early
         if (gain.m !== 0) {                                   // the payout record since the last part, and the ledger the hub's pace line reads
           var ge = gain.log10();
           if (ge > St.bpBestPart) St.bpBestPart = ge;
@@ -546,6 +547,8 @@
   /* The Moth is directed, not budgeted. feed[id] === false means "leave this train alone"; with reserve on it never
      spends the Blueprints the next part needs. */
   L.mothFeeds = function (s, id) { var f = s.auto && s.auto.trains && s.auto.trains.feed; return !(f && f[id] === false); };
+  /* the Lungs are full once they sustain the fastest warp: more Steam buys nothing worth the Blueprints. Fed again if that ever drops */
+  L.mothFull = function (s, id) { return id === 'lungs' && !!I.body && I.body.warpSustain(s) >= B.WARP_MAX; };
   L.mothReserve = function (s) { return !!(s.auto && s.auto.trains && s.auto.trains.reserve !== false && s.built < B.PARTS.length); };
   /* what is being kept back for the next part (ZERO when the rule is off or no part is left) */
   L.mothKept = function (s) {
@@ -560,7 +563,7 @@
     if (budget.m === 0) return;
     var acts = [], sim = I.sim;
     for (var id in B.TRAINS) {
-      if (!sim.trainActive(s, id) || !L.mothFeeds(s, id)) continue;
+      if (!sim.trainActive(s, id) || !L.mothFeeds(s, id) || L.mothFull(s, id)) continue;
       var gears = s.trains[id];
       for (var i = 0; i < gears.length; i++) {
         if (!sim.usable(s, id, i) || !sim.unlocked(s, id, i)) break;
@@ -645,6 +648,11 @@
          { id: 'double', met, needs: BN (a payout of twice the Blueprints held) },
          { id: 'pace', met, armed (the run is AUTO_OH_PACE_MIN old), pace (as above), frac, min, clock } }
      opts.asIf: evaluate as if the switch were on (the Reach grant, Journey, locked, cap and Overwind states still apply); the default call is unchanged. */
+  /* what a payout is measured against: the Blueprints held or, once Lucid with every part built, all of this climb's if that is more.
+     The Moth empties the purse on every pass, so "twice what is held" was always met: about one Overhaul a second, for the whole climb,
+     and 40 orders lost at 60 s (PACING.md "The Moth and the Overhauls"). */
+  L.ohEarned = function (s) { return !!s.lucid && s.built >= B.PARTS.length; };
+  L.ohBase = function (s) { return L.ohEarned(s) && s._bpAw ? s.res.blueprints.max(s._bpAw) : s.res.blueprints; };
   L.ohRule = function (s, opts) {
     var cfg = s.auto.overhaul, M = I.mods(s), St = s.stats;
     var asIf = !!(opts && opts.asIf);
@@ -654,7 +662,7 @@
     var can = L.canOverhaul(s), gain = can ? L.bpGain(s) : ZERO;
     var cost = nextPartCost(s);
     var short = (cost && held.lt(cost)) ? snap(cost.sub(held)) : null;
-    var dbl = held.mul(B.AUTO_OH_DOUBLE).max(1);
+    var dbl = L.ohBase(s).mul(B.AUTO_OH_DOUBLE).max(1);
     var r = { mode: mode, state: 'wait', due: false, gain: gain, held: held, value: value, firesAt: null, firesWhy: null,
               partName: cost ? B.PARTS[s.built].name : null, pace: null, paceIn: null, timeLeft: null, clock: clock, usual: null, long: false, conds: [] };
     var runs = St.ohRuns || [];

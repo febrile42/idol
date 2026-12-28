@@ -28,6 +28,9 @@
 
 ### Changed
 
+- **Once Lucid with every part built, auto-Overhaul measures against the whole climb,** not the Blueprints in hand. The Moth keeps
+  the purse empty, so it used to Overhaul about once a second and hold the climb back by some 40 zeros.
+- **The Moth stops feeding the Lungs once they sustain ×10 warp,** where more Steam buys almost nothing.
 - **Once Lucid, a climb that runs itself is quiet.** Overhauls, Tempers and rebuilt parts made by the automation no longer
   play a scene or a sound, and new Lungs speeds no longer send a message. What you do by hand looks and sounds as before.
 

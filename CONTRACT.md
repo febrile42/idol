@@ -401,13 +401,14 @@ Automation hook (05): every `AUTO_INTERVAL * M.autoInt` s (never faster than one
 auto-Overhaul (the rule below), auto-Rewind (by the player's `s.auto.rewind/overhaul` settings), auto-Temper (`M.autoTemper`), **gears** on
 main from the Heart outward (1 level per gear per pass, max when `M.autoBulk`) but only gears whose
 `autoGearActive(s, i)`; **globals** in `GLOBAL_ORDER`, only those with `autoGlobalActive(s, id)` (with `M.autoBulk` the budget is
-split across the *active* globals only); `M.autoTrains` buys body-train gears, only for trains whose `auto.trains.feed[id]` is not false, and, when `auto.trains.reserve` is on, only with Blueprints beyond the next part's cost (`L.mothFeeds`, `L.mothReserve`, `L.mothKept`, `L.mothBudget`); `M.autoParts` builds parts.
+split across the *active* globals only); `M.autoTrains` buys body-train gears, only for trains whose `auto.trains.feed[id]` is not false and never for Lungs that sustain `WARP_MAX` (`L.mothFull`), and, when `auto.trains.reserve` is on, only with Blueprints beyond the next part's cost (`L.mothFeeds`, `L.mothReserve`, `L.mothKept`, `L.mothBudget`); `M.autoParts` builds parts.
 `s.auto.gears.on` / `s.auto.globals.on` are no longer master switches (their `t` still holds the timer). Under `M.noAuto`
 nothing auto-buys. Auto-Rewind/Overhaul never fire inside the first 0.5 s of a run, and never while an Overwind is active (they wait for it to end; `ohRule().state` is then `'overwind'`).
 
 **Auto-Overhaul** (`s.auto.overhaul`, needs `M.autoOverhaul`): `L.ohRule(s)` is the one source of the rule, for the engine and the Workshop's
 live readout. Modes: `'goal'` (default; due on any of (a) the payout finishes the next part: `built < PARTS.length`, `held < partCost` and
-`held + gain >= partCost`; (b) it pays twice the Blueprints held: `gain >= max(1, AUTO_OH_DOUBLE x held)`; (c) the pace has dropped: a best
+`held + gain >= partCost`; (b) it pays twice the Blueprints held: `gain >= max(1, AUTO_OH_DOUBLE x held)`, where, once Lucid with
+every part built (`L.ohEarned`), "held" is at least all Blueprints earned this Awakening (`L.ohBase`, runtime `s._bpAw`), because the Moth keeps the purse empty; (c) the pace has dropped: a best
 Blueprints/min is recorded (`bpPeak > 0`), the run is `AUTO_OH_PACE_MIN` s old and `bpRate < AUTO_OH_PACE_FRAC x bpPeak`), `'gain'` (as
 before: `gain >= max(1, value x held)`) and `'time'` (every `value` s, never under `AUTO_OH_TIME_MIN`). It never fires mid-Journey, in the first
 0.5 s, or below `1e40` Ticks this run, and now **holds at the limit in every mode** (`canAwaken && !lucid`: an unattended run pinned at 1.8e308 is

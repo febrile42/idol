@@ -314,9 +314,9 @@
     PACE_SWINGS: 8,           // Strokes a minute are read over this many swings (two quarters)
     HOURS: [
       { n: 1,  roman: 'I',    name: 'The Pendulum',        sym: 'pendulum',   at: 1e5, chimes: 10,  desc: 'The tower Awakens by itself, about every 1 to 3 minutes. You choose how often.' },
-      { n: 2,  roman: 'II',   name: 'First Complication',  sym: 'slot',       at: 1e6, chimes: 25,  desc: 'One slot for a Complication. Swap it whenever you like.' },
-      { n: 3,  roman: 'III',  name: 'Quarter Bells',       sym: 'bells',      at: 5e7, chimes: 60,  desc: 'Every 4th swing counts ×5.' },
-      { n: 4,  roman: 'IV',   name: 'Change Ringing',      sym: 'changes',    at: 1e10, chimes: 150, desc: 'Choose your own rules and ring a Peal for more Chimes.' },
+      { n: 2,  roman: 'II',   name: 'First Complication',  sym: 'slot',       at: 3e6, chimes: 25,  desc: 'One slot for a Complication. Swap it whenever you like.' },
+      { n: 3,  roman: 'III',  name: 'Quarter Bells',       sym: 'bells',      at: 3e8, chimes: 60,  desc: 'Every 4th swing counts ×5.' },
+      { n: 4,  roman: 'IV',   name: 'Change Ringing',      sym: 'changes',    at: 2e11, chimes: 150, desc: 'Choose your own rules and ring a Peal for more Chimes.' },
       { n: 5,  roman: 'V',    name: 'Second Complication', sym: 'slot2',      at: null, chimes: 0, desc: '' },
       { n: 6,  roman: 'VI',   name: 'The Procession',      sym: 'procession', at: null, chimes: 0, desc: '' },
       { n: 7,  roman: 'VII',  name: 'The Ninth Gear',      sym: 'ninth',      at: null, chimes: 0, desc: '' },

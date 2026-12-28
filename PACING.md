@@ -1440,7 +1440,7 @@ barely slows a Lucid player) was the best change and Fog among the worst. Lead 1
 by hand: 1124 and 1048 with a player buying, 255 and 291 without. The score is nearly settled after one minute, so a Peal is short. The
 Pendulum swings again after ringing out (4 swings in the next 5 minutes, every set tried).
 
-### Every struck Hour raises Ticks to a power (`BAL.TOWER.HOUR_POW` = 0.04): the current marks
+### Every struck Hour raises Ticks to a power (`BAL.TOWER.HOUR_POW` = 0.04)
 
 Strokes gave nothing back to the Idol's own speed. A plain multiplier would not be felt: a Lucid climb passes the limit in about 1.4 s, and
 gears twice as fast add only about 3 orders to a 1e372 swing (6% more Strokes). A power is felt: ^1.04 takes the same 60 s swing to about
@@ -1461,7 +1461,7 @@ The longest wait for a purchase was 9 to 10.5 minutes for attentive play, 15 wit
 counts log10 of Ticks, so it rises with the boost too: at most 16% at Hour IV, about 8% on the bonus above x1. The Complications table was
 not measured again.
 
-### Wheels 2 to 5 start at x2 (`BAL.TOWER.WHEEL_START`): the current times
+### Wheels 2 to 5 start at x2 (`BAL.TOWER.WHEEL_START`)
 
 Same marks as above, measured with the boost of the Hours. About 8% quicker all the way; the marks were left alone, so the gain is felt.
 
@@ -1470,6 +1470,32 @@ Same marks as above, measured with the boost of the Hours. About 8% quicker all 
 | Short | 1 / 2 | 19.5 / 19.6 | 49.5 / 50.7 | 100.6 / 100.7 | 188.6 / 188.8 | 9.0 |
 | Long | 1 | 19.5 | 52.0 | 107.0 | 204.5 | 10.0 |
 | Never finds Self, Short | 1 | 26.9 | 75.0 | 153.1 | 288.2 | 13.0 |
+
+### The Moth and the Overhauls: the current numbers
+
+Mean height (log10 Ticks) of eight climbs from one Lucid save with every creature and all of the Mind but Self, 60 s in:
+
+| | 60 s | 145 s | Overhauls a climb |
+|---|---|---|---|
+| The Moth buys all the time, old rule | 395 | 413 | 172 |
+| the same, but not the Lungs once they sustain x10 | 398 | 418 | 156 |
+| it buys nothing | 411 | 415 | 10 |
+| it buys for 5 s, then stops | 436 | 442 | 15 |
+| **new rule: Overhaul at twice what the climb earned, Lungs capped** | **437** | **442** | **8** |
+
+The trains are worth about 25 orders, nearly all bought in the first seconds. The harm was the empty purse: "pays twice what you hold" was met
+all the time, so the run started over about once a second. The new rule holds only once Lucid with every part built. The Lungs cap holds
+everywhere, but was measured only here; under a slower Overhaul it changes nothing measurable.
+
+That took Hour IV from 189 minutes to 135, so the marks became **1e5 / 3e6 / 3e8 / 2e11**:
+
+| | seed | Hour I | II | III | IV | longest wait for a purchase |
+|---|---|---|---|---|---|---|
+| Short | 1 / 2 | 19.7 / 20.1 | 46.7 / 47.2 | 93.8 / 94.2 | 189.9 / 190.3 | 10.0 |
+| Medium | 1 | 19.7 | 48.2 | 99.3 | 201.3 | 10.5 |
+| Long | 1 | 19.7 | 52.2 | 107.2 | 217.3 | 10.0 |
+| Never finds Self, Short | 1 | 26.9 | 71.0 | 146.0 | 294.1 | 15.0 |
+| Looks in every 5 min | 1 | 115.4 | 165.6 | 245.8 | 396.3 | 20.1 |
 
 ### Misses and caveats
 

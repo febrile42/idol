@@ -132,9 +132,11 @@ Measured: PACING.md "v0.5: the Clocktower".
    running unseen, so their effects draw nothing over the clock.
 10. **Every Hour struck raises Ticks to a power, for good** (`T.hourPow`, `HOUR_POW` 0.04 an Hour, so ^1.16 at Hour IV). The owner asked
    what Strokes do for the Tick speed, and the answer was nothing. A plain multiplier is not felt at Lucid; more zeros are, and they widen
-   the swing too. The marks of Hours II to IV rose to 1e6, 5e7 and 1e10 to keep the times of section 8.
+   the swing too. The marks of Hours II to IV rose to keep the times of section 8 (now 3e6, 3e8 and 2e11, after item 12).
 11. **Wheels 2 to 5 start at x2 once installed** (`WHEEL_START`, `T.wheelMult`). At x1 a new wheel did nothing at first: a Strike Wheel for
    120K Sparks added 0.3% to the next swing, 10% over ten. The extra 1 is counted, not saved, so owned wheels have it too.
+12. **Auto-Overhaul measures against the climb** (`L.ohBase`) once Lucid with every part built, and **the Moth leaves Lungs that sustain x10
+   alone** (`L.mothFull`, before Lucid too). The Moth empties the purse, so "pays twice what you hold" was always met.
 
 Open for Release B: a Peal pays nothing until Hour V can be struck; Strokes keep piling up after the fourth Strike, so Hour V needs a
 reset or a cap when it ships; offline swings are rare (3 or 4 in 8 h) until the Night Watch.

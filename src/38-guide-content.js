@@ -805,7 +805,7 @@
         list(function () {
           return [
             'Pace, the default, fires when any one of these holds: the payout would finish the next part (only while you hold less than its price); the payout is ' +
-              X(B.AUTO_OH_DOUBLE) + ' the Blueprints you hold or more; or, once the run is ' + DUR(B.AUTO_OH_PACE_MIN) + ' old, Blueprints per minute has fallen below ' +
+              X(B.AUTO_OH_DOUBLE) + (L.ohEarned(s) ? ' all the Blueprints this climb earned or more; or,' : ' the Blueprints you hold or more; or,') + ' once the run is ' + DUR(B.AUTO_OH_PACE_MIN) + ' old, Blueprints per minute has fallen below ' +
               PCT(B.AUTO_OH_PACE_FRAC) + ' of this run\'s best.',
             'Gain × fires when the payout reaches a number you set times the Blueprints you hold (at least one Blueprint).',
             'Seconds fires every so many seconds of the run, never under ' + DUR(B.AUTO_OH_TIME_MIN) + '.'
@@ -848,7 +848,7 @@
             if (!c.needs) return 'no: you already hold the ' + c.partName + '\'s price';
             return c.met ? 'yes, the ' + c.partName : 'no: this Overhaul pays ' + F(c.pays) + ', the ' + c.partName + ' needs ' + F(c.needs) + ' more';
           }],
-          ['Pays ' + X(B.AUTO_OH_DOUBLE) + ' what you hold', function () {
+          ['Pays ' + X(B.AUTO_OH_DOUBLE) + ' what ' + (L.ohEarned(s) ? 'this climb earned' : 'you hold'), function () {
             var r = L.ohRule(s, { asIf: true });
             if (r.mode !== 'goal' || r.state === 'off') return SKIP;
             return r.conds[1].met ? 'yes' : 'no: it needs a payout of ' + F(r.conds[1].needs);
@@ -1187,7 +1187,7 @@
           ['It may spend', function () {
             if (!s.creatures[moth().id] || !M.autoTrains) return SKIP;
             var kept = L.mothKept(s);
-            return F(L.mothBudget(s)) + ' of your ' + F(s.res.blueprints) + ' Blueprints' + (kept.m !== 0 ? ', keeping ' + F(kept) + ' for the ' + I.body.nextPart(s).name : '');
+            return F(L.mothBudget(s)) + ' of your ' + F(s.res.blueprints) + ' Blueprints' + (kept.m !== 0 ? ', keeping ' + F(kept) + ' for the ' + I.body.nextPart(s).name : '') + (L.mothFeeds(s, 'lungs') && L.mothFull(s, 'lungs') ? '; none on the Lungs, which hold ' + X(B.WARP_MAX) + ' warp' : '');
           }],
           ['Whole-mechanism speed', function () { return X(M.gameSpeed); }],
           ['Whale\'s bonus to Ticks', function () {

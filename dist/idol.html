@@ -5702,9 +5702,9 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     PACE_SWINGS: 8,           // Strokes a minute are read over this many swings (two quarters)
     HOURS: [
       { n: 1,  roman: 'I',    name: 'The Pendulum',        sym: 'pendulum',   at: 1e5, chimes: 10,  desc: 'The tower Awakens by itself, about every 1 to 3 minutes. You choose how often.' },
-      { n: 2,  roman: 'II',   name: 'First Complication',  sym: 'slot',       at: 1e6, chimes: 25,  desc: 'One slot for a Complication. Swap it whenever you like.' },
-      { n: 3,  roman: 'III',  name: 'Quarter Bells',       sym: 'bells',      at: 5e7, chimes: 60,  desc: 'Every 4th swing counts ×5.' },
-      { n: 4,  roman: 'IV',   name: 'Change Ringing',      sym: 'changes',    at: 1e10, chimes: 150, desc: 'Choose your own rules and ring a Peal for more Chimes.' },
+      { n: 2,  roman: 'II',   name: 'First Complication',  sym: 'slot',       at: 3e6, chimes: 25,  desc: 'One slot for a Complication. Swap it whenever you like.' },
+      { n: 3,  roman: 'III',  name: 'Quarter Bells',       sym: 'bells',      at: 3e8, chimes: 60,  desc: 'Every 4th swing counts ×5.' },
+      { n: 4,  roman: 'IV',   name: 'Change Ringing',      sym: 'changes',    at: 2e11, chimes: 150, desc: 'Choose your own rules and ring a Peal for more Chimes.' },
       { n: 5,  roman: 'V',    name: 'Second Complication', sym: 'slot2',      at: null, chimes: 0, desc: '' },
       { n: 6,  roman: 'VI',   name: 'The Procession',      sym: 'procession', at: null, chimes: 0, desc: '' },
       { n: 7,  roman: 'VII',  name: 'The Ninth Gear',      sym: 'ninth',      at: null, chimes: 0, desc: '' },
@@ -7077,7 +7077,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
       s.tot.ticksOverhaul = ZERO; T.overhaul = 0;
     }
     if (tier === 'awaken') {
-      s.res.blueprints = ZERO;
+      s.res.blueprints = ZERO; s._bpAw = null;
       s.built = 0;
       resetBodyTrains(s);
       s.res.pulse = ZERO; s.res.steam = ZERO; s.res.grip = ZERO; s.res.reach = ZERO; s.res.miles = ZERO; s.res.thought = ZERO;
@@ -7100,6 +7100,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
         C.overhauls++;
         if (!St.fastOverhaul || elapsed < St.fastOverhaul) St.fastOverhaul = elapsed;
         I.sim.addRes(s, 'blueprints', gain);
+        s._bpAw = (s._bpAw || ZERO).add(gain);                 // earned this climb, spent or not: L.ohBase. Not saved: after a load the rule fires once early
         if (gain.m !== 0) {                                   // the payout record since the last part, and the ledger the hub's pace line reads
           var ge = gain.log10();
           if (ge > St.bpBestPart) St.bpBestPart = ge;
@@ -7438,6 +7439,8 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
   /* The Moth is directed, not budgeted. feed[id] === false means "leave this train alone"; with reserve on it never
      spends the Blueprints the next part needs. */
   L.mothFeeds = function (s, id) { var f = s.auto && s.auto.trains && s.auto.trains.feed; return !(f && f[id] === false); };
+  /* the Lungs are full once they sustain the fastest warp: more Steam buys nothing worth the Blueprints. Fed again if that ever drops */
+  L.mothFull = function (s, id) { return id === 'lungs' && !!I.body && I.body.warpSustain(s) >= B.WARP_MAX; };
   L.mothReserve = function (s) { return !!(s.auto && s.auto.trains && s.auto.trains.reserve !== false && s.built < B.PARTS.length); };
   /* what is being kept back for the next part (ZERO when the rule is off or no part is left) */
   L.mothKept = function (s) {
@@ -7452,7 +7455,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     if (budget.m === 0) return;
     var acts = [], sim = I.sim;
     for (var id in B.TRAINS) {
-      if (!sim.trainActive(s, id) || !L.mothFeeds(s, id)) continue;
+      if (!sim.trainActive(s, id) || !L.mothFeeds(s, id) || L.mothFull(s, id)) continue;
       var gears = s.trains[id];
       for (var i = 0; i < gears.length; i++) {
         if (!sim.usable(s, id, i) || !sim.unlocked(s, id, i)) break;
@@ -7537,6 +7540,11 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
          { id: 'double', met, needs: BN (a payout of twice the Blueprints held) },
          { id: 'pace', met, armed (the run is AUTO_OH_PACE_MIN old), pace (as above), frac, min, clock } }
      opts.asIf: evaluate as if the switch were on (the Reach grant, Journey, locked, cap and Overwind states still apply); the default call is unchanged. */
+  /* what a payout is measured against: the Blueprints held or, once Lucid with every part built, all of this climb's if that is more.
+     The Moth empties the purse on every pass, so "twice what is held" was always met: about one Overhaul a second, for the whole climb,
+     and 40 orders lost at 60 s (PACING.md "The Moth and the Overhauls"). */
+  L.ohEarned = function (s) { return !!s.lucid && s.built >= B.PARTS.length; };
+  L.ohBase = function (s) { return L.ohEarned(s) && s._bpAw ? s.res.blueprints.max(s._bpAw) : s.res.blueprints; };
   L.ohRule = function (s, opts) {
     var cfg = s.auto.overhaul, M = I.mods(s), St = s.stats;
     var asIf = !!(opts && opts.asIf);
@@ -7546,7 +7554,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     var can = L.canOverhaul(s), gain = can ? L.bpGain(s) : ZERO;
     var cost = nextPartCost(s);
     var short = (cost && held.lt(cost)) ? snap(cost.sub(held)) : null;
-    var dbl = held.mul(B.AUTO_OH_DOUBLE).max(1);
+    var dbl = L.ohBase(s).mul(B.AUTO_OH_DOUBLE).max(1);
     var r = { mode: mode, state: 'wait', due: false, gain: gain, held: held, value: value, firesAt: null, firesWhy: null,
               partName: cost ? B.PARTS[s.built].name : null, pace: null, paceIn: null, timeLeft: null, clock: clock, usual: null, long: false, conds: [] };
     var runs = St.ohRuns || [];
@@ -18534,7 +18542,8 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
   }
   ui.pacePct = pacePct;
   /* the trigger is a payout of AUTO_OH_DOUBLE x the Blueprints held (which leaves three times as many): say what it pays, not "doubles" */
-  function holdText() { return B.AUTO_OH_DOUBLE === 2 ? 'Pays twice what you hold' : 'Pays \u00d7' + B.AUTO_OH_DOUBLE + ' what you hold'; }
+  function holdWhat(s) { return I.layers.ohEarned(s) ? 'this climb earned' : 'you hold'; }          // L.ohBase
+  function holdText(s) { return (B.AUTO_OH_DOUBLE === 2 ? 'Pays twice what ' : 'Pays \u00d7' + B.AUTO_OH_DOUBLE + ' what ') + holdWhat(s); }
   /* { on, state, head, items: [{ met, lab, val }], warn } for the auto-Overhaul rule as the player has it set, switch on or not; null without the Reach grant */
   function ohView(s) {
     var r = null;
@@ -18555,13 +18564,13 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
         var met = c.filter(function (x) { return x.met; });
         var why = met.length > 1 ? met.length + ' of these are met.'
           : met[0].id === 'part' ? 'it finishes the ' + (part.partName || 'next part') + '.'
-          : met[0].id === 'double' ? 'it ' + holdText().toLowerCase() + '.'
+          : met[0].id === 'double' ? 'it ' + holdText(s).toLowerCase() + '.'
           : 'the pace is below ' + Math.round(pc.frac * 100) + '%.';
         v.head = on ? 'Overhauling now: ' + why : off + 'It would Overhaul now: ' + why;
       } else v.head = on ? 'Waiting on any one of these:' : off + 'It would fire on any one of these:';
       v.items.push({ met: part.met, lab: part.partName ? 'Finishes the ' + part.partName + ':' : 'Finishes the next part:',
         val: !part.partName ? 'none left to build' : part.needs ? 'this run pays +' + fmt(part.pays) + ', needs +' + fmt(part.needs) : 'you already hold enough' });
-      v.items.push({ met: dbl.met, lab: holdText() + ':', val: 'needs +' + fmt(dbl.needs) });
+      v.items.push({ met: dbl.met, lab: holdText(s) + ':', val: 'needs +' + fmt(dbl.needs) });
       v.items.push({ met: pc.met, lab: 'Pace:', val: !pc.armed ? 'checked from ' + mmss(pc.min) + ', run ' + mmss(pc.clock)
         : pc.pace == null ? 'measuring (fires below ' + Math.round(pc.frac * 100) + '%)'
         : pacePct(pc.pace) + '% of this run\'s best (fires below ' + Math.round(pc.frac * 100) + '%)' });
@@ -19223,10 +19232,10 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
         var resOn = s.auto.trains.reserve !== false;
         setCls(r.mothTog, 'is-on', resOn); setAttr(r.mothRes, 'aria-pressed', resOn ? 'true' : 'false');
         var held = s.res.blueprints, kept = L.mothKept(s), free = L.mothBudget(s), np = s.built < B.PARTS.length ? B.PARTS[s.built] : null;
-        setText(r.mothLine, !np ? 'Every part is built: it may spend all ' + fmt(held) + ' Blueprints you hold.'
+        setText(r.mothLine, (!np ? 'Every part is built: it may spend all ' + fmt(held) + ' Blueprints you hold.'
           : resOn ? (free.m === 0 ? 'Saving for the ' + np.name + ' (' + fmt(kept) + '): nothing is spent until you hold more than that.'
                                   : 'Free to spend: ' + fmt(free) + '. ' + fmt(kept) + ' is kept for the ' + np.name + '.')
-          : 'It may spend all ' + fmt(held) + ' Blueprints you hold, including what the ' + np.name + ' needs.');
+          : 'It may spend all ' + fmt(held) + ' Blueprints you hold, including what the ' + np.name + ' needs.') + (L.mothFeeds(s, 'lungs') && L.mothFull(s, 'lungs') ? ' The Lungs already hold ×' + B.WARP_MAX + ' warp, so it leaves them alone.' : ''));
       }
       return true;
     }
@@ -19267,7 +19276,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     if (r.box) {
       var gv = mode === 'gain' ? v : (memo[def.key].gain || DEFAULT_VALUE[def.key].gain), tv = mode === 'time' ? v : (memo[def.key].time || DEFAULT_VALUE[def.key].time);
       var pm = Math.round((B.AUTO_OH_PACE_MIN || 120) / 60), pf = Math.round((B.AUTO_OH_PACE_FRAC || 0.8) * 100);
-      setText(r.modes.goal.t, 'When an Overhaul would finish the next part or ' + (B.AUTO_OH_DOUBLE === 2 ? 'pay twice what you hold' : 'pay \u00d7' + B.AUTO_OH_DOUBLE + ' what you hold') +
+      setText(r.modes.goal.t, 'When an Overhaul would finish the next part or ' + (B.AUTO_OH_DOUBLE === 2 ? 'pay twice what ' : 'pay \u00d7' + B.AUTO_OH_DOUBLE + ' what ') + holdWhat(s) +
         ', or, after ' + pm + ' min, when Blueprints/min drops below ' + pf + '% of the run\'s best.');
       setText(r.modes.gain.t, 'When the payout is ' + fmtValue('gain', gv) + ' what you hold.');
       setText(r.modes.time.t, 'Every ' + fmtTime(tv) + '.');
@@ -26111,7 +26120,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
         list(function () {
           return [
             'Pace, the default, fires when any one of these holds: the payout would finish the next part (only while you hold less than its price); the payout is ' +
-              X(B.AUTO_OH_DOUBLE) + ' the Blueprints you hold or more; or, once the run is ' + DUR(B.AUTO_OH_PACE_MIN) + ' old, Blueprints per minute has fallen below ' +
+              X(B.AUTO_OH_DOUBLE) + (L.ohEarned(s) ? ' all the Blueprints this climb earned or more; or,' : ' the Blueprints you hold or more; or,') + ' once the run is ' + DUR(B.AUTO_OH_PACE_MIN) + ' old, Blueprints per minute has fallen below ' +
               PCT(B.AUTO_OH_PACE_FRAC) + ' of this run\'s best.',
             'Gain × fires when the payout reaches a number you set times the Blueprints you hold (at least one Blueprint).',
             'Seconds fires every so many seconds of the run, never under ' + DUR(B.AUTO_OH_TIME_MIN) + '.'
@@ -26154,7 +26163,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
             if (!c.needs) return 'no: you already hold the ' + c.partName + '\'s price';
             return c.met ? 'yes, the ' + c.partName : 'no: this Overhaul pays ' + F(c.pays) + ', the ' + c.partName + ' needs ' + F(c.needs) + ' more';
           }],
-          ['Pays ' + X(B.AUTO_OH_DOUBLE) + ' what you hold', function () {
+          ['Pays ' + X(B.AUTO_OH_DOUBLE) + ' what ' + (L.ohEarned(s) ? 'this climb earned' : 'you hold'), function () {
             var r = L.ohRule(s, { asIf: true });
             if (r.mode !== 'goal' || r.state === 'off') return SKIP;
             return r.conds[1].met ? 'yes' : 'no: it needs a payout of ' + F(r.conds[1].needs);
@@ -26493,7 +26502,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
           ['It may spend', function () {
             if (!s.creatures[moth().id] || !M.autoTrains) return SKIP;
             var kept = L.mothKept(s);
-            return F(L.mothBudget(s)) + ' of your ' + F(s.res.blueprints) + ' Blueprints' + (kept.m !== 0 ? ', keeping ' + F(kept) + ' for the ' + I.body.nextPart(s).name : '');
+            return F(L.mothBudget(s)) + ' of your ' + F(s.res.blueprints) + ' Blueprints' + (kept.m !== 0 ? ', keeping ' + F(kept) + ' for the ' + I.body.nextPart(s).name : '') + (L.mothFeeds(s, 'lungs') && L.mothFull(s, 'lungs') ? '; none on the Lungs, which hold ' + X(B.WARP_MAX) + ' warp' : '');
           }],
           ['Whole-mechanism speed', function () { return X(M.gameSpeed); }],
           ['Whale\'s bonus to Ticks', function () {

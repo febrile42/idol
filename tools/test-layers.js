@@ -1866,6 +1866,31 @@ section('auto-Overhaul never stalls while saving for a part (the shipped rule ag
 }
 
 /* ====================================================================== */
+section('once Lucid and whole, auto-Overhaul measures against the climb, and full Lungs are left alone');
+{
+  const s = I.newState(0); s.pawl = true; s.built = B.PARTS.length; s.res.reach = BN.from('1e12'); s.counts.overhauls = 3; s.creatures.moth = true;
+  I.act(s, { k: 'setAuto', key: 'overhaul', patch: { on: true, mode: 'goal' } });
+  s.tot.ticksOverhaul = BN.pow10(B.OVERHAUL_AT_E + 30); s.time.overhaul = 5; I.dirty(s);
+  const L = I.layers, gain = L.bpGain(s); ok(gain.gt(100), 'a payout to measure');
+  s.res.blueprints = BN.ZERO; s._bpAw = gain;                         // earned as much already, and the Moth spent it all
+  ok(L.ohRule(s).due, 'before Lucid an empty purse is reason enough, as it was');
+  s.lucid = true; I.dirty(s); ok(!L.ohRule(s).due && L.ohRule(s).conds[1].needs.eq(gain.mul(B.AUTO_OH_DOUBLE)), 'Lucid: it wants twice what the climb earned');
+  s.res.blueprints = gain.mul(9); ok(L.ohBase(s).eq(gain.mul(9)), 'or twice what is held, if that is more');
+  s.res.blueprints = BN.ZERO; s.built = 6; ok(L.ohRule(s).conds[1].met, 'while a part is unbuilt the purse counts');
+  s.built = B.PARTS.length; s._bpAw = null; I.dirty(s); ok(L.ohRule(s).due, 'a climb that earned nothing yet fires at once');
+  const got = L.bpGain(s); I.act(s, { k: 'overhaul' }); ok(s._bpAw && s._bpAw.eq(got), 'an Overhaul adds its payout to the climb');
+  L.reset(s, 'awaken', { noGain: true }); ok(!s._bpAw, 'and a new climb starts from nothing');
+
+  const m = I.newState(0); m.pawl = true; m.creatures.moth = true; m.built = 3; m.counts.overhauls = 3; ['heart', 'lungs', 'larm'].forEach(t => { m.trains[t][0].lvl = 1; });
+  m.auto.trains.reserve = false; m.trains.lungs[0].mult = BN.pow10(40); I.dirty(m);
+  const lv = t => m.trains[t].reduce((a, g) => a + g.lvl, 0), l0 = lv('lungs'), h0 = lv('heart');
+  eq(I.body.warpSustain(m), B.WARP_MAX, 'Lungs that sustain the fastest warp'); ok(L.mothFull(m, 'lungs') && !L.mothFull(m, 'heart'), 'are full, and only they can be');
+  I.sim.addRes(m, 'blueprints', BN.from(1e6)); for (let k = 0; k < 100; k++) I.sim.step(m, 0.05);
+  eq(lv('lungs'), l0, 'the Moth leaves them alone'); ok(lv('heart') > h0, 'and feeds the rest');
+  m.trains.lungs[0].mult = BN.ONE; I.dirty(m); I.sim.addRes(m, 'blueprints', BN.from(1e6)); for (let k = 0; k < 100; k++) I.sim.step(m, 0.05);
+  ok(lv('lungs') > l0, 'Lungs short of it are fed again');
+}
+
 section('ohRule opts.asIf, ohRule conds, L.bpOutlook');
 {
   const reachBpPow = B.REACH_BP_POW; B.REACH_BP_POW = 0;

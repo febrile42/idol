@@ -287,7 +287,8 @@
   }
   ui.pacePct = pacePct;
   /* the trigger is a payout of AUTO_OH_DOUBLE x the Blueprints held (which leaves three times as many): say what it pays, not "doubles" */
-  function holdText() { return B.AUTO_OH_DOUBLE === 2 ? 'Pays twice what you hold' : 'Pays \u00d7' + B.AUTO_OH_DOUBLE + ' what you hold'; }
+  function holdWhat(s) { return I.layers.ohEarned(s) ? 'this climb earned' : 'you hold'; }          // L.ohBase
+  function holdText(s) { return (B.AUTO_OH_DOUBLE === 2 ? 'Pays twice what ' : 'Pays \u00d7' + B.AUTO_OH_DOUBLE + ' what ') + holdWhat(s); }
   /* { on, state, head, items: [{ met, lab, val }], warn } for the auto-Overhaul rule as the player has it set, switch on or not; null without the Reach grant */
   function ohView(s) {
     var r = null;
@@ -308,13 +309,13 @@
         var met = c.filter(function (x) { return x.met; });
         var why = met.length > 1 ? met.length + ' of these are met.'
           : met[0].id === 'part' ? 'it finishes the ' + (part.partName || 'next part') + '.'
-          : met[0].id === 'double' ? 'it ' + holdText().toLowerCase() + '.'
+          : met[0].id === 'double' ? 'it ' + holdText(s).toLowerCase() + '.'
           : 'the pace is below ' + Math.round(pc.frac * 100) + '%.';
         v.head = on ? 'Overhauling now: ' + why : off + 'It would Overhaul now: ' + why;
       } else v.head = on ? 'Waiting on any one of these:' : off + 'It would fire on any one of these:';
       v.items.push({ met: part.met, lab: part.partName ? 'Finishes the ' + part.partName + ':' : 'Finishes the next part:',
         val: !part.partName ? 'none left to build' : part.needs ? 'this run pays +' + fmt(part.pays) + ', needs +' + fmt(part.needs) : 'you already hold enough' });
-      v.items.push({ met: dbl.met, lab: holdText() + ':', val: 'needs +' + fmt(dbl.needs) });
+      v.items.push({ met: dbl.met, lab: holdText(s) + ':', val: 'needs +' + fmt(dbl.needs) });
       v.items.push({ met: pc.met, lab: 'Pace:', val: !pc.armed ? 'checked from ' + mmss(pc.min) + ', run ' + mmss(pc.clock)
         : pc.pace == null ? 'measuring (fires below ' + Math.round(pc.frac * 100) + '%)'
         : pacePct(pc.pace) + '% of this run\'s best (fires below ' + Math.round(pc.frac * 100) + '%)' });
@@ -976,10 +977,10 @@
         var resOn = s.auto.trains.reserve !== false;
         setCls(r.mothTog, 'is-on', resOn); setAttr(r.mothRes, 'aria-pressed', resOn ? 'true' : 'false');
         var held = s.res.blueprints, kept = L.mothKept(s), free = L.mothBudget(s), np = s.built < B.PARTS.length ? B.PARTS[s.built] : null;
-        setText(r.mothLine, !np ? 'Every part is built: it may spend all ' + fmt(held) + ' Blueprints you hold.'
+        setText(r.mothLine, (!np ? 'Every part is built: it may spend all ' + fmt(held) + ' Blueprints you hold.'
           : resOn ? (free.m === 0 ? 'Saving for the ' + np.name + ' (' + fmt(kept) + '): nothing is spent until you hold more than that.'
                                   : 'Free to spend: ' + fmt(free) + '. ' + fmt(kept) + ' is kept for the ' + np.name + '.')
-          : 'It may spend all ' + fmt(held) + ' Blueprints you hold, including what the ' + np.name + ' needs.');
+          : 'It may spend all ' + fmt(held) + ' Blueprints you hold, including what the ' + np.name + ' needs.') + (L.mothFeeds(s, 'lungs') && L.mothFull(s, 'lungs') ? ' The Lungs already hold ×' + B.WARP_MAX + ' warp, so it leaves them alone.' : ''));
       }
       return true;
     }
@@ -1020,7 +1021,7 @@
     if (r.box) {
       var gv = mode === 'gain' ? v : (memo[def.key].gain || DEFAULT_VALUE[def.key].gain), tv = mode === 'time' ? v : (memo[def.key].time || DEFAULT_VALUE[def.key].time);
       var pm = Math.round((B.AUTO_OH_PACE_MIN || 120) / 60), pf = Math.round((B.AUTO_OH_PACE_FRAC || 0.8) * 100);
-      setText(r.modes.goal.t, 'When an Overhaul would finish the next part or ' + (B.AUTO_OH_DOUBLE === 2 ? 'pay twice what you hold' : 'pay \u00d7' + B.AUTO_OH_DOUBLE + ' what you hold') +
+      setText(r.modes.goal.t, 'When an Overhaul would finish the next part or ' + (B.AUTO_OH_DOUBLE === 2 ? 'pay twice what ' : 'pay \u00d7' + B.AUTO_OH_DOUBLE + ' what ') + holdWhat(s) +
         ', or, after ' + pm + ' min, when Blueprints/min drops below ' + pf + '% of the run\'s best.');
       setText(r.modes.gain.t, 'When the payout is ' + fmtValue('gain', gv) + ' what you hold.');
       setText(r.modes.time.t, 'Every ' + fmtTime(tv) + '.');
