@@ -609,7 +609,7 @@ section('v0.3: save version 2, the Overhaul rule migration, new fields');
   const lit = (n) => B.VERTEBRAE.filter(v => v.atOh <= n).length;
   const now = (st) => B.VERTEBRAE.filter((v, k) => I.sim.vertE(st, k) <= st.tot.blueprintsAw.l1p()).length;   // what I.body.vertebrae counts (06-body is not loaded here)
   let r = mkOld(200, 50);                       // the spammer: 200 tiny Overhauls, 50 Blueprints ever
-  ok(lit(200) === 17 && now(r) === 17, 'old save with 200 Overhauls keeps its 17 Vertebrae (' + now(r) + ')');
+  ok(lit(200) === 17 && B.VERTEBRAE.every(v => v.atOh > 200 || v.atE <= r.tot.blueprintsAw.l1p()), 'old save with 200 Overhauls keeps its 17 Vertebrae (' + now(r) + ')');
   r = mkOld(30, 1e12);                          // few Overhauls, many Blueprints: the Blueprints count
   ok(now(r) > lit(30), 'old save with few Overhauls but many Blueprints lights by Blueprints (' + now(r) + ' > ' + lit(30) + ')');
   r = mkOld(0, 1e12, 2);                        // after an Awaken the all-time total says nothing about this Awakening
@@ -618,8 +618,21 @@ section('v0.3: save version 2, the Overhaul rule migration, new fields');
   ok(now(r) === 24, 'an old save with every Vertebra keeps all 24');
   const again = I.save.parse(I.save.serialize(r));
   ok(again.tot.blueprintsAw.eq(r.tot.blueprintsAw), 'the new total round-trips and is not migrated twice');
-  const aw = I.newState(0); aw.built = 6; aw.counts.awakens = 2; aw.tot.blueprintsAw = BN.pow10(12);
-  ok(I.sim.vertE(aw, 16) === B.VERTEBRAE[16].atE && I.sim.vertE(aw, 17) === B.VERTEBRAE[17].atE + 2 * B.SPINE_AW_STEP, 'only the late Vertebrae ask for more in later Awakenings');
+  const aw = I.newState(0); aw.counts.awakens = 125;
+  ok(B.VERTEBRAE.every((v, k) => I.sim.vertE(aw, k) === v.atE), 'the marks never move, however many Awakens');
+  /* v0.5: new marks in a new order. What the old marks had lit stays lit */
+  const wasLit = (e, awakens) => B.VERTEBRAE.filter(v => B.VERTEBRAE_WAS.atE[v.was - 1] + (v.was >= 18 ? 2.5 * awakens : 0) <= e).map(v => v.was);
+  const load = (e, awakens, built, owl) => {
+    const s = I.newState(0); s.built = built; s.counts.awakens = awakens; s.tot.blueprintsAw = BN.pow10(e); if (owl) s.creatures.owl = true;
+    const o = JSON.parse(I.save.serialize(s)); delete o.vertV; return I.save.parse(JSON.stringify(o));
+  };
+  const litNow = st => B.VERTEBRAE.filter(v => v.atE <= st.tot.blueprintsAw.l1p()).map(v => v.was);
+  [[8.6, 0], [9.01, 0], [10.9, 0], [13, 0], [14.6, 0], [9.1, 3], [28.82, 125]].forEach(([e, a]) => {
+    const st = load(e, a, 6), n = litNow(st); ok(wasLit(e, a).every(w => n.includes(w)), 'nothing goes dark at 1e' + e + ' after ' + a + ' Awakens (' + wasLit(e, a).length + ' -> ' + n.length + ')');
+    const twice = I.save.parse(I.save.serialize(st)); ok(twice.tot.blueprintsAw.eq(st.tot.blueprintsAw), '... and is lifted once');
+  });
+  ok(load(28.82, 125, 6).tot.blueprintsAw.eq(BN.pow10(28.82)), 'what already lights them all is left alone');
+  ok(litNow(load(5.6, 0, 5)).length === 0 && load(5.6, 0, 5).tot.blueprintsAw.lt(1e6), 'no Spine yet: nothing to keep'); ok(litNow(load(9.1, 7, 3, true)).length >= 17, 'the Owl keeps them while the Spine is rebuilt');
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -495,7 +495,7 @@
         V.needScroll = true;
       }
       for (var j = 0; j < N; j++) {
-        if (V.rows[j].coinB) setText(V.rows[j].coinB, coinText(I.BN.pow10(I.sim.vertE(s, j))));   // the last Vertebrae ask for more in each later Awakening
+        if (V.rows[j].coinB) setText(V.rows[j].coinB, coinText(I.BN.pow10(I.sim.vertE(s, j))));
         setText(V.rows[j].stat, j < n ? 'Lit' : fmt(I.BN.pow10(I.sim.vertE(s, j)).sub(earned)) + ' Blueprints to go');
       }
       if (V.needScroll && V.list.clientHeight) {

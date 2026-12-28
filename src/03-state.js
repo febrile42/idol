@@ -167,6 +167,7 @@
       creatures: {},
       lucid: false,
       tower: I.newTower(),
+      vertV: 2,                                              // which marks the Vertebrae go by (10-save lifts older saves)
       counts: { rewinds: 0, overhauls: 0, awakens: 0, golden: 0, overwinds: 0, tempers: 0 },
       auto: {
         gearOn: B.GEARS.map(function () { return true; }),            // the player's per-item switches: never reset

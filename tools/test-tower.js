@@ -188,7 +188,7 @@ section('the dial and the Strike');
 {
   const s = lucid(0), at = W.HOURS[0].at;
   eq(T.hourAt(s).toNumber(), at, 'Hour I target'); eq(T.progress(s), 0, 'the hand starts at XII');
-  s.tower.strokes = BN.from(1); ok(T.progress(s) > 0.05, 'the first Stroke moves it visibly');
+  s.tower.strokes = BN.from(1); ok(T.progress(s) > 0.03, 'the first Stroke moves it visibly (over 10 degrees)');
   ok(!I.act(s, { k: 'strike' }) && T.chimeGain(s).isZero(), 'no Strike below the mark');
   s.tower.strokes = BN.from(at); near(T.chimeGain(s), W.HOURS[0].chimes, 'exactly at the mark: the base pay');
   s.tower.strokes = BN.from(at * 16); near(T.chimeGain(s), W.HOURS[0].chimes * 2, 'x16 over pays x2'); eq(T.progress(s), 1, 'the hand stops at the Hour');

@@ -323,11 +323,8 @@
     return s._wb > 0 ? t.add(s._wb) : t;
   }
 
-  /* the Blueprint threshold (a log10) of Vertebra k (0-based) in the current Awakening */
-  function vertE(s, k) {
-    var v = B.VERTEBRAE[k], late = (B.SPINE_LATE || 1e9) - 1;
-    return v.atE + (k >= late ? (B.SPINE_AW_STEP || 0) * ((s.counts && s.counts.awakens) || 0) : 0);
-  }
+  /* the Blueprint threshold (a log10) of Vertebra k (0-based) */
+  function vertE(s, k) { return B.VERTEBRAE[k].atE; }
   sim.vertE = vertE;
   sim.addRes = function (s, res, x) {
     x = BN.from(x);

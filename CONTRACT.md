@@ -147,8 +147,9 @@ Fold order (each `eff` is `[key, fn(n, s)]`, each `rules` entry is `[key, value]
 3. `BAL.CHAMBERS[i]` at `s.chambers[i]` (n > 0, needs `s.built >= 1`) — skipped when `noChambers`.
 4. `BAL.MIND` nodes owned (needs `s.built >= 7`).
 5. `BAL.VERTEBRAE` with `atE <= log10(1 + tot.blueprintsAw)`: Blueprints earned in this Awakening, not the number of
-   Overhauls (which could be spammed). Needs `s.built >= 6`. `atOh` is the pre-v0.3.2 Overhaul threshold, used only to
-   migrate old saves so nobody loses a Vertebra.
+   Overhauls (which could be spammed). Needs `s.built >= 6`. The marks (`at`) are fixed: nothing in the state moves them. They ascend,
+   and only the first is within what the Spine costs. `was` is the place before v0.5.0. `atOh` (Overhauls, before v0.3.2) and
+   `BAL.VERTEBRAE_WAS` (the marks before v0.5.0) only migrate old saves, so nobody loses a Vertebra; `s.vertV` 2 says it is done.
 6. `BAL.JOURNEYS` in `s.journeys.done` — skipped when `noJourneyRewards`.
 7. `BAL.DREAMS` in `s.dreams.done`: its eff, plus `sparks x BAL.DREAM_SPARK_MULT` each.
 8. `BAL.CREATURES` owned — skipped when `noMenagerie`.

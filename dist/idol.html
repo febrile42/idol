@@ -5584,41 +5584,40 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     { id: 'j6', name: 'Barehanded',       rule: 'No Workshop. No auto-buyers.',          atE: 10, goalE: 128, rules: [['noWorkshop', 1], ['noAuto', 1]], reward: 'Cogs ×100; auto-buyers twice as fast', eff: [['cogs', function () { return 100; }], ['autoInt', function () { return 0.5; }]] }
   ];
 
-  /* Spine: Vertebrae light on Blueprints earned in this Awakening, once the Spine is built: Vertebra k is lit when
-     log10(1 + tot.blueprintsAw) >= atE. (Until v0.3.1 they counted Overhauls, which a late-game player could spam at
-     one a second; atOh is that old threshold, kept only so old saves keep the Vertebrae they had.) The first fifteen
-     sit below the Spine's own cost, so they light the moment it is built. */
-  /* The last Vertebrae (from SPINE_LATE on, 1-based) ask for more in each later Awakening: their threshold rises by
-     SPINE_AW_STEP orders of magnitude per Awaken already made. Later Awakenings are short and rich in Blueprints, and
-     with a flat threshold they lit all 24 at once and the late Dreams fell in minutes. */
-  B.SPINE_LATE = 18;
-  B.SPINE_AW_STEP = 2.5;
+  /* Spine: Vertebrae light on Blueprints earned in this Awakening, spent or not, once the Spine is built: Vertebra k is lit when
+     log10(1 + tot.blueprintsAw) >= atE. The marks never move. The first lights with the Spine itself; the rest come one at a time,
+     through the first Awakening (PACING.md "The Vertebrae, one at a time"), and the last is for the Clocktower.
+     The order matters as much as the marks: metal kept through a Rewind before any gear levels are kept stalled a run for 30 hours.
+     was (its place before v0.5) and atOh (the Overhauls it took before v0.3.2) only tell 10-save what an older save had lit. */
   B.VERTEBRAE = [
-    { atE: 1    , atOh: 4,desc: 'Every gear auto-buyer is installed',            eff: [['autoGears', function () { return 1; }]] },
-    { atE: 1.5  , atOh: 8,desc: 'Begin every run with 2 gears at level 10',       eff: [['startGears', function () { return 2; }]] },
-    { atE: 2    , atOh: 12,desc: 'Every global auto-buyer is installed',          eff: [['autoGlobals', function () { return 1; }]] },
-    { atE: 2.5  , atOh: 16,desc: 'Rewind keeps your global upgrades',              eff: [['keepGlobals', function () { return 1; }]] },
-    { atE: 3    , atOh: 20,desc: 'Begin every run with 4 gears at level 10',       eff: [['startGears', function () { return 4; }]] },
-    { atE: 3.5  , atOh: 25,desc: 'Ticks ×100',                                     eff: [['tick', function () { return 100; }]] },
-    { atE: 4    , atOh: 30,desc: 'Rewind keeps Tempered metal',                    eff: [['keepTemper', function () { return 1; }]] },
-    { atE: 4.5  , atOh: 40,desc: 'Rewind keeps gear levels up to 10',              eff: [['keepLvl', function () { return 10; }]] },
-    { atE: 5    , atOh: 50,desc: 'Begin every run with 6 gears at level 10',       eff: [['startGears', function () { return 6; }]] },
-    { atE: 5.5  , atOh: 60,desc: 'Overhaul keeps the Workshop',                    eff: [['keepWorkshop', function () { return 1; }]] },
-    { atE: 6    , atOh: 70,desc: 'Cogs ×10',                                       eff: [['cogs', function () { return 10; }]] },
-    { atE: 6.5  , atOh: 80,desc: 'Begin every run with all 8 gears at level 10',   eff: [['startGears', function () { return 8; }]] },
-    { atE: 7    , atOh: 100,desc: 'Rewind keeps gear levels up to 25',              eff: [['keepLvl', function () { return 25; }]] },
-    { atE: 7.5  , atOh: 120,desc: 'All gears ×10 faster',                           eff: [['speed', function () { return 10; }]] },
-    { atE: 8    , atOh: 140,desc: 'Auto-buyers buy in bulk',                        eff: [['autoBulk', function () { return 1; }]] },
-    { atE: 8.5  , atOh: 160,desc: 'Blueprints ×2',                                  eff: [['blueprints', function () { return 2; }]] },
-    { atE: 9    , atOh: 200,desc: 'Rewind keeps gear levels up to 45',              eff: [['keepLvl', function () { return 45; }]] },
-    { atE: 10   , atOh: 480,desc: 'Multiplier gain ×100',                           eff: [['gain', function () { return 100; }]] },
-    { atE: 10.75, atOh: 560,desc: 'Begin every Overhaul with 1e6 Cogs',             eff: [['startCogs', function () { return 1e6; }]] },
-    { atE: 11.5 , atOh: 640,desc: 'Body trains ×3 faster',                          eff: [['trainSpeed', function () { return 3; }]] },
-    { atE: 12.25, atOh: 720,desc: 'Rewind keeps every gear level',                  eff: [['keepLvl', function () { return 999; }]] },
-    { atE: 13   , atOh: 800,desc: 'Blueprints ×3',                                  eff: [['blueprints', function () { return 3; }]] },
-    { atE: 13.75, atOh: 900,desc: 'Ticks ×1e3',                                     eff: [['tick', function () { return 1e3; }]] },
-    { atE: 14.5 , atOh: 1000,desc: 'The whole mechanism runs ×1.5 faster',           eff: [['gameSpeed', function () { return 1.5; }]] }
+    { at: 1e8   , was:  1, atOh:    4, desc: 'Every gear auto-buyer is installed',            eff: [['autoGears', function () { return 1; }]] },
+    { at: 5e8   , was: 14, atOh:  120, desc: 'All gears ×10 faster',                           eff: [['speed', function () { return 10; }]] },
+    { at: 6e8   , was:  6, atOh:   25, desc: 'Ticks ×100',                                     eff: [['tick', function () { return 100; }]] },
+    { at: 7.5e8 , was:  3, atOh:   12, desc: 'Every global auto-buyer is installed',          eff: [['autoGlobals', function () { return 1; }]] },
+    { at: 9e8   , was: 16, atOh:  160, desc: 'Blueprints ×2',                                  eff: [['blueprints', function () { return 2; }]] },
+    { at: 1.2e9 , was: 10, atOh:   60, desc: 'Overhaul keeps the Workshop',                    eff: [['keepWorkshop', function () { return 1; }]] },
+    { at: 1.6e9 , was: 11, atOh:   70, desc: 'Cogs ×10',                                       eff: [['cogs', function () { return 10; }]] },
+    { at: 2e9   , was:  8, atOh:   40, desc: 'Rewind keeps gear levels up to 10',              eff: [['keepLvl', function () { return 10; }]] },
+    { at: 3e9   , was:  4, atOh:   16, desc: 'Rewind keeps your global upgrades',              eff: [['keepGlobals', function () { return 1; }]] },
+    { at: 4e9   , was:  2, atOh:    8, desc: 'Begin every run with 2 gears at level 10',       eff: [['startGears', function () { return 2; }]] },
+    { at: 5e9   , was: 13, atOh:  100, desc: 'Rewind keeps gear levels up to 25',              eff: [['keepLvl', function () { return 25; }]] },
+    { at: 6.5e9 , was: 15, atOh:  140, desc: 'Auto-buyers buy in bulk',                        eff: [['autoBulk', function () { return 1; }]] },
+    { at: 9e9   , was:  5, atOh:   20, desc: 'Begin every run with 4 gears at level 10',       eff: [['startGears', function () { return 4; }]] },
+    { at: 1.3e10, was: 17, atOh:  200, desc: 'Rewind keeps gear levels up to 45',              eff: [['keepLvl', function () { return 45; }]] },
+    { at: 2e10  , was:  9, atOh:   50, desc: 'Begin every run with 6 gears at level 10',       eff: [['startGears', function () { return 6; }]] },
+    { at: 3e10  , was:  7, atOh:   30, desc: 'Rewind keeps Tempered metal',                    eff: [['keepTemper', function () { return 1; }]] },
+    { at: 5e10  , was: 18, atOh:  480, desc: 'Multiplier gain ×100',                           eff: [['gain', function () { return 100; }]] },
+    { at: 1e11  , was: 12, atOh:   80, desc: 'Begin every run with all 8 gears at level 10',   eff: [['startGears', function () { return 8; }]] },
+    { at: 2e11  , was: 19, atOh:  560, desc: 'Begin every Overhaul with 1e6 Cogs',             eff: [['startCogs', function () { return 1e6; }]] },
+    { at: 4e11  , was: 20, atOh:  640, desc: 'Body trains ×3 faster',                          eff: [['trainSpeed', function () { return 3; }]] },
+    { at: 1.2e12, was: 22, atOh:  800, desc: 'Blueprints ×3',                                  eff: [['blueprints', function () { return 3; }]] },
+    { at: 5e12  , was: 23, atOh:  900, desc: 'Ticks ×1e3',                                     eff: [['tick', function () { return 1e3; }]] },
+    { at: 1e14  , was: 21, atOh:  720, desc: 'Rewind keeps every gear level',                  eff: [['keepLvl', function () { return 999; }]] },
+    { at: 3e29  , was: 24, atOh: 1000, desc: 'The whole mechanism runs ×1.5 faster',           eff: [['gameSpeed', function () { return 1.5; }]] }
   ];
+  B.VERTEBRAE.forEach(function (v) { v.atE = Math.log10(v.at); });
+  /* v0.3.2 to v0.4.8: the marks (log10) by `was`; from the 18th on they rose by 2.5 for every Awaken made */
+  B.VERTEBRAE_WAS = { atE: [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 10, 10.75, 11.5, 12.25, 13, 13.75, 14.5], late: 18, step: 2.5 };
 
   /* Head: Mind tree, bought with Thought. req = ids that must be owned. x,y = layout grid (col 0..2, row 0..5) */
   B.MIND = [
@@ -5701,10 +5700,10 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     HAND_POW: 0.25,           // the minute hand stands at (strokes / at)^HAND_POW: the first swing shows, and late ones still move it
     PACE_SWINGS: 8,           // Strokes a minute are read over this many swings (two quarters)
     HOURS: [
-      { n: 1,  roman: 'I',    name: 'The Pendulum',        sym: 'pendulum',   at: 1e5, chimes: 10,  desc: 'The tower Awakens by itself, about every 1 to 3 minutes. You choose how often.' },
-      { n: 2,  roman: 'II',   name: 'First Complication',  sym: 'slot',       at: 3e6, chimes: 25,  desc: 'One slot for a Complication. Swap it whenever you like.' },
-      { n: 3,  roman: 'III',  name: 'Quarter Bells',       sym: 'bells',      at: 3e8, chimes: 60,  desc: 'Every 4th swing counts ×5.' },
-      { n: 4,  roman: 'IV',   name: 'Change Ringing',      sym: 'changes',    at: 2e11, chimes: 150, desc: 'Choose your own rules and ring a Peal for more Chimes.' },
+      { n: 1,  roman: 'I',    name: 'The Pendulum',        sym: 'pendulum',   at: 4e5, chimes: 10,  desc: 'The tower Awakens by itself, about every 1 to 3 minutes. You choose how often.' },
+      { n: 2,  roman: 'II',   name: 'First Complication',  sym: 'slot',       at: 8e6, chimes: 25,  desc: 'One slot for a Complication. Swap it whenever you like.' },
+      { n: 3,  roman: 'III',  name: 'Quarter Bells',       sym: 'bells',      at: 8e8, chimes: 60,  desc: 'Every 4th swing counts ×5.' },
+      { n: 4,  roman: 'IV',   name: 'Change Ringing',      sym: 'changes',    at: 7e11, chimes: 150, desc: 'Choose your own rules and ring a Peal for more Chimes.' },
       { n: 5,  roman: 'V',    name: 'Second Complication', sym: 'slot2',      at: null, chimes: 0, desc: '' },
       { n: 6,  roman: 'VI',   name: 'The Procession',      sym: 'procession', at: null, chimes: 0, desc: '' },
       { n: 7,  roman: 'VII',  name: 'The Ninth Gear',      sym: 'ninth',      at: null, chimes: 0, desc: '' },
@@ -5998,6 +5997,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
       creatures: {},
       lucid: false,
       tower: I.newTower(),
+      vertV: 2,                                              // which marks the Vertebrae go by (10-save lifts older saves)
       counts: { rewinds: 0, overhauls: 0, awakens: 0, golden: 0, overwinds: 0, tempers: 0 },
       auto: {
         gearOn: B.GEARS.map(function () { return true; }),            // the player's per-item switches: never reset
@@ -6345,11 +6345,8 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     return s._wb > 0 ? t.add(s._wb) : t;
   }
 
-  /* the Blueprint threshold (a log10) of Vertebra k (0-based) in the current Awakening */
-  function vertE(s, k) {
-    var v = B.VERTEBRAE[k], late = (B.SPINE_LATE || 1e9) - 1;
-    return v.atE + (k >= late ? (B.SPINE_AW_STEP || 0) * ((s.counts && s.counts.awakens) || 0) : 0);
-  }
+  /* the Blueprint threshold (a log10) of Vertebra k (0-based) */
+  function vertE(s, k) { return B.VERTEBRAE[k].atE; }
   sim.vertE = vertE;
   sim.addRes = function (s, res, x) {
     x = BN.from(x);
@@ -9264,6 +9261,11 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
 
   /* ---------- sanitising (after the merge: shapes are right, values may not be) ---------- */
   function nonNeg(x, def) { return isNum(x) && x >= 0 ? x : def; }
+  /* Blueprints earned, raised if need be to the mark of the last Vertebra that `lit` says was burning */
+  function keepLit(earned, lit) {
+    B.VERTEBRAE.forEach(function (v) { if (lit(v)) earned = earned.max(v.at); });
+    return earned;
+  }
   function int0(x, hi) { return clamp(Math.floor(isNum(x) ? x : 0), 0, hi == null ? 1e15 : hi); }
 
   /* The Clocktower. Before Lucid it has no history, whatever a save claims. `slots` and `peal.active` have null templates, so the merge
@@ -9430,11 +9432,13 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
        held), and never below the threshold of the last Vertebra the old Overhaul count had lit. */
     if (!(isObj(obj.tot) && obj.tot.blueprintsAw !== undefined)) {
       var bpAw = (s.counts.awakens > 0) ? s.res.blueprints : s.tot.blueprints;
-      var lit = 0;
-      for (var vk = 0; vk < B.VERTEBRAE.length; vk++) if (B.VERTEBRAE[vk].atOh <= s.counts.overhauls) lit = vk + 1;
-      if (lit > 0) { var floorBp = BN.pow10(B.VERTEBRAE[lit - 1].atE); if (floorBp.gt(bpAw)) bpAw = floorBp; }
-      s.tot.blueprintsAw = bpAw;
+      s.tot.blueprintsAw = keepLit(bpAw, function (v) { return v.atOh <= s.counts.overhauls; });
+    } else if (!(obj.vertV >= 2) && (s.built >= 6 || s.creatures.owl)) {
+      /* Saves from before the Vertebrae had fixed marks, in a new order (v0.5): the same promise, against the old marks */
+      var was = B.VERTEBRAE_WAS, spE = s.tot.blueprintsAw.l1p();
+      s.tot.blueprintsAw = keepLit(s.tot.blueprintsAw, function (v) { return was.atE[v.was - 1] + (v.was >= was.late ? was.step * s.counts.awakens : 0) <= spE; });
     }
+    s.vertV = 2;
     /* Saves from before the Moth could be directed (no auto.trains.feed): every train stays switched on, the reserve rule
        takes its default, and a player who owns the Moth is told once. */
     if (!(isObj(obj.auto) && isObj(obj.auto.trains) && isObj(obj.auto.trains.feed))) {
@@ -21526,7 +21530,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
         V.needScroll = true;
       }
       for (var j = 0; j < N; j++) {
-        if (V.rows[j].coinB) setText(V.rows[j].coinB, coinText(I.BN.pow10(I.sim.vertE(s, j))));   // the last Vertebrae ask for more in each later Awakening
+        if (V.rows[j].coinB) setText(V.rows[j].coinB, coinText(I.BN.pow10(I.sim.vertE(s, j))));
         setText(V.rows[j].stat, j < n ? 'Lit' : fmt(I.BN.pow10(I.sim.vertE(s, j)).sub(earned)) + ' Blueprints to go');
       }
       if (V.needScroll && V.list.clientHeight) {
@@ -26571,12 +26575,8 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
             (M.noJourneyRewards ? ' Right now ' + (chal(s) || 'a challenge') + ' silences Journey rewards.' : '');
         })),
         para(when(knows(s, 'spine'), function () {
-          var spineCost = Math.log10(1 + I.body.partCost(B.PARTS.indexOf(partOf('spine'))).toNumber());
-          var below = B.VERTEBRAE.filter(function (v, k) { return SIM().vertE(s, k) <= spineCost; }).length;
-          var late = B.VERTEBRAE.length - (B.SPINE_LATE - 1);
-          return 'Vertebrae (' + pname('spine') + '): ' + B.VERTEBRAE.length + ', each lit when the Blueprints earned this Awakening, spent or not, pass its mark; Overhaul counts do not matter. The first ' +
-            below + ' sit below the ' + pname('spine') + '\'s price and the rest above it; the last ' + late + ' of those need ' + X(Math.pow(10, B.SPINE_AW_STEP)) +
-            ' more per Awaken made. They work only while the ' + pname('spine') + ' is built.';
+          return 'Vertebrae (' + pname('spine') + '): ' + B.VERTEBRAE.length + ', each lit when the Blueprints earned this Awakening, spent or not, pass its mark; Overhaul counts do not matter. The marks never move. The first lights with the ' +
+            pname('spine') + ' and the rest one by one after it. They work only while the ' + pname('spine') + ' is built.';
         })),
         para(when(knows(s, 'head'), function () {
           var owl = oneByEff(B.CREATURES, 'keepMind').name;

@@ -997,12 +997,8 @@
             (M.noJourneyRewards ? ' Right now ' + (chal(s) || 'a challenge') + ' silences Journey rewards.' : '');
         })),
         para(when(knows(s, 'spine'), function () {
-          var spineCost = Math.log10(1 + I.body.partCost(B.PARTS.indexOf(partOf('spine'))).toNumber());
-          var below = B.VERTEBRAE.filter(function (v, k) { return SIM().vertE(s, k) <= spineCost; }).length;
-          var late = B.VERTEBRAE.length - (B.SPINE_LATE - 1);
-          return 'Vertebrae (' + pname('spine') + '): ' + B.VERTEBRAE.length + ', each lit when the Blueprints earned this Awakening, spent or not, pass its mark; Overhaul counts do not matter. The first ' +
-            below + ' sit below the ' + pname('spine') + '\'s price and the rest above it; the last ' + late + ' of those need ' + X(Math.pow(10, B.SPINE_AW_STEP)) +
-            ' more per Awaken made. They work only while the ' + pname('spine') + ' is built.';
+          return 'Vertebrae (' + pname('spine') + '): ' + B.VERTEBRAE.length + ', each lit when the Blueprints earned this Awakening, spent or not, pass its mark; Overhaul counts do not matter. The marks never move. The first lights with the ' +
+            pname('spine') + ' and the rest one by one after it. They work only while the ' + pname('spine') + ' is built.';
         })),
         para(when(knows(s, 'head'), function () {
           var owl = oneByEff(B.CREATURES, 'keepMind').name;

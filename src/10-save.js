@@ -76,6 +76,11 @@
 
   /* ---------- sanitising (after the merge: shapes are right, values may not be) ---------- */
   function nonNeg(x, def) { return isNum(x) && x >= 0 ? x : def; }
+  /* Blueprints earned, raised if need be to the mark of the last Vertebra that `lit` says was burning */
+  function keepLit(earned, lit) {
+    B.VERTEBRAE.forEach(function (v) { if (lit(v)) earned = earned.max(v.at); });
+    return earned;
+  }
   function int0(x, hi) { return clamp(Math.floor(isNum(x) ? x : 0), 0, hi == null ? 1e15 : hi); }
 
   /* The Clocktower. Before Lucid it has no history, whatever a save claims. `slots` and `peal.active` have null templates, so the merge
@@ -242,11 +247,13 @@
        held), and never below the threshold of the last Vertebra the old Overhaul count had lit. */
     if (!(isObj(obj.tot) && obj.tot.blueprintsAw !== undefined)) {
       var bpAw = (s.counts.awakens > 0) ? s.res.blueprints : s.tot.blueprints;
-      var lit = 0;
-      for (var vk = 0; vk < B.VERTEBRAE.length; vk++) if (B.VERTEBRAE[vk].atOh <= s.counts.overhauls) lit = vk + 1;
-      if (lit > 0) { var floorBp = BN.pow10(B.VERTEBRAE[lit - 1].atE); if (floorBp.gt(bpAw)) bpAw = floorBp; }
-      s.tot.blueprintsAw = bpAw;
+      s.tot.blueprintsAw = keepLit(bpAw, function (v) { return v.atOh <= s.counts.overhauls; });
+    } else if (!(obj.vertV >= 2) && (s.built >= 6 || s.creatures.owl)) {
+      /* Saves from before the Vertebrae had fixed marks, in a new order (v0.5): the same promise, against the old marks */
+      var was = B.VERTEBRAE_WAS, spE = s.tot.blueprintsAw.l1p();
+      s.tot.blueprintsAw = keepLit(s.tot.blueprintsAw, function (v) { return was.atE[v.was - 1] + (v.was >= was.late ? was.step * s.counts.awakens : 0) <= spE; });
     }
+    s.vertV = 2;
     /* Saves from before the Moth could be directed (no auto.trains.feed): every train stays switched on, the reserve rule
        takes its default, and a player who owns the Moth is told once. */
     if (!(isObj(obj.auto) && isObj(obj.auto.trains) && isObj(obj.auto.trains.feed))) {

@@ -1525,16 +1525,55 @@ At most 2% quicker, so the marks stay. The Tourbillon's levels first brought bac
 Golden Cogs: 42 more were caught and Hour IV did not move, so each level now makes Overwind stronger too. Levels bought
 after Hour IV will make Hours V and up quicker: count them when those marks are set.
 
+### The Vertebrae, one at a time (`BAL.VERTEBRAE[].at`)
+
+Before: 16 of the 24 lit with the Spine, and the last seven asked for 2.5 orders more for every Awaken made. That rule was set when an
+Awakening took hours. The Clocktower Awakens every minute, so after 125 Awakens the 18th asked for 1e322. Now every mark is fixed, one lights
+with the Spine (1e8; the Spine costs about 4e8), and the next is always at least 15% further.
+
+Minutes after the first Spine at which each lights (real build, `--policy greedy --until lucid`):
+
+| | seed | Vertebra 2, 3, 4 ... 23 |
+|---|---|---|
+| By hand | 1 | 9 13 16 19 22 24 26 31 33 36 39 45 54 70 93 131 165 213 242 260 266 332 |
+| By hand | 2 | 13 15 18 21 25 27 29 32 34 36 40 46 56 70 91 135 165 211 243 260 265 330 |
+| By hand | 3 | 10 13 16 19 23 25 27 31 32 34 38 43 52 67 86 128 158 206 235 251 256 320 |
+| Default automation | 1 | 12 16 18 21 26 29 32 37 41 45 50 59 70 87 111 154 181 211 229 247 259 334 |
+
+The 24th (3e29) is a goal for the Clocktower: the bot has about 1e28.5 at Hour IV. Later Awakenings light them again within minutes.
+
+| h:mm | seed | Head | first Awaken | Lucid |
+|---|---|---|---|---|
+| By hand, before | 1 / 2 | 9:10 / 9:05 | 12:35 / 12:29 | 29:06 / 29:59 |
+| By hand, now | 1 / 2 / 3 | 9:51 / 9:54 / 9:53 | 15:06 / 14:36 / 14:36 | 26:32 / 26:44 / 26:09 |
+| Default automation, before | 1 | 8:59 | 15:34 | 38:13 |
+| Default automation, now | 1 | 9:38 | 15:25 | 30:09 |
+
+**The order matters as much as the marks.** The old order, spread out, took 52 to 55 h to the Head: "Rewind keeps Tempered metal" lit before
+any gear levels were kept, and the run stalled for over 30 h. With 16 lit at once nobody could meet that. Kept levels now come first
+(`test-layers` checks it).
+
+Deeper climbs made the Hours quicker (14.9 / 36.9 / 75.9 / 156.0 on the old marks), so those became **4e5 / 8e6 / 8e8 / 7e11**:
+
+| | seed | Hour I | II | III | IV | longest wait for a purchase |
+|---|---|---|---|---|---|---|
+| Short | 1 / 2 | 20.0 / 20.0 | 47.1 / 48.1 | 93.1 / 94.1 | 190.2 / 191.2 | 11.0 |
+| Medium | 1 | 20.0 | 48.6 | 98.1 | 200.1 | 9.0 |
+| Long | 1 | 20.0 | 50.1 | 102.6 | 212.6 | 12.5 |
+| Never finds Self, Short | 1 | 32.1 | 65.1 | 111.1 | 208.2 | 10.0 |
+| Looks in every 5 min | 1 | 135.5 | 185.6 | 260.9 | 411.4 | 20.1 |
+
 ### Misses and caveats
 
-- **A player who never finds Self** is over the targets by 25 to 35% from Hour II on (Hour IV at about 5.1 h).
+- **A player who never finds Self** took 25 to 35% longer from Hour II on before the fixed Vertebra marks; now Hour I is 12 minutes late and
+  Hour IV 18 (table above).
 - **Hour IV on Short is 3 minutes under 210**, and rapid tapping brings Hour I at 17 to 18 minutes.
 - **Looking in every 10 or 15 minutes makes Hour I slow** (hours, table above).
 - After the first hour the longest wait without a purchase is 10 to 12.5 minutes (Hour IV); swings still land every minute.
 - **Offline**: 3 swings in 1 h and 4 in 8 h (Medium, seed 1), against about 40 an hour live. The Night Watch (Hour IX) is meant to fix this.
 - With auto-Overhaul on and no Pendulum, Awaken is ready only part of the time (9 to 57% in the first three minutes of an Awakening from the
   Lucid checkpoint, 84% and up after that), so its button flickers. That is not new; the Pendulum removes the problem.
-- Lucid itself comes at 39 to 40 h on current code, not the 31 to 32 h of the v0.4.4 table: a regression from v0.4.5 that is not fixed here.
+- Lucid came at 39 to 40 h when this section was first written; it is 26 to 30 h now (table above).
 
 ### Swing patterns and the Quarter Bells
 
