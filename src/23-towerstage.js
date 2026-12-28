@@ -3,21 +3,22 @@
    view = everything I.dial.paint takes, and:
      next     where the minute hand would stand after a swing now, 0..1 (drawn as a faint hand and groove ahead of the real one)
      wind     how far the coming swing has wound up, 0..1
-     wheels   [{ lvl, open, can }], the wheel that drives the hand first; can = affordable now
+     wheels   [{ lvl, open, can, told }], the wheel that drives the hand first; can = affordable now, told = seconds since a level was bought
      steps    notches on that gauge, evenly spaced (0 = none)
-     swings   swings ever made: each turns the wheels by TURN teeth
-     climb    how far the Idol has climbed to the Awaken, 0..1;  spin = its angle, radians
-   layout(w, h) -> { x, y, R, r, wheels: [{x, y}], idol: {x, y, r} };  hit(w, h, x, y) -> { hour } | { wheel } | { idol } | null
+     swings   swings ever made: each carries the train on by TURN teeth
+     run      teeth the train has turned since the stage came up: the Idol drives every wheel that is installed (36b-tower counts them)
+     climb    how far the Idol has climbed to the Awaken, 0..1
+   layout(w, h) -> { x, y, R, r, wheels: [{x, y}], idol: {x, y, r} };  hit(w, h, x, y, slots) -> { hour } | { slot } | { wheel } | { idol } | null (slots = how many are open)
    No DOM and no game state. The gears are drawn once per size and blitted. */
 (function (I) {
   'use strict';
 
   var PI = Math.PI, TAU = PI * 2, sin = Math.sin, cos = Math.cos, min = Math.min, max = Math.max;
   var N = 18, N_IDOL = 26;          // teeth
-  var TURN = 2;                     // teeth a wheel moves on each swing
-  var STRAIN = 0.45;                // of a tooth: how far the wheels are drawn back as a swing winds up
+  var TURN = 3;                     // teeth the train leaps on each swing, over and above its steady turning
   var GROOVE = 0.902;               // the dial's progress groove, in R (22-dial ARC_R)
   var WELL = 0.485;                 // the winding gauge, round the open centre
+  var TELL = 1.6;                   // seconds a wheel shows the level just bought
   var TIP = 14;                     // least hit radius beyond a gear's own, px
 
   function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
@@ -39,7 +40,7 @@
     L.idol = { x: x0 + cos(a) * Di, y: y0 + sin(a) * Di, r: ri };
     return (LAY = L);
   }
-  function hit(w, h, x, y) {
+  function hit(w, h, x, y, slots) {
     var L = layout(w, h), best = null, bd = 1e9, k, d;
     for (k = 0; k < 5; k++) { d = Math.hypot(x - L.wheels[k].x, y - L.wheels[k].y); if (d < bd && d < max(L.r + 2, 22)) { bd = d; best = { wheel: k }; } }
     d = Math.hypot(x - L.idol.x, y - L.idol.y);
@@ -47,7 +48,9 @@
     if (best) return best;
     var b = box(L);
     k = I.dial.hit(b, b, x - L.x + b / 2, y - L.y + b / 2);
-    return k >= 0 ? { hour: k } : null;
+    if (k >= 0) return { hour: k };
+    k = slots ? I.dial.seatHit(b, b, x - L.x + b / 2, y - L.y + b / 2, slots) : -1;
+    return k >= 0 ? { slot: k } : null;
   }
   function box(L) { return L.R * 2.06; }                                      // 22-dial keeps 3% for its soft edge
 
@@ -65,7 +68,7 @@
   }
   function drawGlow(g) {
     var q = g.createRadialGradient(0, 0, 0.55, 0, 0, 1.2);
-    q.addColorStop(0, 'rgba(255,205,110,0)'); q.addColorStop(0.55, 'rgba(255,205,110,0.55)'); q.addColorStop(1, 'rgba(255,190,90,0)');
+    q.addColorStop(0, 'rgba(255,205,110,0)'); q.addColorStop(0.55, 'rgba(255,205,110,0.8)'); q.addColorStop(1, 'rgba(255,190,90,0)');
     g.fillStyle = q; g.fillRect(-1.2, -1.2, 2.4, 2.4);
   }
   function teeth(g, n) {
@@ -104,8 +107,9 @@
       g.beginPath(); g.moveTo(cos(a) * 0.3, sin(a) * 0.3); g.quadraticCurveTo(cos(a + 0.28) * 0.52, sin(a + 0.28) * 0.52, cos(a) * 0.76, sin(a) * 0.76);
       g.lineWidth = 0.13; g.strokeStyle = '#b98632'; g.stroke();
     }
-    g.beginPath(); g.arc(0, 0, 0.44, 0, TAU); g.fillStyle = '#1a1007'; g.fill();
-    g.lineWidth = 0.06; g.strokeStyle = '#e0ad52'; g.stroke();
+    g.beginPath(); g.arc(0, 0, 0.3, 0, TAU); g.fillStyle = '#c8953d'; g.fill();
+    g.lineWidth = 0.05; g.strokeStyle = '#3a2208'; g.stroke();
+    g.beginPath(); g.arc(0, 0, 0.12, 0, TAU); g.fillStyle = '#1a1007'; g.fill();
   }
   /* the automaton, standing: the figure of the Automaton tab (21-fx drawAutomaton) cut down to what reads at 36 px. r = the gear's radius */
   function figure(c, r) {
@@ -139,29 +143,34 @@
     if (!(w > 40) || !(h > 40) || !I.dial) return;
     var L = layout(w, h), m = ctx.getTransform ? ctx.getTransform() : null, dens = m ? Math.sqrt(m.a * m.a + m.b * m.b) : 1;
     var calm = !!v.reducedMotion, sT = v.swingT >= 0 ? v.swingT : 1e9, b = box(L), k, o, a, c;
-    var wind = clamp(+v.wind || 0, 0, 1), e = calm ? 1 : ease(sT / 0.9), s = TAU / N;
-    var rot = ((+v.swings || 0) - 1 + e) * TURN * s - (calm ? 0 : STRAIN * s * (e < 1 ? 1 - e : wind));
+    var wind = clamp(+v.wind || 0, 0, 1), e = calm ? 1 : ease(sT / 0.9);
+    var run = (((+v.swings || 0) % (N * N_IDOL)) - 1 + e) * TURN + (calm ? 0 : +v.run || 0);          // in teeth, the same for every gear of the train
 
-    /* the Idol first: it turns by its own climb, and a ring round it fills to the Awaken */
+    /* the Idol first: it drives the train, faster the higher it climbs, and a ring round it fills to the Awaken */
     o = L.idol;
     ctx.save(); ctx.translate(o.x, o.y);
-    ctx.save(); ctx.rotate(calm ? 0 : v.spin || 0); blit(ctx, sprite('idol', o.r * 0.84, dens), 0, dens); ctx.restore();
+    ctx.save(); ctx.rotate(-run * TAU / N_IDOL); blit(ctx, sprite('idol', o.r * 0.84, dens), 0, dens); ctx.restore();
     ctx.beginPath(); ctx.arc(0, 0, o.r * 0.99, 0, TAU); ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.stroke();
     ctx.beginPath(); ctx.arc(0, 0, o.r * 0.99, -PI / 2, -PI / 2 + TAU * clamp(+v.climb || 0, 0, 1)); ctx.strokeStyle = v.climb >= 1 ? '#b8fff3' : '#5fc9bb'; ctx.stroke();
     figure(ctx, o.r * 0.84);
     ctx.restore();
 
     /* the wheels, outermost behind */
-    var angs = mesh(L, rot);
+    var angs = mesh(L, run * TAU / N), still = mesh(L, 0);                     // one not installed yet stands still
     for (k = 4; k >= 0; k--) {
       var wh = v.wheels && v.wheels[k];
       if (!wh) continue;
       o = L.wheels[k];
       ctx.save(); ctx.translate(o.x, o.y);
-      if (wh.can) { ctx.globalAlpha = calm ? 0.8 : 0.6 + 0.3 * sin(t * 3); blit(ctx, sprite('glow', L.r * 1.12, dens), 0, dens); ctx.globalAlpha = 1; }
-      ctx.save(); ctx.rotate(angs[k]); blit(ctx, sprite(wh.lvl > 0 ? 'gear' : wh.open ? 'open' : 'far', L.r, dens), 0, dens); ctx.restore();
-      if (wh.lvl > 0) label(ctx, String(wh.lvl), L.r * (wh.lvl > 99 ? 0.4 : 0.52), '#ffeec2');
-      else if (wh.open) label(ctx, '+', L.r * 0.8, '#ffe7a6');
+      if (wh.can) { ctx.globalAlpha = calm ? 0.95 : 0.75 + 0.25 * sin(t * 3); blit(ctx, sprite('glow', L.r * 1.12, dens), 0, dens); ctx.globalAlpha = 1; }
+      ctx.save(); ctx.rotate((wh.lvl > 0 ? angs : still)[k]); blit(ctx, sprite(wh.lvl > 0 ? 'gear' : wh.open ? 'open' : 'far', L.r, dens), 0, dens); ctx.restore();
+      if (wh.lvl > 0) {
+        if (wh.told < TELL) {                                                  // the level, just after it was bought
+          ctx.globalAlpha = calm ? 1 : clamp((TELL - wh.told) / 0.4, 0, 1);
+          ctx.beginPath(); ctx.arc(0, 0, L.r * 0.56, 0, TAU); ctx.fillStyle = '#1a1007'; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = '#ffe7a6'; ctx.stroke();
+          label(ctx, String(wh.lvl), L.r * (wh.lvl > 99 ? 0.5 : 0.66), '#ffeec2'); ctx.globalAlpha = 1;
+        }
+      } else if (wh.open) label(ctx, '+', L.r * 0.8, '#ffe7a6');
       ctx.restore();
     }
 
@@ -195,6 +204,6 @@
     ctx.fillStyle = col; ctx.fillText(text, 0, size * 0.06);
   }
 
-  I.towerStage = { paint: paint, layout: layout, hit: hit,
+  I.towerStage = { paint: paint, layout: layout, hit: hit, TELL: TELL,
     hourAt: function (w, h, i) { var L = layout(w, h), b = box(L), p = I.dial.hourAt(b, b, i); return { x: L.x - b / 2 + p.x, y: L.y - b / 2 + p.y, r: p.r }; } };
 })(globalThis.IDOL = globalThis.IDOL || {});

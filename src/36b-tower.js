@@ -56,17 +56,23 @@
   /* ----------------------------------------------------------------- the stage: one canvas, one loop, only while shown.
      It lies over the gear canvas, which 99-main does not draw while I.view.train is 'tower'. */
   var P = null;
-  var dial = { cv: null, ctx: null, w: 0, h: 0, dpr: 1, raf: 0, last: 0, t: 0, shown: false, swingAt: -1e9, from: null, view: null, sig: '', reduced: false };
+  var dial = { cv: null, ctx: null, w: 0, h: 0, dpr: 1, raf: 0, last: 0, t: 0, shown: false, swingAt: -1e9, from: null, moonFrom: null, windFrom: 1, chimeAt: -1e9, view: null, sig: '', reduced: false };
 
   function dialView(s) {
-    var q = I.tower.quarter(s), m = null, slots = s.tower.slots || [];
-    if (slots.indexOf('moonphase') >= 0) m = I.tower.moon(s);
+    var q = I.tower.quarter(s);
     var v = dial.view || (dial.view = {});
     v.hour = s.tower.hour; v.built = builtHours();
     v.progress = I.tower.hourAt(s) ? I.tower.progress(s) : 0;
     v.quarterPos = q.pos; v.quarterOpen = !!q.open;
     v.quarterNext = !!q.next;
-    v.moon = m ? { phase: m.phase } : null;
+    /* the Complications, as they sit in their slots. The Tourbillon stops where a rule bars Overwind */
+    v.slots = s.tower.slots.slice(0, I.tower.slotsOpen(s)).map(function (id) {
+      return id ? { id: id, wear: s.tower.comps[id].wear, strength: I.tower.strength(s, id), still: id === 'tourbillon' && !!I.mods(s).noOverwind } : null;
+    });
+    v.spare = (T.COMPS || []).some(function (d) { return s.tower.comps[d.id].own && s.tower.slots.indexOf(d.id) < 0; });
+    v.moon = { phase: I.tower.moon(s).phase };
+    if (v.ohs != null && s.counts.overhauls > v.ohs && nowSec() - dial.chimeAt > 3) dial.chimeAt = nowSec();   // a hundred Overhauls a minute, once automated: a chime every 3 s is plenty
+    v.ohs = s.counts.overhauls;
     /* the machine round it: what a swing now would do, the wheels, and the Idol's climb */
     var pd = I.tower.pendulum(s), away = I.tower.resting(s), at = I.tower.hourAt(s), i, w;
     v.next = at && !away ? I.tower.progress(s, I.tower.swingPreview(s)) : 0;
@@ -76,7 +82,9 @@
     v.climb = Math.max(0, Math.min(1, s.tot.ticksAwaken.l1p() / B.CAP_E));
     v.wheels = v.wheels || T.WHEELS.map(function () { return {}; });
     for (i = 0; i < v.wheels.length; i++) {
-      w = v.wheels[i]; w.lvl = s.tower.wheels[i].lvl; w.open = !I.tower.wheelLocked(s, i);
+      w = v.wheels[i];
+      if (w.lvl != null && s.tower.wheels[i].lvl > w.lvl) w.toldAt = nowSec();
+      w.lvl = s.tower.wheels[i].lvl; w.open = !!at && !I.tower.wheelLocked(s, i);
       w.can = !!at && can(s, { k: 'towerWheel', i: i, n: s.buyMode });
     }
     return v;
@@ -95,10 +103,12 @@
     if (!v || !dial.w || !I.towerStage) return;
     v.swingT = nowSec() - dial.swingAt;
     v.reducedMotion = dial.reduced;
-    v.progressFrom = dial.from;
+    v.progressFrom = dial.from; v.moonFrom = dial.moonFrom; v.windFrom = dial.windFrom;
+    v.chimeT = nowSec() - dial.chimeAt;
+    v.wheels.forEach(function (w) { w.told = w.toldAt ? nowSec() - w.toldAt : 1e9; });
     if (dial.reduced) {                                                 // reduced motion: a still picture, redrawn when it changes
       v.swingT = 1e9;
-      var sig = [v.hour, v.progress.toFixed(3), v.next.toFixed(3), v.wind.toFixed(2), v.climb.toFixed(2), v.quarterPos, v.quarterOpen, v.moon && v.moon.phase, dial.w, dial.h].concat(v.wheels.map(function (w) { return w.lvl + (w.open ? 'o' : '') + (w.can ? 'c' : ''); })).join('|');
+      var sig = [v.hour, v.progress.toFixed(3), v.next.toFixed(3), v.wind.toFixed(2), v.climb.toFixed(2), v.quarterPos, v.quarterOpen, v.moon.phase, v.spare, v.slots.map(function (c) { return c ? c.id + c.wear.toFixed(2) + c.still : 'x'; }), dial.w, dial.h].concat(v.wheels.map(function (w) { return w.lvl + (w.open ? 'o' : '') + (w.can ? 'c' : '') + (w.told < I.towerStage.TELL ? 't' : ''); })).join('|');
       if (sig === dial.sig) return;
       dial.sig = sig;
     }
@@ -107,6 +117,12 @@
     c.clearRect(0, 0, dial.w, dial.h);
     try { I.towerStage.paint(c, dial.w, dial.h, v, dial.reduced ? 0 : dial.t); } catch (e) { errOnce('dial', e); }
   }
+  /* the train on the stage turns all the time, in teeth: faster the higher the Idol has climbed and the nearer the swing is */
+  function turnTrain(v, dt) {
+    var want = 0.7 + 2.6 * v.climb + 2.6 * v.wind;
+    v.pace = v.pace == null ? want : v.pace + (want - v.pace) * Math.min(1, dt * 2);
+    v.run = ((v.run || 0) + v.pace * dt) % 468;                          // 18 x 26 teeth: whole turns of the wheels and of the Idol
+  }
   function frame(ts) {
     dial.raf = requestAnimationFrame(frame);
     var dt = ts - dial.last;
@@ -114,17 +130,18 @@
     dial.last = ts;
     if ((I.fx && I.fx.cinematicOpaque && I.fx.cinematicOpaque())) return;
     dial.t += Math.min(dt / 1000, 0.1);
-    if (dial.view) dial.view.spin = ((dial.view.spin || 0) + Math.min(dt / 1000, 0.1) * (0.5 + 5 * dial.view.climb)) % (Math.PI * 2);   // faster the higher it has climbed
+    if (dial.view) turnTrain(dial.view, Math.min(dt / 1000, 0.1));
     paintDial();
   }
   function run() { if (dial.raf || !dial.shown || doc.hidden) return; dial.last = 0; dial.raf = requestAnimationFrame(frame); }
   function halt() { if (dial.raf) cancelAnimationFrame(dial.raf); dial.raf = 0; }
 
-  /* a tap: a wheel is bought, an engraved Hour says its name, the Idol leads back to its gears */
+  /* a tap: a wheel is bought, a Complication's seat leads to its slot below, an engraved Hour says its name, the Idol leads back to its gears */
   function onStageTap(e) {
-    var s = I.S, hit = s && dial.w && I.towerStage ? I.towerStage.hit(dial.w, dial.h, e.offsetX, e.offsetY) : null;
+    var s = I.S, hit = s && dial.w && I.towerStage ? I.towerStage.hit(dial.w, dial.h, e.offsetX, e.offsetY, I.tower.slotsOpen(s)) : null;
     if (!hit) return;
     if (hit.idol) { emitUi('tap'); haptic('tap'); ui.go('mech'); return; }
+    if (hit.slot != null) { emitUi('tap'); haptic('tap'); P.slotSel = hit.slot; update(s); show(P.compSec); return; }
     if (hit.wheel != null) {
       var a = { k: 'towerWheel', i: hit.wheel, n: s.buyMode }, d = T.WHEELS[hit.wheel], c;
       if (!I.tower.hourAt(s)) { toast(d.name + '. There is no Hour to strike yet.'); return; }
@@ -467,6 +484,10 @@
     } catch (e) { errOnce('update', e); }
   }
 
+  function show(n) {
+    n.classList.remove('is-new'); void n.offsetWidth; n.classList.add('is-new');
+    n.scrollIntoView({ block: 'start', behavior: dial.reduced ? 'auto' : 'smooth' });
+  }
   /* the section a Strike has just opened: once the Strike's scene is over, bring it into view and let it glow */
   function reveal(hour) {
     var n = hour === T.PEND_HOUR ? P.pendSec : hour === (T.SLOT_HOURS || [])[0] ? P.compSec : hour === T.PEAL_HOUR ? P.pealSec : null;
@@ -474,8 +495,7 @@
     setTimeout(function wait() {
       if (doc.body.classList.contains('has-modal') || (I.fx && I.fx.cinematicActive && I.fx.cinematicActive())) { setTimeout(wait, 300); return; }
       if (!dial.shown) return;
-      n.classList.remove('is-new'); void n.offsetWidth; n.classList.add('is-new');
-      n.scrollIntoView({ block: 'start', behavior: dial.reduced ? 'auto' : 'smooth' });
+      show(n);
     }, 600);
   }
 
@@ -494,7 +514,7 @@
 
   /* heard from the start, so a swing on another tab is still moving when the dial comes into view */
   if (I.on) {
-    I.on('swing', function () { dial.swingAt = nowSec(); dial.from = dial.view ? dial.view.progress : null; });
+    I.on('swing', function () { dial.swingAt = nowSec(); dial.from = dial.view ? dial.view.progress : null; dial.moonFrom = dial.view ? dial.view.moon : null; dial.windFrom = dial.view ? dial.view.wind : 1; });
     /* the Strike's own scene (21-fx) tells what was struck and what it paid */
     I.on('strike', function () {
       if (!P) return;

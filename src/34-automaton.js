@@ -1324,7 +1324,7 @@
       this.items = {};
       var self = this;
       /* gears and Movements are fitted one by one (counts); the rest are still plain on/off flags */
-      [['gears', 'Gears'], ['globals', 'Movements'], ['autoTrains', 'Body trains'], ['autoParts', 'Parts'], ['autoTemper', 'Temper']].forEach(function (a) {
+      [['gears', 'Gears'], ['globals', 'Movements'], ['autoTrains', 'Body trains'], ['autoParts', 'Parts'], ['autoChambers', 'Chambers'], ['autoTemper', 'Temper']].forEach(function (a) {
         var it = el('span', 'am-av-it');
         it.innerHTML = '<span class="am-av-dot"></span><b>' + a[1] + '</b><span class="am-av-n num" style="opacity:.75;font-size:11px"></span>';
         it._n = it.querySelector('.am-av-n'); it._label = a[1];

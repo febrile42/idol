@@ -441,7 +441,7 @@
     }
     if (at && t.wheels[0].lvl === 0) {
       var c = T.wheelCost(s, 0, 1), have = s.res.sparks;
-      return { kind: 'wheel', name: W.WHEELS[0].name, v: fmt(have) + ' / ' + fmt(c) + ' Sparks', sub: 'Turns once each time you Awaken',
+      return { kind: 'wheel', name: W.WHEELS[0].name, v: fmt(have) + ' / ' + fmt(c) + ' Sparks', sub: 'Adds Strokes each time you Awaken',
                frac: have.div(c).min(1).toNumber(), ready: have.gte(c), at: 'wheel', res: 'sparks', have: have, need: c };
     }
     if (at) {

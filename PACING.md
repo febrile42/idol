@@ -1497,6 +1497,18 @@ That took Hour IV from 189 minutes to 135, so the marks became **1e5 / 3e6 / 3e8
 | Never finds Self, Short | 1 | 26.9 | 71.0 | 146.0 | 294.1 | 15.0 |
 | Looks in every 5 min | 1 | 115.4 | 165.6 | 245.8 | 396.3 | 20.1 |
 
+### The Beetle buys Chambers
+
+Start to Lucid (h:mm), `--policy greedy --until lucid`. The bot already bought Chambers by itself, so this shows that the pace is safe, not
+what the change is worth to a player who forgets them.
+
+| | seed | before | after |
+|---|---|---|---|
+| By hand | 1 / 2 / 3 | 29:12 / 29:50 / 29:23 | 29:06 / 29:59 / 29:22 |
+| Default automation | 1 | 38:38 | 38:13 |
+
+From Lucid, Short, seeds 1 and 2: every Hour at the same minute as in the table above.
+
 ### Misses and caveats
 
 - **A player who never finds Self** is over the targets by 25 to 35% from Hour II on (Hour IV at about 5.1 h).

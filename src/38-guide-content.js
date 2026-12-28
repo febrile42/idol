@@ -1149,7 +1149,7 @@
         }),
         para(function () {
           var c = beetle();
-          return 'The ' + c.name + cost(c) + ': Blueprints ' + ev(c, 'blueprints') + ' on every Overhaul, and it builds each part the moment you can pay for it (the Part auto-builder switch). In each pass the ' +
+          return 'The ' + c.name + cost(c) + ': Blueprints ' + ev(c, 'blueprints') + ' on every Overhaul, and it builds each part and the cheapest Heart Chamber the moment you can pay (two switches). In each pass the ' +
             moth().name + ' shops before the ' + c.name + ' builds.';
         }),
         list(function () {
@@ -1275,6 +1275,30 @@
   function chimesText(n) { return F(n, { int: true }) + (num(n) === 1 ? ' Chime' : ' Chimes'); }
   function wheelLevels(s) { return s.tower.wheels.reduce(function (a, w) { return a + w.lvl; }, 0); }
 
+  topic('strokes', 'tower', 'What are Strokes, and do they make anything faster?', towerOpen,
+    function (s) {
+      var T = TW(), at = T.hourAt(s), n = hourNo(s);
+      return [
+        para(function () { return 'Strokes are how far the Clocktower\'s minute hand has moved toward the next Hour. Think of them as progress, like the distance on a road.'; }),
+        para(function () { return 'They are not a currency: nothing is bought with Strokes. They also do not speed up your Ticks or anything else while they add up. "Strokes a minute" is only how fast the tower\'s hand is moving.'; }),
+        head('How they help the Idol'),
+        list(function () {
+          return [
+            'You Awaken: the tower swings, and its wheels add Strokes.',
+            'The Strokes move the minute hand. At the mark you can strike the Hour.',
+            'The Hour struck is the reward: Ticks get ' + PCT(TB.HOUR_POW) + ' more zeros for good, a new rule opens, and you get Chimes.',
+            'More Ticks lift each climb higher, so everything in the Idol grows faster and the next swings are bigger.'
+          ];
+        }),
+        para(function () { return 'So a faster hand means the next Hour comes sooner, and the Hour is what speeds up the rest. To move the hand faster, buy the tower\'s wheels with Sparks. A Strike sets Strokes back to zero; what the Hour gave you stays.'; }),
+        now([
+          ['Strokes toward the next Hour', function () { return at ? F(s.tower.strokes) + ' of ' + F(at) : SKIP; }],
+          ['Hours struck', function () { return FI(n); }],
+          ['Ticks from Hours struck', function () { return n ? 'to the power ' + F(T.hourPow(n)) : 'nothing yet'; }]
+        ])
+      ];
+    }, LOCK.tower);
+
   topic('swings', 'tower', 'The Clocktower: what is a swing, and what do the wheels do?', towerOpen,
     function (s) {
       var T = TW(), W = TB.WHEELS;
@@ -1286,7 +1310,7 @@
         para(function () { return 'A swing adds Strokes, and Strokes only move the minute hand to the Hour: they do not make swings. What comes back to the Idol comes from striking the Hour: a new rule, and Ticks with ' + PCT(TB.HOUR_POW) + ' more zeros for good.'; }),
         para(function () {
           return 'Sparks buy the tower\'s wheels, with no cap; each level costs more than the last. A wheel opens when the one before it reaches level ' + TB.WHEEL_UNLOCK_LVL +
-            ', and works at ' + X(TB.WHEEL_START) + ' at once. The wheels turn only when you Awaken, and the Sparks an Awaken pays are not changed.';
+            ', and works at ' + X(TB.WHEEL_START) + ' at once. They add Strokes only when you Awaken, and the Sparks an Awaken pays are not changed.';
         }),
         para(function () { return 'A swing works from the outermost wheel inward. Each wheel\'s multiplier gains: its gain × its level × the width of the swing × the multiplier of the wheel outside it. Then the first wheel, the ' + W[0].name + ', strikes Strokes, and those count the width once more:'; }),
         rule(function () {
@@ -1526,7 +1550,7 @@
       var lungsDef = function () { return byEff(B.DERIVED, 'offlineHrs')[0]; };
       var mindDef = function () { return byEff(B.MIND, 'offlineHrs')[0]; };
       var anyAuto = function () {
-        return ['autoGears', 'autoGlobals', 'autoTemper', 'autoRewind', 'autoWarp', 'autoOverhaul', 'autoTrains', 'autoParts'].some(function (k) { return !!M[k]; }) ||
+        return ['autoGears', 'autoGlobals', 'autoTemper', 'autoRewind', 'autoWarp', 'autoOverhaul', 'autoTrains', 'autoParts', 'autoChambers'].some(function (k) { return !!M[k]; }) ||
           s.autoOwn.gears.some(Boolean) || Object.keys(s.autoOwn.globals).some(function (k) { return s.autoOwn.globals[k]; });
       };
       return [

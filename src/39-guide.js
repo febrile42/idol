@@ -348,7 +348,7 @@
     { sel: '.am-oh', topic: 'overhaul', cls: 'gd-help-badge', label: 'How the Overhaul works', where: function (host, b) { host.appendChild(b); } },
     /* on the card's top edge, clear of the Time Warp toggle that fills the card's first row */
     { sel: '.am-wv', topic: 'lungs', cls: 'gd-help-warp', label: 'What time warp costs', where: function (host, b) { host.appendChild(b); } },
-    { sel: '.tw-top', topic: 'swings', cls: 'gd-help-tower', label: 'How the tower swings', where: function (host, b) { host.appendChild(b); } },
+    { sel: '.tw-top', topic: 'strokes', cls: 'gd-help-tower', label: 'What Strokes do', where: function (host, b) { host.appendChild(b); } },
     { sel: '.tw-pend', topic: 'pendulum', cls: 'gd-help-sec', label: 'How the Pendulum works', where: function (host, b) { host.appendChild(b); } },
     { sel: '.tw-comps', topic: 'complications', cls: 'gd-help-sec', label: 'How Complications work', where: function (host, b) { host.appendChild(b); } },
     { sel: '.tw-peal', topic: 'peals', cls: 'gd-help-sec', label: 'How a Peal works', where: function (host, b) { host.appendChild(b); } }

@@ -24,6 +24,7 @@ const SCEN = {
   hour4sel: { hour: 4, comp: 'fusee', wear: 1, best: 820, pick: 3, scroll: '.tw-peal' },
   peal:     { hour: 4, comp: 'fusee', wear: 1, best: 620, peal: ['hand', 'fog', 'rust'], scroll: '.tw-peal' },
   big:      { hour: 3, wheels: [18, 11, 6, 3, 1], strokes: 0.6, swings: 3, huge: true },
+  seats:    { hour: 2, wheels: [12, 7], strokes: 0.3 },
   door:     { tab: 'menagerie', lucid: false, dreams: 5, scroll: '.mg-door' },
   dooropen: { tab: 'menagerie', scroll: '.mg-door' },
   nolucid:  { tab: 'mech', lucid: false, dreams: 5 }
@@ -122,13 +123,22 @@ for(let i=0;i<2;i++)await tap('.tw-comp .buy:not([hidden])');
 ok('two owned',await ev(()=>Object.values(IDOL.S.tower.comps).filter(c=>c.own).length)===2);
 await tap('.tw-comp:nth-child(1) .tw-mount');const a=await ev(()=>IDOL.S.tower.slots[0]);await tap('.tw-comp:nth-child(2) .tw-mount');const c=await ev(()=>IDOL.S.tower.slots[0]);
 ok('one-tap swap',a&&c&&a!==c&&!(await g.visible('.modal')),[a,c]);await tap('.tw-comp:nth-child(2) .tw-mount');ok('remove',await ev(()=>IDOL.S.tower.slots[0])===null);
+/* the stage: a tap on the empty seat leads to the slot below; the installed wheels and the Idol turn, the rest stand still */
+await ev(()=>{const s=IDOL.S;s.tower.hour=3;s.tower.wheels.forEach((w,i)=>{w.l0=w.lvl;w.lvl=i<2?7:0});IDOL.dirty(s);IDOL.ui.update(s);document.querySelector('.panel:not([hidden])').scrollTop=0});await p.waitForTimeout(500);
+{const t=await ev(()=>{const c=document.getElementById('tower'),r=c.getBoundingClientRect();for(let y=0;y<r.height;y+=4)for(let x=0;x<r.width;x+=4){const h=IDOL.towerStage.hit(r.width,r.height,x,y,1);if(h&&h.slot===0)return [r.left+x+8,r.top+y+12]}return null});
+ok('a seat on the dial',!!t);await g.touch('touchStart',t[0],t[1]);await p.waitForTimeout(40);await g.touch('touchEnd');await p.waitForTimeout(900);
+ok('its tap shows the slot',await ev(()=>{const r=document.querySelector('.tw-comp').getBoundingClientRect();return r.top>200&&r.top<innerHeight-60}));}
+await ev(()=>{document.querySelector('.panel:not([hidden])').scrollTop=0});await p.waitForTimeout(300);
+const turned=()=>ev(async()=>{const patch=()=>{const c=document.getElementById('tower'),L=IDOL.towerStage.layout(c.clientWidth,c.clientHeight),d=c.width/c.clientWidth,o=document.createElement('canvas'),x=o.getContext('2d',{willReadFrequently:true});o.width=c.width;o.height=c.height;x.drawImage(c,0,0);return L.wheels.map(w=>Array.from(x.getImageData((w.x-L.r*.5)*d|0,(w.y-L.r*.5)*d|0,L.r*d|0,L.r*d|0).data).join())};const a=patch();await new Promise(r=>setTimeout(r,400));const b=patch();return a.map((v,i)=>v!==b[i])});
+{const w=await turned();ok('installed wheels turn, the rest stand still',w[0]&&w[1]&&!w[3]&&!w[4],w);}
+await ev(()=>{const s=IDOL.S;s.tower.hour=4;s.tower.wheels.forEach(w=>{w.lvl=w.l0;delete w.l0});IDOL.dirty(s);IDOL.ui.update(s)});
 await tap('.tw-change:nth-child(1)');await tap('.tw-pealbtn');ok('one change refused',!(await g.visible('.modal'))&&await ev(()=>!IDOL.S.tower.peal.active));
 await tap('.tw-change:nth-child(6)');await tap('.tw-pealbtn');await p.waitForTimeout(300);await g.confirm();await p.waitForTimeout(600);
 ok('peal rings',await ev(()=>IDOL.S.tower.peal.active));ok('banner',!!(await g.visible('.chal-leave')));
 await p.waitForTimeout(1500);await tap('.chal-leave');await p.waitForTimeout(400);ok('rung out from banner',await ev(()=>IDOL.S.tower.peal.active===null&&IDOL.S.tower.peal.best>0),await ev(()=>IDOL.S.tower.peal.best));
 await p.screenshot({path:OUT+'/f-after.png'});
 await ev(()=>document.querySelector('.panel:not([hidden])').scrollTop=0);await p.waitForTimeout(3000);
-const cost=await ev(()=>{const c=document.createElement('canvas');c.width=1170;c.height=870;const x=c.getContext('2d'),v={hour:3,built:4,progress:.5,quarterPos:1,quarterOpen:true,moon:{phase:.3},swingT:1,next:.6,wind:.5,climb:.5,spin:1,swings:3,wheels:[9,4,2,1,0].map(l=>({lvl:l,open:true,can:true}))};IDOL.towerStage.paint(x,390,290,v,0);const t=performance.now();for(let i=0;i<100;i++)IDOL.towerStage.paint(x,390,290,v,i/30);return (performance.now()-t)/100});ok('dial ms a frame',cost<4,cost);
+const cost=await ev(()=>{const c=document.createElement('canvas');c.width=1170;c.height=870;const x=c.getContext('2d'),v={hour:3,built:4,progress:.5,quarterPos:1,quarterOpen:true,moon:{phase:.3},slots:['moonphase','fusee','tourbillon'].map(id=>({id,wear:.5,strength:.5})),swingT:1,next:.6,wind:.5,climb:.5,run:1,swings:3,wheels:[9,4,2,1,0].map(l=>({lvl:l,open:true,can:true}))};IDOL.towerStage.paint(x,390,290,v,0);const t=performance.now();for(let i=0;i<100;i++)IDOL.towerStage.paint(x,390,290,v,i/30);return (performance.now()-t)/100});ok('dial ms a frame',cost<4,cost);
 const lr=await ev(async()=>{let n=0;const d=Object.getOwnPropertyDescriptor(Element.prototype,'clientWidth').get,o=Element.prototype.getBoundingClientRect;const dial=document.getElementById('tower');Object.defineProperty(dial,'clientWidth',{get(){n++;return d.call(this)}});dial.getBoundingClientRect=function(){n++;return o.call(this)};await new Promise(r=>setTimeout(r,1000));return n});ok('no layout reads while idle',lr===0,lr);
 await ev(()=>{IDOL.S.settings.reducedMotion=true;IDOL.ui.update(IDOL.S)});const n=await ev(async()=>{const o=IDOL.towerStage.paint;let n=0;IDOL.towerStage.paint=function(){n++;return o.apply(this,arguments)};await new Promise(r=>setTimeout(r,1000));IDOL.towerStage.paint=o;return n});ok('reduced motion: still dial',n<=1,n);
 await ev(()=>{IDOL.S.lucid=false;IDOL.dirty(IDOL.S);IDOL.ui.update(IDOL.S)});ok('closes if not Lucid',await ev(()=>IDOL.ui.tab)==='mech');

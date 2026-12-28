@@ -1246,8 +1246,8 @@ function decideTower() {
   /* Sparks go first to what multiplies them */
   for (const c of B.CREATURES) if (!s.creatures[c.id] && can({ k: 'creature', id: c.id })) act({ k: 'creature', id: c.id });
   for (const m of B.MIND) if (!s.mind[m.id] && can({ k: 'mind', id: m.id })) act({ k: 'mind', id: m.id });
-  /* Chambers only while they are cheap: bought every second they starve the Moth's trains and cost a climb about 50 orders */
-  if (!pend.on) for (let i = 0; i < B.CHAMBERS.length; i++) { const c = I.costOf(s, { k: 'chamber', i: i }); if (c && c.amt.mul(100).lte(s.res[c.res]) && can({ k: 'chamber', i: i })) act({ k: 'chamber', i: i }); }
+  /* Chambers, where the Beetle is told not to buy them: only while they are cheap */
+  if (!pend.on && !(I.mods(s).autoChambers && s.auto.chambers.on)) for (let i = 0; i < B.CHAMBERS.length; i++) { const c = I.costOf(s, { k: 'chamber', i: i }); if (c && c.amt.mul(100).lte(s.res[c.res]) && can({ k: 'chamber', i: i })) act({ k: 'chamber', i: i }); }
   if (T.hourAt(s) && B.CREATURES.every(c => s.creatures[c.id])) {
     for (let g = 0; g < 200; g++) {
       let best = -1, bc = null;

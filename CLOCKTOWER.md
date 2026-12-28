@@ -31,7 +31,7 @@ New resource `chimes`. All numbers live in `BAL.TOWER`; those below are starting
 
 - **Open**: `s.lucid` true. Nothing else is required. Existing Lucid saves open it on load, silently.
 - **Wheels**: 5 tower wheels bought with Sparks (`cost = baseCost * growth^lvl`, no cap). Wheel k+1 unlocks at wheel k level 3.
-  They turn only when the player Awakens.
+  They add Strokes only when the player Awakens; on the stage they turn all the time.
 - **Swing** (each real Awaken, never a Dream/Journey/Peal entry or exit), outermost wheel first:
   `mult[k] += gain[k] * lvl[k] * mult[k+1]` (outermost uses 1), then
   `strokes += lvl[0] * mult[0] * depth * quarter * M.strokes`.
@@ -101,7 +101,7 @@ Complications, Change Ringing. A section appears when its Hour is struck. Before
 and name. Lucid players tapping the Menagerie's Clocktower door go to the tab. Before Lucid, the door shows eight
 lamps, one lit per Dream cleared. Swapping a Complication is two taps at most, with no confirm dialog.
 Dial painter: `src/22-dial.js`, `I.dial.paint(ctx, w, h, view, t)`, where `view = { hour, built, progress, quarterPos, quarterOpen,
-moon, swingT }` (`swingT` = seconds since the last swing). No DOM, no state reads. Honour reducedMotion.
+moon, slots, swingT }` and the timers in its header (`swingT` = seconds since the last swing). No DOM, no state reads. Honour reducedMotion.
 
 ## 8. Pacing targets (attentive player, from Lucid)
 First wheel under 2 min; hand visibly moving by 10 min; Hour I at 20-30 min; Hour II at ~1 h; Hour III at ~2 h; Hour IV at
@@ -126,10 +126,14 @@ Measured: PACING.md "v0.5: the Clocktower".
    turns by the width of a swing, at most one step (`tower.moon`), for the same reason.
 8. **The opening** has a scene of its own at Lucid, which ends on the Clocktower tab (`I.fx.towerOpens`). Toasts wait for it.
 9. **The clock is on the stage** (`src/23-towerstage.js`, `I.view.train = 'tower'`), because the gears are not worth watching once they run
-   themselves. Five wheels hug the dial and turn on each swing; a tap on one buys it. The Idol below them spins faster the higher the climb
-   is, and a tap on it goes to the Mechanism. It carries the automaton's figure. A gauge winds up toward the swing, and a faint hand shows where the swing would land.
+   themselves. Five wheels hug the dial; a tap on one buys it. The Idol below drives the installed ones as one train that never stops: faster the higher the
+   climb is and the nearer the swing, with a leap at each swing. Wheels not installed stand still. A tap on the Idol goes to the Mechanism. It carries the automaton's figure. A gauge winds up toward the swing, and a faint hand shows where the swing would land.
    The header reads Strokes a minute (`T.pace`) and the next swing; it stays on Ticks in a Dream, Journey or Peal. The gears keep
    running unseen, so their effects draw nothing over the clock.
+   A wheel shows its level only for a moment after a purchase; the list below always has it.
+10. **The Complications run in the dial's open centre**, one seat to a slot (three o'clock, then nine, then twelve); a backing gear stands where
+   a slot is not open yet. The Tourbillon turns, the Fusee winds with the coming swing, the Repeater strikes at a swing and at an Overhaul,
+   the Moonphase shows its phase. The rim of each brightens as it wears in. A tap goes to its slot in the list.
 10. **Every Hour struck raises Ticks to a power, for good** (`T.hourPow`, `HOUR_POW` 0.04 an Hour, so ^1.16 at Hour IV). The owner asked
    what Strokes do for the Tick speed, and the answer was nothing. A plain multiplier is not felt at Lucid; more zeros are, and they widen
    the swing too. The marks of Hours II to IV rose to keep the times of section 8 (now 3e6, 3e8 and 2e11, after item 12).

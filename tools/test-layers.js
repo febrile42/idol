@@ -677,6 +677,25 @@ section('automation: bulk, instant, body');
   run(s, 3);
   eq(builds, 0, 'auto.parts.on = false');
   delete I.actions.build; delete I.cans.build;
+
+  // Chambers (the Beetle): the cheapest next level first, by its own switch, with this file's stub of the action
+  const had = { act: I.actions.chamber, can: I.cans.chamber, cost: I.costs.chamber };
+  const price = (st, i) => BN.from(B.CHAMBERS[i].base).mul(BN.pow10(st.chambers[i] * Math.log10(B.CHAMBERS[i].growth)));
+  I.costs.chamber = (st, a) => ({ res: 'pulse', amt: price(st, a.i) });
+  I.cans.chamber = (st, a) => !st._sealed && st.res.pulse.gte(price(st, a.i));
+  I.actions.chamber = (st, a) => { if (!I.cans.chamber(st, a)) return false; st.res.pulse = st.res.pulse.sub(price(st, a.i)); st.chambers[a.i]++; return true; };
+  s = fresh(); s.built = 1; setRes(s, 'pulse', 1e9); I.dirty(s); run(s, 3);
+  ok(s.chambers.every(n => n === 0), 'no Beetle: Chambers are bought by hand');
+  s.creatures.beetle = true; s.auto.chambers.on = false; I.dirty(s); run(s, 3);
+  ok(s.chambers.every(n => n === 0), 'auto.chambers.on = false');
+  s.auto.chambers.on = true; s._sealed = true; run(s, 3);
+  ok(s.chambers.every(n => n === 0), 'sealed Chambers: nothing bought, nothing thrown');
+  s._sealed = false; run(s, 3);
+  ok(s.chambers.every(n => n > 0), 'the Beetle buys every Chamber ' + s.chambers);
+  { const next = s.chambers.map((n, i) => price(s, i)), low = next.reduce((a, b) => a.lt(b) ? a : b);
+    ok(low.gt(s.res.pulse), 'until the cheapest next level is out of reach');
+    ok(s.chambers.every((n, i) => BN.from(B.CHAMBERS[i].base).mul(BN.pow10((n - 1) * Math.log10(B.CHAMBERS[i].growth))).lte(low.mul(1.000001))), 'and never a dear level before a cheap one'); }
+  for (const k of ['act', 'can', 'cost']) { const t = { act: I.actions, can: I.cans, cost: I.costs }[k]; if (had[k]) t.chamber = had[k]; else delete t.chamber; }
 }
 
 section('automation: Rewind / Overhaul');

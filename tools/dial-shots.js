@@ -27,9 +27,9 @@ const V = (o) => Object.assign({ hour: 0, built: 4, progress: 0, quarterPos: 0, 
     const views = {
       h0: V({ progress: 0.07, swingT: 0.42 }),
       h1: V({ hour: 1, progress: 0.38, swingT: 0.5 }),
-      h3: V({ hour: 3, progress: 0.62, quarterOpen: true, quarterPos: 3, moon: { phase: 0.3, mult: 2 }, swingT: 1.4 }),
-      h4: V({ hour: 4, progress: 1, quarterOpen: true, quarterPos: 1, moon: { phase: 0.75 }, swingT: 60 }),
-      h12: V({ hour: 12, built: 12, quarterOpen: true, quarterPos: 2, moon: { phase: 0.5 } }),
+      h3: V({ hour: 3, progress: 0.62, quarterOpen: true, quarterPos: 3, moon: { phase: 0.3, mult: 2 }, slots: [{ id: 'moonphase', wear: 0.4, strength: 0.7 }], swingT: 1.4 }),
+      h4: V({ hour: 4, progress: 1, quarterOpen: true, quarterPos: 1, moon: { phase: 0.75 }, slots: [null], spare: true, swingT: 60 }),
+      h12: V({ hour: 12, built: 12, quarterOpen: true, quarterPos: 2, moon: { phase: 0.5 }, slots: ['tourbillon', 'fusee', 'repeater'].map((id) => ({ id, wear: 1, strength: 1 })) }),
       bad: { hour: 2, moon: 0.05, progress: NaN }
     };
     for (const dpr of [2, 3]) {

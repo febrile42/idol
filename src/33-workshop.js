@@ -234,6 +234,7 @@
     { key: 'temper',   flag: 'autoTemper',   title: 'Auto-Temper',       what: 'Tempers any gear at its level cap' },
     { key: 'trains',   flag: 'autoTrains',   title: 'Train auto-buyer',  what: 'Buys body-train gears', timed: true },
     { key: 'parts',    flag: 'autoParts',    title: 'Part auto-builder', what: 'Builds each part as soon as you can afford it' },
+    { key: 'chambers', flag: 'autoChambers', title: 'Chamber auto-buyer', what: 'Buys Heart Chambers with Pulse, cheapest first' },
     { key: 'rewind',   flag: 'autoRewind',   title: 'Auto-Rewind',       reset: true, noun: 'Cogs',       verb: 'Rewind' },
     { key: 'overhaul', flag: 'autoOverhaul', title: 'Auto-Overhaul',     reset: true, noun: 'Blueprints', verb: 'Overhaul', goal: true }
   ];

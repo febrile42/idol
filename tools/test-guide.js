@@ -226,7 +226,7 @@ C.ringing = (() => {
   run(s, 10);
   return s;
 })();
-const TOWER_IDS = ['swings', 'strike', 'pendulum', 'complications', 'bells', 'peals'];
+const TOWER_IDS = ['strokes', 'swings', 'strike', 'pendulum', 'complications', 'bells', 'peals'];
 const LADDER = ['fresh', 'pawl', 'mid', 'rewound', 'parts', 'awoken', 'lucid', 'tower1', 'tower2', 'tower3', 'tower4'];
 const ALL = Object.assign({}, S, C);
 
@@ -304,7 +304,7 @@ section('ids, groups, size');
 {
   const ids = GD.topics.map(t => t.id);
   eq(new Set(ids).size, ids.length, 'topic ids are unique');
-  ok(ids.length >= 12 && ids.length <= 24, '12 to 24 topics (' + ids.length + ')');
+  ok(ids.length >= 12 && ids.length <= 25, '12 to 25 topics (' + ids.length + ')');
   const gids = GD.groups;
   ok(gids.every(g => typeof g === 'string' && g.length > 2), 'groups are display titles');
   ok(GD.topics.every(t => gids.indexOf(t.group) >= 0), 'every topic is in a known group');
@@ -332,7 +332,7 @@ section('unlock gating');
     parts: ['auto-overhaul', 'away', 'body', 'buttons', 'cascade', 'gains', 'levels', 'limbs', 'lungs', 'overhaul', 'overwind', 'reading', 'rewind', 'temper', 'workshop'],
     awoken: GD.topics.map(t => t.id).filter(id => TOWER_IDS.indexOf(id) < 0)
   };
-  EXPECT.lucid = EXPECT.awoken.concat(TOWER_IDS.slice(0, 2));
+  EXPECT.lucid = EXPECT.awoken.concat(TOWER_IDS.slice(0, 3));
   EXPECT.tower1 = EXPECT.lucid.concat(['pendulum']);
   EXPECT.tower2 = EXPECT.tower1.concat(['complications']);
   EXPECT.tower3 = EXPECT.tower2.concat(['bells']);

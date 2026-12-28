@@ -618,6 +618,21 @@
     }
   }
 
+  /* the Beetle's Chambers: always the cheapest next level, until the Pulse runs out. Nothing else is bought with Pulse. Each level costs
+     at least CHAMBERS[i].growth times the last, so a pass never buys many; the guard is only for a purse that comes from nowhere. */
+  var CHAMBER_PASS_MAX = 60;
+  function autoChambers(s) {
+    if (!I.actions.chamber) return;
+    for (var g = 0; g < CHAMBER_PASS_MAX; g++) {
+      var best = -1, low = null;
+      for (var i = 0; i < B.CHAMBERS.length; i++) {
+        var c = I.costOf(s, { k: 'chamber', i: i }).amt;
+        if (!low || c.lt(low)) { low = c; best = i; }
+      }
+      if (!I.can(s, { k: 'chamber', i: best }) || !I.act(s, { k: 'chamber', i: best })) break;
+    }
+  }
+
   function autoTemper(s) {
     var gears = s.trains.main;
     for (var i = 0; i < gears.length; i++) if (gears[i].lvl > 0) I.act(s, { k: 'temper', i: i });
@@ -766,6 +781,7 @@
     if (anyGlobal(s, M)) autoGlobals(s, M);
     if (M.autoTrains && isOn(s, 'trains')) autoTrains(s, M);
     if (M.autoParts && isOn(s, 'parts')) autoParts(s);
+    if (M.autoChambers && isOn(s, 'chambers')) autoChambers(s);
   }
 
   var GOV_NOTE = 'The Governor now holds time warp at what your Lungs sustain. Switch it off in the Lungs.';
@@ -1040,7 +1056,7 @@
     var M = I.mods(s);
     var iv = Math.max(B.STEP, B.AUTO_INTERVAL * M.autoInt);          // == L.autoInterval(s)
     var t = (s._at !== undefined ? s._at : num(s.auto.gears && s.auto.gears.t, 0)) + dt;
-    var any = anyGear(s, M) || anyGlobal(s, M) || M.autoTemper || M.autoTrains || M.autoParts || M.autoRewind || M.autoOverhaul;
+    var any = anyGear(s, M) || anyGlobal(s, M) || M.autoTemper || M.autoTrains || M.autoParts || M.autoChambers || M.autoRewind || M.autoOverhaul;
     var due = Math.floor((t + 1e-9) / iv);
     if (!any) {
       due = 0;

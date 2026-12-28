@@ -1,13 +1,19 @@
 /* idol — the Clocktower dial. Lane: art. CLOCKTOWER.md §7.
    I.dial.paint(ctx, w, h, view, t): a brass and enamel tower dial, centred in w x h (a square is ideal).
-   view = { hour, built, progress, quarterPos, quarterOpen, moon, swingT } and, optional:
+   view = { hour, built, progress, quarterPos, quarterOpen, swingT } and, optional:
+     slots          the open Complication slots in order, each null (empty) or { id, wear 0..1, strength, still }; none: backing gears only.
+                    Each has a seat of its own in the open centre: three o'clock, then nine, then twelve
+     moon           { phase 0..1 }, 0 the new moon and 0.5 the full one; moonFrom = the phase the last swing turned it from
+     wind, windFrom how far the coming swing has wound up, and how far the last one had
+     chimeT         seconds since the last Overhaul the Repeater answers
+     spare          a Complication is owned and not mounted: an empty seat breathes
      progressFrom   the hand sweeps from here to `progress` over the first moment of swingT
      quarterNext    the next swing is the quarter (default: quarterPos is the last pip)
      reducedMotion  default: the player's setting
      lit            how many Hours glow (default `hour`; the Strike scene lights them bell by bell)
      hot, hotK      an Hour (0-based) being forged, 0..1
      density        device px per css px, for a caller that is animating its scale (else read from the transform)
-   moon = null (shutter closed) or { phase 0..1 }, 0 the new moon and 0.5 the full one. t = seconds.
+   t = seconds.
    No DOM reads, no game state. Everything that does not move is drawn once into an offscreen face; a frame is a few
    blits and arcs. Inside, the dial is drawn in units of a hundredth of its radius. */
 (function (I) {
@@ -22,7 +28,9 @@
   var EXT = 103;                    // half the sprite: the rim plus its soft edge
   var R_MED = 65, MED = 13;       // medallion ring and medallion radius
   var R_IN = 47;                    // the open centre
-  var MOON_Y = -25.5, MOON_R = 10.5;
+  /* the seats: right first, since the hand spends most of an Hour on the left; twelve last, since it rests there */
+  var SEATS = [8, 172, 270].map(function (d) { return [cos(d * PI / 180) * 26.5, sin(d * PI / 180) * 26.5]; });
+  var SEAT = 16.5, WELL_R = 13.6;   // a seat's bezel and the well inside it
   var ROD = 24.5, BOB = 7.4;
   var R_PIP = 41.5, PIP = 3;
   var ARC_R = 90.2;                 // the progress groove
@@ -247,10 +255,6 @@
     disc(g, 0, 0, 51.4); g.fillStyle = turned(g, '#ffe9ae', '#bd8834', '#5a3a12'); g.fill();
     disc(g, 0, 0, 48.6); g.fillStyle = '#24150460'; g.fill();
     disc(g, 0, 0, R_IN); g.fillStyle = radial(g, 0, 8, 2, 52, [0, '#2a1c0d', 0.55, '#150d06', 1, '#050302']); g.fill();
-    g.save(); disc(g, 0, 0, R_IN); g.clip();
-    behindGear(g, -31, 6, 17, 22); behindGear(g, 32, 11, 13.5, 18); behindGear(g, 27, -27, 11, 15); behindGear(g, -27, -28, 9, 13);
-    disc(g, 0, 0, R_IN); g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,0.4)'; g.stroke(); g.lineWidth = 3; g.stroke();
-    g.restore();
   }
   function behindGear(g, x, y, r, n) {
     cogPath(g, x, y, r, n, 2.1, 0.2);
@@ -262,24 +266,190 @@
     g.stroke();
     disc(g, x, y, r * 0.2); g.fillStyle = '#6f4e22'; g.fill();
   }
-  /* the moon window (a frame in the centre) and the four quarter seats */
-  function drawFittings(g, moonOn, quarterOpen) {
-    var y = MOON_Y, r = MOON_R, k, p;
-    disc(g, 0, y + 0.8, r + 2.6); g.fillStyle = 'rgba(0,0,0,0.6)'; g.fill();
-    disc(g, 0, y, r + 1.9); g.fillStyle = linear(g, -r, y - r, r, y + r, [0, '#fff0bd', 0.4, '#cf9a3e', 0.8, '#6d4817', 1, '#a87829']); g.fill();
-    disc(g, 0, y, r); g.fillStyle = radial(g, 0, y, 1, r * 1.1, [0, '#17324a', 0.7, '#0c1c30', 1, '#050b16']); g.fill();
-    if (!moonOn) {                                                 // shutter: five closed leaves
-      g.save(); disc(g, 0, y, r); g.clip(); g.fillStyle = linear(g, -r, y - r, r, y + r, [0, '#75552a', 0.5, '#4a3214', 1, '#2b1b09']); g.fill();
-      g.lineWidth = 0.45; g.strokeStyle = 'rgba(0,0,0,0.6)';
-      for (k = 0; k < 6; k++) { p = k * TAU / 6; g.beginPath(); g.moveTo(cos(p) * 2.2, y + sin(p) * 2.2); g.lineTo(cos(p + 0.75) * r * 1.1, y + sin(p + 0.75) * r * 1.1); g.stroke(); }
-      cogPath(g, 0, y, 1.9, 6, 0.01, 0); g.fillStyle = '#1a1006'; g.fill(); g.restore();
-    }
+  /* the open centre: a seat for every open slot, a backing gear where one is still to come; and the four quarter seats */
+  function drawFittings(g, seats, quarterOpen) {
+    var k, p;
+    g.save(); disc(g, 0, 0, R_IN); g.clip();
+    if (seats < 3) { behindGear(g, -20, -24, 8, 12); behindGear(g, 21, -23, 9, 13); behindGear(g, 0, -32, 10, 14); }
+    if (seats < 2) behindGear(g, -30, 5, 15, 20);
+    if (seats < 1) behindGear(g, 30, 5, 15, 20);
+    disc(g, 0, 0, R_IN); g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,0.4)'; g.stroke(); g.lineWidth = 3; g.stroke();
+    g.restore();
+    for (k = 0; k < seats; k++) { g.save(); g.translate(SEATS[k][0], SEATS[k][1]); drawSeat(g); g.restore(); }
     if (quarterOpen) for (k = 0; k < 4; k++) {
       p = pipAt(k);
       disc(g, p[0], p[1] + 0.5, PIP + 1.3); g.fillStyle = 'rgba(0,0,0,0.6)'; g.fill();
       disc(g, p[0], p[1], PIP + 1); g.fillStyle = linear(g, p[0] - 3, p[1] - 3, p[0] + 3, p[1] + 3, [0, '#ffeab0', 0.5, '#b98432', 1, '#5c3b12']); g.fill();
       disc(g, p[0], p[1], PIP); g.fillStyle = '#071215'; g.fill();
     }
+  }
+  /* a bare seat: a dull bronze bezel round a dark well, with three screw holes where a Complication would be fixed */
+  function drawSeat(g) {
+    var k, a;
+    disc(g, 0, 0.8, SEAT + 0.9); g.fillStyle = 'rgba(0,0,0,0.6)'; g.fill();
+    disc(g, 0, 0, SEAT); g.fillStyle = linear(g, -SEAT, -SEAT, SEAT, SEAT, [0, '#6a4c22', 0.5, '#432d11', 1, '#2c1c0a']); g.fill();
+    g.lineWidth = 0.4; g.strokeStyle = '#1a0f04'; g.stroke();
+    disc(g, 0, 0, WELL_R); g.fillStyle = radial(g, 0, 0, 1, WELL_R, [0, '#10232c', 0.7, '#0a171e', 1, '#04090c']); g.fill();
+    g.lineWidth = 0.6; g.strokeStyle = '#120a03'; g.stroke();
+  }
+  function emptySprite(k) {
+    var u = unitCanvas(30, 30, 15, 15, k), g = u.g, i, a;
+    for (i = 0; i < 3; i++) {
+      a = -PI / 2 + i * TAU / 3; g.lineWidth = 3.4; g.strokeStyle = '#7a5a2b'; ln(g, [cos(a) * 3.4, sin(a) * 3.4, cos(a) * 9.4, sin(a) * 9.4]);
+    }
+    disc(g, 0, 0, 4.2); g.fillStyle = '#7a5a2b'; g.fill();
+    for (i = 0; i < 3; i++) { a = -PI / 2 + i * TAU / 3; disc(g, cos(a) * 9, sin(a) * 9, 1.15); g.fillStyle = '#060a0c'; g.fill(); g.lineWidth = 0.4; g.strokeStyle = '#d0a45a'; g.stroke(); }
+    disc(g, 0, 0, 2); g.fillStyle = '#060a0c'; g.fill(); g.lineWidth = 0.5; g.strokeStyle = '#d0a45a'; g.stroke();
+    return u.c;
+  }
+
+  /* ------------------------------------------------------------------ the Complications: each fills a well of radius WELL_R round 0,0 */
+  function steel(g, r) { return linear(g, -r, -r, r, r, [0, '#f4f8ff', 0.45, '#a9b8d0', 1, '#5c6c88']); }
+  function brass(g, r) { return linear(g, -r, -r, r, r, [0, '#fff0bd', 0.45, '#e0ab4a', 1, '#8a5d20']); }
+  /* Tourbillon: a steel cage, which turns, round a brass balance, which beats */
+  function cageSprite(k) {
+    var u = unitCanvas(28, 28, 14, 14, k), g = u.g, i, a;
+    g.strokeStyle = steel(g, 12); g.lineWidth = 1.7; disc(g, 0, 0, 11.6); g.stroke();
+    g.lineWidth = 2.1;
+    for (i = 0; i < 3; i++) {
+      a = i * TAU / 3 - PI / 2;
+      g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(cos(a + 0.5) * 6, sin(a + 0.5) * 6, cos(a) * 11.4, sin(a) * 11.4); g.stroke();
+      disc(g, cos(a) * 11.6, sin(a) * 11.6, i ? 1.5 : 2.1); g.fillStyle = i ? '#dfe7f4' : '#ffd36a'; g.fill();         // one brass foot, so the turn shows
+    }
+    disc(g, 0, 0, 2.7); g.fillStyle = '#dfe7f4'; g.fill(); disc(g, 0, 0, 1.4); g.fillStyle = '#3fb8a6'; g.fill();
+    return u.c;
+  }
+  function balanceSprite(k) {
+    var u = unitCanvas(20, 20, 10, 10, k), g = u.g, i, a;
+    g.strokeStyle = brass(g, 8); g.lineWidth = 1.8; disc(g, 0, 0, 7.4); g.stroke();
+    g.lineWidth = 1.2; ln(g, [-7, 0, 7, 0]);
+    for (i = 0; i < 4; i++) { a = PI / 4 + i * PI / 2; disc(g, cos(a) * 7.4, sin(a) * 7.4, 1.1); g.fillStyle = '#ffe7a6'; g.fill(); }
+    g.lineWidth = 0.5; g.strokeStyle = '#7ff3df'; g.beginPath();
+    for (i = 0; i < 40; i++) { a = i * 0.42; g.lineTo(cos(a) * (1 + i * 0.1), sin(a) * (1 + i * 0.1)); } g.stroke();
+    return u.c;
+  }
+  /* Fusee: a barrel, a stepped cone and the chain between them. Step 0 is the widest, at the foot */
+  var STEPS = 5;
+  function stepAt(i) { return { y: 7.2 - i * 3.7, w: 6.4 - i * 1.05 }; }
+  function fuseeSprite(k) {
+    var u = unitCanvas(28, 28, 14, 14, k), g = u.g, i, q;
+    g.fillStyle = linear(g, -11, 0, -3.6, 0, [0, '#7a5320', 0.3, '#ffe7a6', 0.6, '#c8953d', 1, '#5a3a12']);
+    g.beginPath(); g.rect(-10.6, -6.4, 6.4, 15.2); g.fill(); g.lineWidth = 0.5; g.strokeStyle = '#2a1905'; g.stroke();
+    g.fillStyle = '#e0ab4a'; g.fillRect(-11.4, -7.6, 8, 1.8); g.fillRect(-11.4, 8, 8, 1.8);
+    g.fillStyle = linear(g, -2, 0, 10.8, 0, [0, '#6b4516', 0.35, '#ffe0a0', 0.6, '#c28d35', 1, '#4a2f0d']);
+    g.beginPath(); g.moveTo(-2.4, 9.8); g.lineTo(11.2, 9.8); g.lineTo(6.6, -9.4); g.lineTo(2.2, -9.4); g.closePath(); g.fill(); g.lineWidth = 0.5; g.stroke();
+    g.strokeStyle = 'rgba(50,28,6,0.8)'; g.lineWidth = 1.5;
+    for (i = 0; i < STEPS; i++) { q = stepAt(i); ln(g, [4.4 - q.w, q.y, 4.4 + q.w, q.y]); }        // the grooves the chain lies in
+    g.lineWidth = 1.3; g.strokeStyle = '#ffe7a6'; ln(g, [4.4, -8.8, 4.4, -10.6]);
+    return u.c;
+  }
+  function drawFusee(g, S, c, v, calm, sT) {
+    var kept = 0.4 * num(c.strength, 1), wind = clamp(num(v.wind, 0), 0, 1), from = clamp(num(v.windFrom, 1), 0, 1), a = clamp(sT / 0.9, 0, 1), lvl, n, i, q, y;
+    if (!calm && a < 1) wind = max(wind, from * (1 - a * a * (3 - 2 * a)));
+    lvl = kept + (1 - kept) * wind; n = lvl * STEPS; kept = max(1, Math.round(kept * STEPS));
+    blit(g, S.art.fusee);
+    g.lineCap = 'butt';
+    for (i = 0; i < n; i++) {                                      // the chain on the cone: what is kept in teal, what this climb adds in ivory
+      q = stepAt(i); a = min(1, n - i);
+      g.lineWidth = 1.7; g.strokeStyle = i < kept ? '#46cdb8' : '#fdf3d6';
+      ln(g, [4.4 - q.w, q.y, 4.4 - q.w + q.w * 2 * a, q.y]);
+    }
+    q = stepAt(clamp(n - 0.5, 0, STEPS - 1)); y = q.y;
+    g.lineWidth = 1.5; g.strokeStyle = '#dfe7f4'; g.setLineDash([1.7, 0.7]); g.lineDashOffset = calm ? 0 : -n * 6;
+    ln(g, [-4.6, y, 4.4 - q.w, y]); g.setLineDash([]);
+  }
+  /* Repeater: two hammers and two gongs. They ring twice over at a swing, once at an Overhaul */
+  function gongSprite(k, lit) {
+    var u = unitCanvas(28, 28, 14, 14, k), g = u.g;
+    g.lineWidth = lit ? 2.6 : 2; g.strokeStyle = lit ? '#fffbe6' : steel(g, 12);
+    g.beginPath(); g.arc(0, 0, 11.3, PI * 0.76, PI * 1.43); g.stroke();                    // the left one; the right is its mirror
+    if (!lit) { disc(g, cos(PI * 0.76) * 11.3, sin(PI * 0.76) * 11.3, 1.9); g.fillStyle = '#8d9cb6'; g.fill(); }
+    return u.c;
+  }
+  function hammerSprite(k) {                                       // pivot at 0,0, arm up, the head lying across it toward its gong
+    var u = unitCanvas(18, 22, 12, 18, k), g = u.g;
+    g.lineWidth = 2; g.strokeStyle = '#e0ab4a'; ln(g, [0, 0, 0, -10]);
+    g.fillStyle = linear(g, 0, -13.5, 0, -7, [0, '#fffbe6', 0.5, '#f0c264', 1, '#9a6a22']);
+    g.beginPath(); g.moveTo(-5.2, -13.2); g.lineTo(-3.4, -13.2); g.lineTo(-3.4, -12.2); g.lineTo(2, -12.2); g.lineTo(2, -8); g.lineTo(-3.4, -8); g.lineTo(-3.4, -7); g.lineTo(-5.2, -7); g.closePath(); g.fill();
+    g.lineWidth = 0.5; g.strokeStyle = '#3a2208'; g.stroke();
+    disc(g, 0, 0, 1.9); g.fillStyle = '#ffe7a6'; g.fill(); g.stroke();
+    return u.c;
+  }
+  var BLOW = 0.34;                                                 // seconds between blows, left then right
+  function drawRepeater(g, S, v, calm, sT) {
+    var ch = num(v.chimeT, 1e9), n = 4, T = sT, side, k, hit, x, d;
+    if (ch < sT && ch < 1.2 && sT > 2.6) { T = ch; n = 2; }
+    for (side = 0; side < 2; side++) {
+      hit = 0; x = 0;
+      if (!calm) for (k = side; k < n; k += 2) {
+        d = T - (k + 0.6) * BLOW;                                   // 0 at the blow
+        if (d > -0.2 && d <= 0) x = max(x, 1 + d / 0.2); else if (d > 0 && d < 1.3) { x = max(x, 1 - d / 0.24); hit = max(hit, exp(-d * 3.4)); }
+      }
+      g.save(); if (side) g.scale(-1, 1);
+      blit(g, S.art.gong);
+      if (hit > 0.02) { d = g.globalAlpha; g.globalAlpha = d * hit; blit(g, S.art.gongLit); g.globalAlpha = d; }
+      g.save(); g.translate(-3.2, 9); g.rotate(0.06 - 0.22 * max(0, x)); blit(g, S.art.hammer); g.restore();
+      g.restore();
+    }
+  }
+  /* Moonphase: the moon itself, turned a step by each swing */
+  function drawMoon(g, S, v, calm, t, sT) {
+    var ph = moonPhase(v.moon) || 0, f = moonPhase(v.moonFrom), r = 9.8, d, k, full;
+    if (!calm && f != null && sT < 1.6) { d = ((ph - f) % 1 + 1) % 1; ph = (f + d * sm(sT / 1.6)) % 1; }
+    k = cos(ph * TAU); full = (1 - k) / 2;                          // k: 1 new, -1 full
+    if (full > 0.3) { d = g.globalAlpha; g.globalCompositeOperation = 'lighter'; g.globalAlpha = d * (full - 0.3) * (calm ? 0.7 : 0.7 + 0.12 * sin(t * 1.3)); g.drawImage(S.warm, -16, -16, 32, 32); g.globalAlpha = d; g.globalCompositeOperation = 'source-over'; }
+    blit(g, S.art.moonDark);
+    if (k > 0.995) return;
+    g.save();
+    g.beginPath(); g.arc(0, 0, r, -PI / 2, PI / 2, ph >= 0.5);
+    g.ellipse(0, 0, Math.abs(k) * r, r, 0, PI / 2, -PI / 2, ph < 0.5 ? k > 0 : k < 0);
+    g.closePath(); g.clip(); blit(g, S.art.moonLit); g.restore();
+  }
+  function moonSprite(k, lit) {
+    var u = unitCanvas(28, 28, 14, 14, k), g = u.g, r = 9.8;
+    disc(g, 0, 0, r); g.fillStyle = lit ? radial(g, 0, 0, 1, r * 1.1, [0, '#fffbe6', 0.6, '#fbeec6', 1, '#d8bd7e'], -3, -3) : radial(g, 0, 0, 1, r, [0, '#34566f', 1, '#1d3648']); g.fill();
+    g.fillStyle = lit ? 'rgba(190,150,84,0.5)' : 'rgba(10,24,34,0.4)';
+    [[-3, -2.8, 2.3], [3.4, 0.8, 1.7], [-1.2, 4.7, 1.9], [3.8, -5.2, 1.1]].forEach(function (c) { disc(g, c[0], c[1], c[2]); g.fill(); });
+    if (!lit) {
+      disc(g, 0, 0, r); g.lineWidth = 0.7; g.strokeStyle = 'rgba(200,220,255,0.6)'; g.stroke();
+      g.fillStyle = 'rgba(220,232,255,0.9)'; [[-10.6, -6.2, 0.7], [11, 5.4, 0.6], [9.4, -8, 0.5], [-9.6, 8, 0.5]].forEach(function (c) { disc(g, c[0], c[1], c[2]); g.fill(); });
+    }
+    return u.c;
+  }
+  function artFor(S) {
+    var k = S.k;
+    return S.art || (S.art = { empty: emptySprite(k), cage: cageSprite(k), balance: balanceSprite(k), fusee: fuseeSprite(k), gong: gongSprite(k, false), gongLit: gongSprite(k, true),
+      hammer: hammerSprite(k), moonDark: moonSprite(k, false), moonLit: moonSprite(k, true), bezel: bezelSprite(k) });
+  }
+  function bezelSprite(k) {                                        // the bezel worn bright
+    var u = unitCanvas(36, 36, 18, 18, k), g = u.g;
+    g.beginPath(); g.arc(0, 0, SEAT, 0, TAU); g.arc(0, 0, WELL_R + 0.3, 0, TAU, true); g.fillStyle = turned(g, '#fff3c6', '#f0c264', '#d9a441'); g.fill();
+    g.lineWidth = 0.4; g.strokeStyle = '#3a2208'; disc(g, 0, 0, SEAT - 0.2); g.stroke();
+    return u.c;
+  }
+  /* what sits in one seat, round 0,0. Wearing in polishes the dull bezel bright, clockwise from the top */
+  function drawSlot(g, S, c, v, calm, t, sT) {
+    var ga = g.globalAlpha, w, a;
+    artFor(S);
+    if (!c) {
+      blit(g, S.art.empty);
+      if (v.spare) { disc(g, 0, 0, SEAT - 1.4); g.lineWidth = 1.1; g.strokeStyle = '#ffd98a'; g.globalAlpha = ga * (calm ? 0.6 : 0.65 + 0.3 * sin(t * 2)); g.stroke(); g.globalAlpha = ga; }
+      return;
+    }
+    w = clamp(num(c.wear, 1), 0, 1);
+    if (w >= 1) blit(g, S.art.bezel);
+    else if (w > 0.004) {
+      a = w * TAU - PI / 2;
+      g.save(); g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, SEAT + 1, -PI / 2, a); g.closePath(); g.clip(); blit(g, S.art.bezel); g.restore();
+    }
+    if (c.still) { calm = true; g.globalAlpha = ga * 0.45; }       // barred by a rule in force: it stops and dims
+    if (c.id === 'tourbillon') {
+      g.save(); g.rotate(calm ? 0.35 : 1.5 * sin(t * 9)); blit(g, S.art.balance); g.restore();
+      g.save(); g.rotate(calm ? 0 : t * TAU / 8); blit(g, S.art.cage); g.restore();
+    } else if (c.id === 'fusee') drawFusee(g, S, c, v, calm, sT);
+    else if (c.id === 'repeater') drawRepeater(g, S, v, calm, sT);
+    else if (c.id === 'moonphase') drawMoon(g, S, v, calm, t, sT);
+    g.globalAlpha = ga; g.lineCap = 'round';
   }
   function pipAt(k) { var a = PI / 2 + (1.5 - k) * 0.27; return [cos(a) * R_PIP, sin(a) * R_PIP]; }
 
@@ -318,8 +488,9 @@
     var u = unitCanvas(18, 112, 9, 92, k), g = u.g;
     function shape() {
       g.beginPath(); g.moveTo(0, -89.4); g.lineTo(1.15, -80); g.lineTo(1.25, -52);
-      g.quadraticCurveTo(1.3, -47.5, 4.8, -42.5); g.quadraticCurveTo(5.8, -37.5, 1.5, -32.5); g.lineTo(2, -4); g.lineTo(1.7, 10);
-      g.quadraticCurveTo(4.4, 13.5, 0, 18); g.quadraticCurveTo(-4.4, 13.5, -1.7, 10); g.lineTo(-2, -4); g.lineTo(-1.5, -32.5);
+      g.quadraticCurveTo(1.3, -47.5, 4.8, -42.5); g.quadraticCurveTo(5.8, -37.5, 1.5, -32.5); g.lineTo(2, -4); g.lineTo(1.7, 5);
+      g.quadraticCurveTo(3.8, 7.5, 0, 10.6); g.quadraticCurveTo(-3.8, 7.5, -1.7, 5);   // a short tail: it stays off the seats
+      g.lineTo(-2, -4); g.lineTo(-1.5, -32.5);
       g.quadraticCurveTo(-5.8, -37.5, -4.8, -42.5); g.quadraticCurveTo(-1.3, -47.5, -1.25, -52); g.lineTo(-1.15, -80); g.closePath();
       g.moveTo(0, -46.2); g.quadraticCurveTo(-3.1, -41.5, -2.7, -39); g.quadraticCurveTo(-1.8, -36.4, 0, -35.4); g.quadraticCurveTo(1.8, -36.4, 2.7, -39); g.quadraticCurveTo(3.1, -41.5, 0, -46.2); g.closePath();
     }
@@ -356,8 +527,8 @@
     medallion(g, i, x, y, st);
     numeral(g, i, INK[st]);
   }
-  function face(S, lit, next, moonOn, quarterOpen) {
-    var sub = next + '|' + (moonOn ? 1 : 0) + (quarterOpen ? 1 : 0), key = lit + '|' + sub, i, u, g;
+  function face(S, lit, next, seats, quarterOpen) {
+    var sub = next + '|' + seats + '|' + (quarterOpen ? 1 : 0), key = lit + '|' + sub, i, u, g;
     if (S.key === key) return S.face;
     if (S.sub === sub && S.n === lit - 1 && lit - 1 !== next) {      // one more lamp on the same face (the Strike scene counting)
       drawHour(S.g, S, lit - 1, MST.lit); S.n = lit; S.key = key;
@@ -370,7 +541,7 @@
     blit(g, p);
     for (i = 0; i < lit; i++) drawHour(g, S, i, MST.lit);
     if (next >= 0) drawHour(g, S, next, MST.next);
-    drawFittings(g, moonOn, quarterOpen);
+    drawFittings(g, seats, quarterOpen);
     S.key = key; S.sub = sub; S.n = lit;
     return S.face;
   }
@@ -399,21 +570,6 @@
     var p = num(typeof m === 'object' ? m.phase : m, null);
     return p == null ? null : ((p % 1) + 1) % 1;
   }
-  function drawMoon(g, ph, t) {
-    var r = MOON_R - 1.6, k = cos(ph * TAU), wax = ph < 0.5;       // k: 1 new, -1 full
-    g.fillStyle = 'rgba(200,220,255,0.75)';
-    disc(g, -7, MOON_Y - 5.6, 0.5); g.fill(); disc(g, 7.4, MOON_Y + 4.6, 0.45); g.fill(); disc(g, 6.4, MOON_Y - 6.4, 0.35); g.fill();
-    disc(g, 0, MOON_Y, r); g.fillStyle = '#22384f'; g.fill();      // earthshine
-    if (k > 0.995) return;
-    g.beginPath();
-    g.arc(0, MOON_Y, r, -PI / 2, PI / 2, !wax);
-    g.ellipse(0, MOON_Y, Math.abs(k) * r, r, 0, PI / 2, -PI / 2, wax ? k > 0 : k < 0);
-    g.closePath(); g.fillStyle = '#fbeec6'; g.fill();
-    g.save(); g.clip(); g.fillStyle = 'rgba(190,150,84,0.5)';
-    disc(g, -2.6, MOON_Y - 2.4, 1.9); g.fill(); disc(g, 2.9, MOON_Y + 0.6, 1.4); g.fill(); disc(g, -1, MOON_Y + 4, 1.6); g.fill(); disc(g, 3.2, MOON_Y - 4.6, 0.9); g.fill();
-    g.restore();
-  }
-
   /* ------------------------------------------------------------------ paint */
   function layout(w, h) { var R = min(w, h) / 2 * 100 / EXT; return { x: w / 2, y: h / 2, R: R }; }
 
@@ -424,7 +580,7 @@
     var S = setFor(clamp(Math.round(L.R * EXT / 50 * (scale || 1)), 40, MAXPX));
     var built = clamp(num(view.built, 12) | 0, 0, 12), hour = clamp(num(view.hour, 0) | 0, 0, 12);
     var lit = view.lit == null ? hour : clamp(view.lit | 0, 0, 12), next = hour < built ? hour : -1;
-    var calm = still(view), sT = num(view.swingT, 1e9), ph = moonPhase(view.moon), k, a, p;
+    var calm = still(view), sT = num(view.swingT, 1e9), slots = view.slots || [], k, a, p;
     var target = clamp(num(view.progress, 0), 0, 1), prog = target;
     if (sT < 0) sT = 1e9;
     if (!calm && view.progressFrom != null && sT < 1.1) {          // the hand is carried, then settles against its stop
@@ -437,7 +593,7 @@
     ctx.translate(L.x, L.y); ctx.scale(L.R / 100, L.R / 100);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     var ga = ctx.globalAlpha;
-    blit(ctx, face(S, lit, next, ph != null, !!view.quarterOpen));
+    blit(ctx, face(S, lit, next, min(3, slots.length), !!view.quarterOpen));
 
     /* the newest lit Hour breathes; the next one waits with a thin bright rim */
     if (!calm) {
@@ -450,11 +606,11 @@
       ctx.globalAlpha = ga * clamp(view.hotK, 0, 1); blit(ctx, litSprite(S, view.hot | 0)); ctx.globalAlpha = ga;
     }
 
-    /* moon */
-    if (ph != null) drawMoon(ctx, ph, t);
+    /* the Complications, one to a seat */
+    for (k = 0; k < slots.length && k < 3; k++) { ctx.save(); ctx.translate(SEATS[k][0], SEATS[k][1]); drawSlot(ctx, S, slots[k], view, calm, t, sT); ctx.restore(); }
 
     /* escape wheel (one tooth a swing) and the pendulum */
-    ctx.save(); ctx.rotate(calm ? 0 : sm(sT / 0.45) * TAU / 15); blit(ctx, S.wheel); ctx.restore();
+    ctx.save(); ctx.rotate(calm ? 0 : sm(sT / 0.45) * TAU / 15); ctx.scale(0.74, 0.74); blit(ctx, S.wheel); ctx.restore();
     ctx.save(); ctx.rotate(swingAngle(sT, t, calm)); blit(ctx, S.bob); ctx.restore();
 
     /* quarter pips */
@@ -498,8 +654,15 @@
     for (var i = 0, p, d; i < 12; i++) { p = hourAt(w, h, i); d = p.r * 1.2; if ((x - p.x) * (x - p.x) + (y - p.y) * (y - p.y) <= d * d) return i; }
     return -1;
   }
+  /* the open slot under a point, or -1: the nearest seat, with a finger's width round it. Never past the medallions' own ring */
+  var FINGER = 22;
+  function seatAt(w, h, i) { var L = layout(w, h), u = L.R / 100; return { x: L.x + SEATS[i][0] * u, y: L.y + SEATS[i][1] * u, r: max(SEAT * u, FINGER) }; }
+  function seatHit(w, h, x, y, n) {
+    for (var i = 0, best = -1, bd = 1e9, p, d; i < n && i < 3; i++) { p = seatAt(w, h, i); d = Math.hypot(x - p.x, y - p.y); if (d <= p.r && d < bd) { bd = d; best = i; } }
+    return best;
+  }
   /* frames a second worth painting: 60 while something moves, 30 for the idle sway, 0 when still (repaint on change) */
   function rate(view) { return still(view) ? 0 : (num(view && view.swingT, 1e9) < DAMP * 3 ? 60 : 30); }
 
-  I.dial = { paint: paint, symbol: symbol, hourAt: hourAt, hit: hit, rate: rate, layout: layout, drop: function () { SETS.length = 0; } };
+  I.dial = { paint: paint, symbol: symbol, hourAt: hourAt, hit: hit, seatAt: seatAt, seatHit: seatHit, rate: rate, layout: layout, drop: function () { SETS.length = 0; } };
 })(globalThis.IDOL = globalThis.IDOL || {});
