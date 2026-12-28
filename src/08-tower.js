@@ -1,6 +1,6 @@
 /* idol — the Clocktower (layer 4): tower wheels, swings, the twelve Hours, the Pendulum, Complications, Quarter Bells and
    Change Ringing. DOM-free, deterministic (no clocks, no Math.random). Every number is in I.BAL.TOWER. See CLOCKTOWER.md 4-6.
-   Exports I.tower. Registers the actions towerWheel, strike, compBuy, compMount, pendSet, pealStart, pealEnd.
+   Exports I.tower. Registers the actions towerWheel, strike, compBuy, compMount, compUp, pendSet, pealStart, pealEnd.
    05-layers calls T.swing (inside a real Awaken) and T.pendTry (every automation pass); 04-sim folds the tower's modifiers. */
 (function (I) {
   'use strict';
@@ -293,9 +293,10 @@
     return n;
   };
   T.mounted = function (s, id) { return T.open(s) && !!id && s.tower.slots.indexOf(id) >= 0; };
-  T.strength = function (s, id) {
-    var c = s.tower && s.tower.comps[id];
-    return W.WEAR_MIN + (1 - W.WEAR_MIN) * (c ? c.wear : 0);
+  /* how strongly it works: its wear, and `up` more for each level bought. lvl (optional): what it would be at that level */
+  T.strength = function (s, id, lvl) {
+    var c = s.tower && s.tower.comps[id], d = T.comp(id);
+    return (W.WEAR_MIN + (1 - W.WEAR_MIN) * (c ? c.wear : 0)) * (1 + (d ? d.up : 0) * (lvl === undefined ? (c ? c.lvl : 0) : lvl));
   };
   /* the Moonphase: mult = what it does to the coming swing (1 when not mounted), phase 0 new, 0.5 full */
   T.moon = function (s) {
@@ -331,6 +332,24 @@
     s.tower.comps[a.id].own = true;
     I.dirty(s);
     I.emit('buy', { k: 'compBuy', id: a.id, n: 1 });
+    return true;
+  };
+
+  /* one level of an owned Complication, mounted or not. Kept for good, like the Complication itself */
+  I.costs.compUp = function (s, a) {
+    var c = compState(s, a), l = c.own ? s.tower.comps[a.id].lvl : 0;
+    return c.own && l < W.COMP_UP_MAX ? { res: 'chimes', amt: BN.from(c.def.cost * Math.pow(W.COMP_UP_GROWTH, l)) } : null;
+  };
+  I.infos.compUp = function (s, a) {
+    var c = compState(s, a), max = c.own && s.tower.comps[a.id].lvl >= W.COMP_UP_MAX;
+    return { n: c.locked || !c.own || max ? 0 : 1, max: max, locked: c.locked || (c.own ? null : 'Not owned yet') };
+  };
+  I.actions.compUp = function (s, a) {
+    if (!I.can(s, a)) return false;
+    s.res.chimes = snap(s.res.chimes.sub(I.costOf(s, a).amt));
+    s.tower.comps[a.id].lvl++;
+    I.dirty(s);
+    I.emit('buy', { k: 'compUp', id: a.id, n: 1 });
     return true;
   };
 

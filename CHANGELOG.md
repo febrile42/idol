@@ -20,6 +20,7 @@
 - **Hour I, the Pendulum:** the tower can Awaken by itself, at one of three lengths.
 - **Hour II, the first Complication slot:** four mechanisms bought with Chimes. Swap them whenever you like; wear-in is
   never lost.
+- **Chimes upgrade the Complications you own,** up to five levels each and for good. The button says what the next level changes.
 - **Complications run on the dial:** each one is a small moving dial in the open centre, and its rim brightens as it wears in. Tap one
   to go to its slot.
 - **The wheels beside the dial turn like the Mechanism,** driven by the Idol: faster the higher it climbs and the nearer the swing. They no

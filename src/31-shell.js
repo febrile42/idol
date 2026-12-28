@@ -219,7 +219,7 @@
       var tb = BAL.TOWER || {}, cs = tb.COMPS || [];
       try {
         if (I.tower.hourAt(s)) for (i = 0; i < (tb.WHEELS || []).length; i++) can({ k: 'towerWheel', i: i, n: 1 }, 'tw:' + i);   // no Hour left to strike: nothing to point at
-        if (I.tower.slotsOpen(s) > 0) for (i = 0; i < cs.length; i++) can({ k: 'compBuy', id: cs[i].id }, 'co:' + cs[i].id);
+        if (I.tower.slotsOpen(s) > 0) for (i = 0; i < cs.length; i++) { can({ k: 'compBuy', id: cs[i].id }, 'co:' + cs[i].id); can({ k: 'compUp', id: cs[i].id }, 'cu:' + cs[i].id); }
       } catch (e5) { /* ignore */ }
       try { if (I.tower.canStrike(s)) out.strike = 1; } catch (e4) { /* ignore */ }
     }

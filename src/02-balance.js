@@ -343,14 +343,25 @@
     SLOT_HOURS: [2, 5, 10],
     WEAR_SECS: 1200,          // mounted play time to wear in fully; wear is never lost
     WEAR_MIN: 0.6,
+    /* Upgrades, bought with Chimes: level n -> n+1 costs cost x COMP_UP_GROWTH^n. Each level adds `up` to the strength of what it
+       does (descAt says it in words at full wear). The Tourbillon cannot do more than always: its levels make Overwind itself stronger
+       (COMP_UP_OW) and bring back Golden Cogs, which alone moved nothing (PACING.md) */
+    COMP_UP_MAX: 5,
+    COMP_UP_GROWTH: 2,
+    COMP_UP_OW: 0.25,         // Tourbillon: Overwind's multiplier, more per level
+    COMP_UP_GOLD: 0.4,        // Tourbillon: Golden Cogs come at this share of the usual rate, per level
     COMPS: [
-      { id: 'tourbillon', name: 'Tourbillon', cost: 15, desc: 'Overwind is always on.',                             drawback: 'Golden Cogs do not appear.',
-        eff: [['owShare', function (n) { return n; }], ['noGolden', function () { return 1; }]] },
-      { id: 'fusee',      name: 'Fusee',      cost: 25, desc: 'Each Awakening starts with Ticks carried from the last one, and swings sweep up to 15% wider.', drawback: '',
-        eff: [['carry', function (n) { return 0.4 * n; }], ['arc', function (n) { return 1 + 0.15 * n; }]] },
-      { id: 'repeater',   name: 'Repeater',   cost: 40, desc: 'Overhauls pay double Blueprints, and Awakens up to 50% more Sparks.', drawback: 'Rewinds pay half the Cogs.',
+      { id: 'tourbillon', name: 'Tourbillon', cost: 15, up: 0, desc: 'Overwind is always on.', descAt: function (n, l) { return 'Overwind is always on, and ' + Math.round(100 * B.TOWER.COMP_UP_OW * l) + '% stronger.'; }, drawback: 'Golden Cogs do not appear.',
+        eff: [['owShare', function (n) { return n; }], ['noGolden', function (n, s) { return compLvl(s, 'tourbillon') ? 0 : 1; }],
+              ['goldFreq', function (n, s) { var l = compLvl(s, 'tourbillon'); return l ? B.TOWER.COMP_UP_GOLD * l : 1; }],
+              ['owPow', function (n, s) { return 1 + B.TOWER.COMP_UP_OW * compLvl(s, 'tourbillon'); }]] },
+      { id: 'fusee',      name: 'Fusee',      cost: 25, up: 0.25, desc: 'Each Awakening starts with Ticks carried from the last one, and swings sweep up to 15% wider.', drawback: '',
+        descAt: function (n) { return 'Each Awakening starts with Ticks carried from the last one, and swings sweep up to ' + Math.round(15 * n) + '% wider.'; },
+        eff: [['carry', function (n) { return 0.4 * Math.min(1, n); }], ['arc', function (n) { return 1 + 0.15 * n; }]] },
+      { id: 'repeater',   name: 'Repeater',   cost: 40, up: 0.25, desc: 'Overhauls pay double Blueprints, and Awakens up to 50% more Sparks.', drawback: 'Rewinds pay half the Cogs.',
+        descAt: function (n) { return 'Overhauls pay up to ×' + (1 + n) + ' Blueprints, and Awakens up to ' + Math.round(50 * n) + '% more Sparks.'; },
         eff: [['blueprints', function (n) { return 1 + n; }], ['sparks', function (n) { return 1 + 0.5 * n; }], ['cogs', function () { return 0.5; }]] },
-      { id: 'moonphase',  name: 'Moonphase',  cost: 60, desc: 'Strokes wax and wane over 8 swings, never below ×1.',  drawback: '',
+      { id: 'moonphase',  name: 'Moonphase',  cost: 60, up: 0.25, desc: 'Strokes wax and wane over 8 swings, never below ×1.',  drawback: '',
         eff: [['strokes', function (n, s) { return moonMult(n, s.tower.moon); }]] }
     ],
     CARRY_CAP_E: 150,         // Fusee: Ticks carried = 10^(M.carry * log10 of the last Awakening's Ticks), never past 10^this
@@ -380,6 +391,7 @@
     ]
   };
   /* the Moonphase multiplier for the swing that follows `n` full swings (a narrow one counts as its width): 1 at the new moon, 1 + MOON_AMP * strength at the full */
+  function compLvl(s, id) { return s && s.tower ? s.tower.comps[id].lvl : 0; }
   function moonMult(strength, n) {
     return 1 + B.TOWER.MOON_AMP * strength * (1 - Math.cos(2 * Math.PI * (n % B.TOWER.MOON_SWINGS) / B.TOWER.MOON_SWINGS)) / 2;
   }

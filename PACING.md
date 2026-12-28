@@ -1509,6 +1509,22 @@ what the change is worth to a player who forgets them.
 
 From Lucid, Short, seeds 1 and 2: every Hour at the same minute as in the table above.
 
+### Chimes upgrade the Complications (`COMP_UP_*`)
+
+Short, minutes from Lucid to Hour IV, spending every spare Chime on the mounted Complication (`--no-up` for the control). Hours I to III do
+not move: there is no spare Chime before then.
+
+| bought | seed | no upgrades | upgrades | levels by the end |
+|---|---|---|---|---|
+| all four (default) | 1 | 189.9 | 189.9 | Moonphase 1, after the Strike |
+| Fusee only | 1 / 2 | 183.9 / 185.2 | 179.8 / 181.2 | 3 |
+| Repeater only | 1 | 193.9 | 190.9 | 2 |
+| Tourbillon only | 1 / 2 | 187.9 / 188.2 | 185.9 / 186.2 | 4 |
+
+At most 2% quicker, so the marks stay. The Tourbillon's levels first brought back only
+Golden Cogs: 42 more were caught and Hour IV did not move, so each level now makes Overwind stronger too. Levels bought
+after Hour IV will make Hours V and up quicker: count them when those marks are set.
+
 ### Misses and caveats
 
 - **A player who never finds Self** is over the targets by 25 to 35% from Hour II on (Hour IV at about 5.1 h).

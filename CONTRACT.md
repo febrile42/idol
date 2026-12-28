@@ -279,6 +279,7 @@ Each module registers handlers: `I.actions[k] = fn(s, a)`, `I.costs[k]`, `I.cans
 | `golden` | | endgame | tap the Golden Cog on screen |
 | `towerWheel` | `i, n` (1, 10, 'max'; default `s.buyMode`) | tower | buy tower wheel levels with Sparks; a count is all or nothing |
 | `strike` | | tower | strike the Hour: takes held Sparks, wheels, Strokes; pays Chimes |
+| `compUp` | `id` | tower | one level of an owned Complication, for Chimes, up to `COMP_UP_MAX`; kept for good (`tower.comps[id].lvl`) |
 | `compBuy` / `compMount` | `id` / `id, slot?` | tower | buy a Complication for good / mount it (free). `id: null` empties the slot; no slot: the first empty one; a mounted one moves and the one in its new slot takes the old |
 | `pendSet` | `on?, len?` | tower | the Pendulum. Switching it on also switches `auto.rewind` and `auto.overhaul` on |
 | `pealStart` / `pealEnd` | `changes: [id]` / | tower | start a Peal / ring out (both wipe like a Dream's entry and exit) |

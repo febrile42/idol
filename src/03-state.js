@@ -128,7 +128,7 @@
   /* the Clocktower (08-tower.js), closed until Lucid */
   I.newTower = function () {
     var W = B.TOWER, comps = {};
-    W.COMPS.forEach(function (c) { comps[c.id] = { own: false, wear: 0 }; });
+    W.COMPS.forEach(function (c) { comps[c.id] = { own: false, wear: 0, lvl: 0 }; });
     return {
       hour: 0, strokes: BN.ZERO, swings: 0, swingsTotal: 0,                             // hour: Hours struck. swings: since the last Strike
       wide: 0, moon: 0,                                                                 // wide: width of the swings since the last quarter. moon: the Moonphase's place, 0..MOON_SWINGS

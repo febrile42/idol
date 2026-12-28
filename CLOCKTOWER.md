@@ -55,6 +55,9 @@ Bought once with Chimes, then owned for good. Mount, unmount and swap freely.
 - **Fusee**: each Awaken starts with Ticks carried from the last one (a power of them, capped well under the limit).
 - **Repeater**: Overhauls pay double Blueprints; Rewinds pay half the Cogs.
 - **Moonphase**: strokes wax and wane over 8 swings, average clearly above 1, trough never below 1.
+- **Upgrades** (`compUp`): five levels each, bought with Chimes and kept for good. The first costs what the Complication did, each next one
+  twice the last. A level adds 25% to what it does; the Fusee's adds to its wider swings only, since what it carries is capped, and the
+  Tourbillon's makes Overwind 25% stronger and brings Golden Cogs back at 40% of the usual rate a level. All twenty cost 4,340 Chimes: they are what later Hours pay for.
 
 ### Hour III. Quarter Bells
 Every 4th swing counts x5. The next quarter is always visible as four pips. Swings count from the last Strike.

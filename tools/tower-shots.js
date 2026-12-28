@@ -22,6 +22,7 @@ const SCEN = {
   quarter:  { hour: 3, wheels: [18, 11, 6, 3, 1], strokes: 0.6, comp: 'fusee', wear: 0.2, swings: 3 },
   hour4:    { hour: 4, comp: 'fusee', own: ['tourbillon', 'repeater', 'moonphase'], wear: 1, pend: 'medium' },
   hour4sel: { hour: 4, comp: 'fusee', wear: 1, best: 820, pick: 3, scroll: '.tw-peal' },
+  ups:      { hour: 4, comp: 'tourbillon', own: ['fusee', 'repeater', 'moonphase'], wear: 1, lvl: { tourbillon: 1, fusee: 5, repeater: 1 }, scroll: '.tw-comps' },
   peal:     { hour: 4, comp: 'fusee', wear: 1, best: 620, peal: ['hand', 'fog', 'rust'], scroll: '.tw-peal' },
   big:      { hour: 3, wheels: [18, 11, 6, 3, 1], strokes: 0.6, swings: 3, huge: true },
   seats:    { hour: 2, wheels: [12, 7], strokes: 0.3 },
@@ -47,7 +48,7 @@ function seed(o) {
     const at = T.HOURS[t.hour] && T.HOURS[t.hour].at;
     if (at && o.strokes) t.strokes = BN.from(at).mul(o.strokes);
     if (t.hour) { s.tot.chimes = BN.from(200); s.res.chimes = BN.from(o.huge ? 12345678 : 37); }
-    (o.own || []).concat(o.comp || []).forEach(id => { t.comps[id] = { own: true, wear: o.wear || 0 }; });
+    (o.own || []).concat(o.comp || []).forEach(id => { t.comps[id] = { own: true, wear: o.wear || 0, lvl: (o.lvl || {})[id] || 0 }; });
     if (o.comp) t.slots[0] = o.comp;
     if (o.pend) { t.pend.on = true; t.pend.len = o.pend; }
     if (o.best) t.peal.best = o.best;
@@ -119,8 +120,9 @@ await p.waitForFunction(()=>!IDOL.fx.cinematicActive(),null,{timeout:20000});awa
 ok('Pendulum in view',await ev(()=>{const r=document.querySelector('.tw-pend').getBoundingClientRect();return r.top>300&&r.top<600}));
 await tap('.tw-pend .toggle');ok('pendulum on',await ev(()=>IDOL.S.tower.pend.on));await tap('.tw-seg button:nth-child(3)');ok('length long',await ev(()=>IDOL.S.tower.pend.len)==='long');
 await ev(()=>{const s=IDOL.S;s.tower.pend.on=false;s.tower.hour=4;s.res.chimes=IDOL.BN.from(500);IDOL.dirty(s);IDOL.ui.update(s)});
-for(let i=0;i<2;i++)await tap('.tw-comp .buy:not([hidden])');
+for(let i=1;i<3;i++)await tap('.tw-comp:nth-child('+i+') .buy:not([hidden])');
 ok('two owned',await ev(()=>Object.values(IDOL.S.tower.comps).filter(c=>c.own).length)===2);
+await tap('.tw-comp:nth-child(2) .buy:not([hidden])');ok('a second tap upgrades',await ev(()=>IDOL.S.tower.comps.fusee.lvl)===1);
 await tap('.tw-comp:nth-child(1) .tw-mount');const a=await ev(()=>IDOL.S.tower.slots[0]);await tap('.tw-comp:nth-child(2) .tw-mount');const c=await ev(()=>IDOL.S.tower.slots[0]);
 ok('one-tap swap',a&&c&&a!==c&&!(await g.visible('.modal')),[a,c]);await tap('.tw-comp:nth-child(2) .tw-mount');ok('remove',await ev(()=>IDOL.S.tower.slots[0])===null);
 /* the stage: a tap on the empty seat leads to the slot below; the installed wheels and the Idol turn, the rest stand still */

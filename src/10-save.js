@@ -94,7 +94,7 @@
     if (t.hour < W.PEND_HOUR) p.on = false;
     p.bestE = nonNeg(p.bestE, 0); p.bestT = clamp(nonNeg(p.bestT, 0), 0, s.time.awaken); p.run = nonNeg(p.run, 0);
     if (p.bestE > s.tot.ticksAwaken.l1p()) p.bestE = 0;
-    for (var id in t.comps) t.comps[id].wear = clamp(t.comps[id].wear, 0, 1);
+    for (var id in t.comps) { t.comps[id].wear = clamp(t.comps[id].wear, 0, 1); t.comps[id].lvl = t.comps[id].own ? int0(t.comps[id].lvl, W.COMP_UP_MAX) : 0; }
     W.SLOT_HOURS.forEach(function (h) { if (t.hour >= h) open++; });
     t.slots = t.slots.map(function (c, k) {
       if (k >= open || typeof c !== 'string' || !hasOwn(t.comps, c) || !t.comps[c].own || used[c]) return null;

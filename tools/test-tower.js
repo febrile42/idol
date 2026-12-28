@@ -66,6 +66,24 @@ section('numbers typed in descriptions follow the balance');
   ok(c('moonphase').desc.includes(W.MOON_SWINGS + ' swings'), 'Moonphase'); W.LENGTHS.filter(l => l.past).forEach(l => ok(l.desc.includes(l.past + ' zeros'), l.id)); eq(W.LENGTHS.map(l => l.secs).join(), '60,90,150', 'the lengths in words: a minute, a minute and a half, two and a half');
 }
 
+section('Chimes upgrade the Complications');
+{
+  let s = lucid(2); s.res.chimes = BN.from(1e6); const up = id => I.act(s, { k: 'compUp', id });
+  ok(!up('repeater') && I.info(s, { k: 'compUp', id: 'repeater' }).locked, 'not before it is owned'); ok(!up('nope'), 'nonsense refused');
+  IDS.forEach(id => own(s, id, 1)); s.tower.slots[0] = 'repeater'; I.dirty(s);
+  const bp0 = I.mods(s).blueprints, before = s.res.chimes; ok(up('repeater'), 'bought'); near(before.sub(s.res.chimes), T.comp('repeater').cost, 'the first level costs what the Complication did');
+  near(I.mods(s).blueprints.div(bp0), 2.25 / 2, 'Blueprints x2 -> x2.25'); near(T.strength(s, 'repeater'), 1.25, 'strength 125%');
+  eq(I.costOf(s, { k: 'compUp', id: 'repeater' }).amt.toNumber(), T.comp('repeater').cost * W.COMP_UP_GROWTH, 'the next costs twice as much');
+  while (up('repeater')); eq(s.tower.comps.repeater.lvl, W.COMP_UP_MAX, 'up to the last level'); ok(I.info(s, { k: 'compUp', id: 'repeater' }).max && I.costOf(s, { k: 'compUp', id: 'repeater' }) === null, 'then no more');
+  while (up('fusee')); s.tower.slots[0] = 'fusee'; I.dirty(s); near(I.mods(s).carry, 0.4, 'the Fusee never carries more'); near(I.mods(s).arc, 1 + 0.15 * 2.25, 'but sweeps wider');
+  s.tower.slots[0] = 'tourbillon'; I.dirty(s); ok(I.mods(s).noGolden, 'the Tourbillon stops Golden Cogs'); const g0 = I.mods(s).goldFreq; const p0 = I.mods(s).owPow; up('tourbillon'); near(I.mods(s).owPow / p0, 1 + W.COMP_UP_OW, 'a level makes Overwind stronger');
+  ok(!I.mods(s).noGolden && I.mods(s).owShare === 1, 'one level brings them back, and Overwind stays whole'); near(I.mods(s).goldFreq / g0, W.COMP_UP_GOLD, 'at that share of the usual rate');
+  const lv = JSON.stringify(s.tower.comps); s.tower.strokes = BN.from(W.HOURS[2].at).mul(2); I.dirty(s); ok(I.act(s, { k: 'strike' }), 'struck'); eq(JSON.stringify(s.tower.comps), lv, 'a Strike keeps them');
+  eq(JSON.stringify(I.save.parse(I.save.serialize(s)).tower.comps), lv, 'and so does a save');
+  const o = JSON.parse(I.save.serialize(s)); IDS.forEach(id => delete o.tower.comps[id].lvl); ok(IDS.every(id => I.save.parse(JSON.stringify(o)).tower.comps[id].lvl === 0), 'a save from before upgrades starts at level 0');
+  s = lucid(2); own(s, 'fusee'); s.res.chimes = BN.from(T.comp('fusee').cost - 1); ok(!I.act(s, { k: 'compUp', id: 'fusee' }), 'not without the Chimes');
+}
+
 section('a climb that runs itself is quiet');
 {
   const s = lucid(1); s.auto.overhaul.on = false; ok(!T.quiet(s), 'by hand: full scenes'); I.act(s, { k: 'pendSet', on: true }); ok(T.quiet(s), 'with the Pendulum on');
@@ -77,7 +95,7 @@ section('closed before Lucid');
   const s = ready(lucid(0), 0); s.lucid = false; s.tower.wheels[0].lvl = 5; I.dirty(s);
   ok(!T.open(s), 'closed');
   const before = JSON.stringify(s.tower);
-  ['towerWheel', 'strike', 'compBuy', 'compMount', 'pendSet', 'pealStart', 'pealEnd'].forEach(k => {
+  ['towerWheel', 'strike', 'compBuy', 'compUp', 'compMount', 'pendSet', 'pealStart', 'pealEnd'].forEach(k => {
     const a = { k, i: 0, n: 1, id: 'fusee', on: true, changes: ['teeth', 'small'] };
     s.res.sparks = s.res.chimes = BN.from(1e9);
     ok(!I.can(s, a) && !I.act(s, a) && !!I.info(s, a).locked, k + ' refused before Lucid');
@@ -397,9 +415,9 @@ section('saves');
   /* hostile */
   const bad = (t, more) => I.save.parse(JSON.stringify(Object.assign(JSON.parse(I.save.serialize(lucid(0))), { tower: t }, more)));
   let h = bad({ hour: 99, wide: 1e9, moon: -3, strokes: 'NaN', swings: -4, swingsTotal: 1e99, wheels: [{ lvl: -3, mult: '0:0' }, null, 'x', { lvl: 2.7, mult: { m: 1, e: 1e400 } }], pend: { on: true, len: '__proto__', bestE: 1e300, bestT: 1e300, run: -1 },
-    comps: { fusee: { own: true, wear: 77 }, moonphase: { own: 'yes', wear: -1 }, evil: { own: true, wear: 1 } }, slots: ['fusee', 'fusee', { x: 1 }, 'evil'], lastE: -1, peal: { active: ['teeth', 'teeth', 'constructor', 5], best: 'x' } });
+    comps: { fusee: { own: true, wear: 77, lvl: 99.5 }, moonphase: { own: 'yes', wear: -1, lvl: 3 }, evil: { own: true, wear: 1 } }, slots: ['fusee', 'fusee', { x: 1 }, 'evil'], lastE: -1, peal: { active: ['teeth', 'teeth', 'constructor', 5], best: 'x' } });
   let t = h.tower; eq(t.hour, W.HOURS_BUILT, 'hour clamped to what is built'); ok(t.strokes.isZero() && t.wide === 0 && t.moon >= 0 && t.moon < W.MOON_SWINGS && t.swings === 0 && t.swingsTotal <= 1e15, 'counts sane'); ok(t.wheels.length === 5 && t.wheels.every(w => w.lvl >= 0 && w.lvl === Math.floor(w.lvl) && w.mult.gte(1)), 'wheels whole');
-  eq(t.pend.len, 'short', 'unknown length'); ok(t.pend.bestE === 0 && t.pend.bestT <= h.time.awaken && t.pend.run === 0, 'stall marks'); eq(JSON.stringify(t.comps.fusee) + JSON.stringify(t.comps.moonphase), '{"own":true,"wear":1}{"own":false,"wear":0}', 'wear and ownership'); ok(!('evil' in t.comps), 'unknown Complication dropped');
+  eq(t.pend.len, 'short', 'unknown length'); ok(t.pend.bestE === 0 && t.pend.bestT <= h.time.awaken && t.pend.run === 0, 'stall marks'); eq(JSON.stringify(t.comps.fusee) + JSON.stringify(t.comps.moonphase), '{"own":true,"wear":1,"lvl":5}{"own":false,"wear":0,"lvl":0}', 'wear and ownership'); ok(!('evil' in t.comps), 'unknown Complication dropped');
   eq(JSON.stringify(t.slots), '["fusee",null,null]', 'only open slots, owned, once each'); eq(t.peal.active, null, 'one real change is no Peal'); eq(t.peal.best, 0, 'best');
   I.sim.advance(h, 5); I.act(h, { k: 'pendSet', on: true }); ok(L.nextGoal(h), 'and it plays');
   [null, 5, [], 'x', { slots: 'x', peal: 7, comps: [], wheels: {}, pend: null }].forEach(v => { h = bad(v); eq(JSON.stringify(h.tower), JSON.stringify(I.newTower()), 'tower: ' + JSON.stringify(v)); });

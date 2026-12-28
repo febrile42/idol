@@ -492,7 +492,7 @@
         para(function () { return 'Different gifts stack; the same gift tapped again restarts its clock. The wait counts only while you are playing, and a cog you miss starts the next wait.'; }),
         para(function () {
           if (!(M.owShare > 0)) return SKIP;
-          return 'Right now the Tourbillon is mounted: ' + RPCT(M.owShare) + ' of Overwind\'s push is on all the time, and no Golden Cog appears while it stays mounted.';
+          return 'Right now the Tourbillon is mounted: ' + RPCT(M.owShare) + ' of Overwind\'s push is on all the time, and ' + (M.noGolden ? 'no Golden Cog appears' : 'Golden Cogs come at ' + RPCT(TB.COMP_UP_GOLD * s.tower.comps.tourbillon.lvl) + ' of the usual rate') + ' while it stays mounted.';
         }),
         powerNote(s),
         now([
@@ -1364,7 +1364,8 @@
         head('Chimes'),
         para(function () {
           return 'A Strike pays Chimes: the Hour\'s base × (your Strokes ÷ the mark) to the power ' + F(TB.OVERSHOOT_POW) +
-            (struck(s, TB.PEAL_HOUR) ? ' × your Peal bonus' : '') + ', rounded down. Going past the mark adds a little.';
+            (struck(s, TB.PEAL_HOUR) ? ' × your Peal bonus' : '') + ', rounded down. Going past the mark adds a little.' +
+            (struck(s, TB.SLOT_HOURS[0]) ? ' They buy Complications, and then upgrades for them.' : '');
         }),
         para(function () { return building() || SKIP; }),
         list(function () {
@@ -1448,17 +1449,21 @@
       var T = TW();
       return [
         para(function () {
-          return 'A Complication is a mechanism you mount in a slot, to change how the whole game runs. Buy each once with Chimes and it is yours for good.';
+          return 'A Complication is a mechanism you mount in a slot, to change how the whole game runs. Buy each once with Chimes and it is yours for good. After that, Chimes upgrade it, up to level ' + TB.COMP_UP_MAX + '.';
         }),
-        para(function () { return 'Mount, take out and swap whenever you like. It costs nothing, there is no wait, and nothing resets.'; }),
+        para(function () { return 'Mount, take out and swap whenever you like, for free. Nothing resets.'; }),
         para(function () {
           return 'Wear-in: a Complication wears in while it is mounted, fully after ' + DUR(TB.WEAR_SECS) + ' of play. Its strength goes from ' + RPCT(TB.WEAR_MIN) +
-            ' new to ' + RPCT(1) + ' worn in. Wear is never lost, also while it is out of the slot. A drawback is the same at any wear.';
+            ' new to ' + RPCT(1) + ' worn in, and wear is never lost. A drawback is the same at any wear.';
+        }),
+        para(function () {
+          return 'Each upgrade adds ' + RPCT(compDef('repeater').up) + ' to what it does, for good, and costs ' + X(TB.COMP_UP_GROWTH) + ' the last. The ' + compDef('tourbillon').name +
+            ' makes Overwind ' + RPCT(TB.COMP_UP_OW) + ' stronger and brings back Golden Cogs, ' + RPCT(TB.COMP_UP_GOLD) + ' of the usual rate a level.';
         }),
         list(function () {
           return TB.COMPS.map(function (c) { return c.name + ' (' + chimesText(c.cost) + '): ' + c.desc + (c.drawback ? ' ' + c.drawback : ''); });
         }),
-        head('At full strength'),
+        head('Worn in, before upgrades'),
         list(function () {
           var tour = compDef('tourbillon'), fus = compDef('fusee'), rep = compDef('repeater'), moon = compDef('moonphase');
           return [
@@ -1479,7 +1484,7 @@
           return [c.name, function () {
             var st = s.tower.comps[c.id];
             if (!st || !st.own) return 'not bought: ' + chimesText(c.cost);
-            var worn = 'worn in ' + PCT(st.wear) + ', strength ' + PCT(T.strength(s, c.id));
+            var worn = (st.lvl ? 'level ' + st.lvl + ', ' : '') + 'worn in ' + PCT(st.wear) + ', strength ' + PCT(T.strength(s, c.id));
             return (T.mounted(s, c.id) ? 'mounted, ' : 'not mounted, ') + worn + compNow(c, T.strength(s, c.id), s);
           }];
         })).concat([

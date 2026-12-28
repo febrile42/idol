@@ -53,6 +53,7 @@ function parseArgs(argv) {
       case '--aw': o.aw = +val(); break;
       case '--no-mind': o.noMind = true; break;
       case '--comp': o.comp = val(); break;
+      case '--no-up': o.noUp = true; break;
       case '--lazy': o.lazy = +val(); break;
       case '--dump': o.dump = +val(); break;                   // print the main train every N simulated seconds                     // one-line milestone summary at the end
       case '-h': case '--help': o.help = true; break;
@@ -1221,6 +1222,8 @@ function towerComps() {
     if (!can({ k: 'compBuy', id: id })) break;                          // in order: save up for the next one
     if (act({ k: 'compBuy', id: id })) act({ k: 'compMount', id: id, slot: 0 });
   }
+  /* then upgrades: the mounted one first, so a Complication still wanted always comes before them */
+  if (!OPT.noUp && want.every(id => s.tower.comps[id].own) && s.tower.slots[0]) while (act({ k: 'compUp', id: s.tower.slots[0] })) TW.ups = (TW.ups || 0) + 1;
   if (OPT.comp === 'swap' && s.time.played - TW.swapT >= 600) {         // the player who tries everything
     const own = all.filter(id => s.tower.comps[id].own), at = own.indexOf(s.tower.slots[0]);
     TW.swapT = s.time.played;
@@ -1283,7 +1286,7 @@ function towerReport() {
   put('TOWER seed ' + OPT.seed + ' len ' + OPT.len + ' aw ' + OPT.aw + ' comp ' + (OPT.comp || 'all') + (OPT.lazy ? ' lazy ' + OPT.lazy : '') + ' | first wheel ' + m(first && first[0]) + ' hand>10% ' + m(TW.hand) + ' | ' +
     TW.strikes.map(x => 'H' + x.h + ' ' + m(x.t) + ' (' + x.sw + ' sw, ' + x.wheels + ', E' + Math.round(x.e) + ', +' + x.pay + ')').join(' ') +
     ' | longest wait first hour ' + gap(3600) + ', all ' + gap(1e12) + ' | end ' + m(end) + ' hour ' + s.tower.hour + ' strokes ' + fmtN(s.tower.strokes) + ' swings ' + s.tower.swingsTotal +
-    ' mounted ' + (s.tower.slots[0] || '-') + (TW.peal ? ' | Peal score ' + Math.round(TW.peal.score) + ' at 1e' + Math.round(TW.peal.e) + ', bonus x' + r2(TW.peal.bonus) : ''));
+    ' mounted ' + (s.tower.slots[0] || '-') + ' up ' + B.TOWER.COMPS.map(c => s.tower.comps[c.id].lvl).join('/') + ' chimes ' + s.res.chimes.toNumber() + (TW.peal ? ' | Peal score ' + Math.round(TW.peal.score) + ' at 1e' + Math.round(TW.peal.e) + ', bonus x' + r2(TW.peal.bonus) : ''));
 }
 
 /* ---------------------------------------------------------------- run loop */

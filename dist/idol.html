@@ -5731,14 +5731,25 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     SLOT_HOURS: [2, 5, 10],
     WEAR_SECS: 1200,          // mounted play time to wear in fully; wear is never lost
     WEAR_MIN: 0.6,
+    /* Upgrades, bought with Chimes: level n -> n+1 costs cost x COMP_UP_GROWTH^n. Each level adds `up` to the strength of what it
+       does (descAt says it in words at full wear). The Tourbillon cannot do more than always: its levels make Overwind itself stronger
+       (COMP_UP_OW) and bring back Golden Cogs, which alone moved nothing (PACING.md) */
+    COMP_UP_MAX: 5,
+    COMP_UP_GROWTH: 2,
+    COMP_UP_OW: 0.25,         // Tourbillon: Overwind's multiplier, more per level
+    COMP_UP_GOLD: 0.4,        // Tourbillon: Golden Cogs come at this share of the usual rate, per level
     COMPS: [
-      { id: 'tourbillon', name: 'Tourbillon', cost: 15, desc: 'Overwind is always on.',                             drawback: 'Golden Cogs do not appear.',
-        eff: [['owShare', function (n) { return n; }], ['noGolden', function () { return 1; }]] },
-      { id: 'fusee',      name: 'Fusee',      cost: 25, desc: 'Each Awakening starts with Ticks carried from the last one, and swings sweep up to 15% wider.', drawback: '',
-        eff: [['carry', function (n) { return 0.4 * n; }], ['arc', function (n) { return 1 + 0.15 * n; }]] },
-      { id: 'repeater',   name: 'Repeater',   cost: 40, desc: 'Overhauls pay double Blueprints, and Awakens up to 50% more Sparks.', drawback: 'Rewinds pay half the Cogs.',
+      { id: 'tourbillon', name: 'Tourbillon', cost: 15, up: 0, desc: 'Overwind is always on.', descAt: function (n, l) { return 'Overwind is always on, and ' + Math.round(100 * B.TOWER.COMP_UP_OW * l) + '% stronger.'; }, drawback: 'Golden Cogs do not appear.',
+        eff: [['owShare', function (n) { return n; }], ['noGolden', function (n, s) { return compLvl(s, 'tourbillon') ? 0 : 1; }],
+              ['goldFreq', function (n, s) { var l = compLvl(s, 'tourbillon'); return l ? B.TOWER.COMP_UP_GOLD * l : 1; }],
+              ['owPow', function (n, s) { return 1 + B.TOWER.COMP_UP_OW * compLvl(s, 'tourbillon'); }]] },
+      { id: 'fusee',      name: 'Fusee',      cost: 25, up: 0.25, desc: 'Each Awakening starts with Ticks carried from the last one, and swings sweep up to 15% wider.', drawback: '',
+        descAt: function (n) { return 'Each Awakening starts with Ticks carried from the last one, and swings sweep up to ' + Math.round(15 * n) + '% wider.'; },
+        eff: [['carry', function (n) { return 0.4 * Math.min(1, n); }], ['arc', function (n) { return 1 + 0.15 * n; }]] },
+      { id: 'repeater',   name: 'Repeater',   cost: 40, up: 0.25, desc: 'Overhauls pay double Blueprints, and Awakens up to 50% more Sparks.', drawback: 'Rewinds pay half the Cogs.',
+        descAt: function (n) { return 'Overhauls pay up to ×' + (1 + n) + ' Blueprints, and Awakens up to ' + Math.round(50 * n) + '% more Sparks.'; },
         eff: [['blueprints', function (n) { return 1 + n; }], ['sparks', function (n) { return 1 + 0.5 * n; }], ['cogs', function () { return 0.5; }]] },
-      { id: 'moonphase',  name: 'Moonphase',  cost: 60, desc: 'Strokes wax and wane over 8 swings, never below ×1.',  drawback: '',
+      { id: 'moonphase',  name: 'Moonphase',  cost: 60, up: 0.25, desc: 'Strokes wax and wane over 8 swings, never below ×1.',  drawback: '',
         eff: [['strokes', function (n, s) { return moonMult(n, s.tower.moon); }]] }
     ],
     CARRY_CAP_E: 150,         // Fusee: Ticks carried = 10^(M.carry * log10 of the last Awakening's Ticks), never past 10^this
@@ -5768,6 +5779,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     ]
   };
   /* the Moonphase multiplier for the swing that follows `n` full swings (a narrow one counts as its width): 1 at the new moon, 1 + MOON_AMP * strength at the full */
+  function compLvl(s, id) { return s && s.tower ? s.tower.comps[id].lvl : 0; }
   function moonMult(strength, n) {
     return 1 + B.TOWER.MOON_AMP * strength * (1 - Math.cos(2 * Math.PI * (n % B.TOWER.MOON_SWINGS) / B.TOWER.MOON_SWINGS)) / 2;
   }
@@ -5947,7 +5959,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
   /* the Clocktower (08-tower.js), closed until Lucid */
   I.newTower = function () {
     var W = B.TOWER, comps = {};
-    W.COMPS.forEach(function (c) { comps[c.id] = { own: false, wear: 0 }; });
+    W.COMPS.forEach(function (c) { comps[c.id] = { own: false, wear: 0, lvl: 0 }; });
     return {
       hour: 0, strokes: BN.ZERO, swings: 0, swingsTotal: 0,                             // hour: Hours struck. swings: since the last Strike
       wide: 0, moon: 0,                                                                 // wide: width of the swings since the last quarter. moon: the Moonphase's place, 0..MOON_SWINGS
@@ -8687,7 +8699,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
 /* 08-tower.js */
 /* idol — the Clocktower (layer 4): tower wheels, swings, the twelve Hours, the Pendulum, Complications, Quarter Bells and
    Change Ringing. DOM-free, deterministic (no clocks, no Math.random). Every number is in I.BAL.TOWER. See CLOCKTOWER.md 4-6.
-   Exports I.tower. Registers the actions towerWheel, strike, compBuy, compMount, pendSet, pealStart, pealEnd.
+   Exports I.tower. Registers the actions towerWheel, strike, compBuy, compMount, compUp, pendSet, pealStart, pealEnd.
    05-layers calls T.swing (inside a real Awaken) and T.pendTry (every automation pass); 04-sim folds the tower's modifiers. */
 (function (I) {
   'use strict';
@@ -8980,9 +8992,10 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     return n;
   };
   T.mounted = function (s, id) { return T.open(s) && !!id && s.tower.slots.indexOf(id) >= 0; };
-  T.strength = function (s, id) {
-    var c = s.tower && s.tower.comps[id];
-    return W.WEAR_MIN + (1 - W.WEAR_MIN) * (c ? c.wear : 0);
+  /* how strongly it works: its wear, and `up` more for each level bought. lvl (optional): what it would be at that level */
+  T.strength = function (s, id, lvl) {
+    var c = s.tower && s.tower.comps[id], d = T.comp(id);
+    return (W.WEAR_MIN + (1 - W.WEAR_MIN) * (c ? c.wear : 0)) * (1 + (d ? d.up : 0) * (lvl === undefined ? (c ? c.lvl : 0) : lvl));
   };
   /* the Moonphase: mult = what it does to the coming swing (1 when not mounted), phase 0 new, 0.5 full */
   T.moon = function (s) {
@@ -9018,6 +9031,24 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     s.tower.comps[a.id].own = true;
     I.dirty(s);
     I.emit('buy', { k: 'compBuy', id: a.id, n: 1 });
+    return true;
+  };
+
+  /* one level of an owned Complication, mounted or not. Kept for good, like the Complication itself */
+  I.costs.compUp = function (s, a) {
+    var c = compState(s, a), l = c.own ? s.tower.comps[a.id].lvl : 0;
+    return c.own && l < W.COMP_UP_MAX ? { res: 'chimes', amt: BN.from(c.def.cost * Math.pow(W.COMP_UP_GROWTH, l)) } : null;
+  };
+  I.infos.compUp = function (s, a) {
+    var c = compState(s, a), max = c.own && s.tower.comps[a.id].lvl >= W.COMP_UP_MAX;
+    return { n: c.locked || !c.own || max ? 0 : 1, max: max, locked: c.locked || (c.own ? null : 'Not owned yet') };
+  };
+  I.actions.compUp = function (s, a) {
+    if (!I.can(s, a)) return false;
+    s.res.chimes = snap(s.res.chimes.sub(I.costOf(s, a).amt));
+    s.tower.comps[a.id].lvl++;
+    I.dirty(s);
+    I.emit('buy', { k: 'compUp', id: a.id, n: 1 });
     return true;
   };
 
@@ -9251,7 +9282,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     if (t.hour < W.PEND_HOUR) p.on = false;
     p.bestE = nonNeg(p.bestE, 0); p.bestT = clamp(nonNeg(p.bestT, 0), 0, s.time.awaken); p.run = nonNeg(p.run, 0);
     if (p.bestE > s.tot.ticksAwaken.l1p()) p.bestE = 0;
-    for (var id in t.comps) t.comps[id].wear = clamp(t.comps[id].wear, 0, 1);
+    for (var id in t.comps) { t.comps[id].wear = clamp(t.comps[id].wear, 0, 1); t.comps[id].lvl = t.comps[id].own ? int0(t.comps[id].lvl, W.COMP_UP_MAX) : 0; }
     W.SLOT_HOURS.forEach(function (h) { if (t.hour >= h) open++; });
     t.slots = t.slots.map(function (c, k) {
       if (k >= open || typeof c !== 'string' || !hasOwn(t.comps, c) || !t.comps[c].own || used[c]) return null;
@@ -16482,7 +16513,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
       var tb = BAL.TOWER || {}, cs = tb.COMPS || [];
       try {
         if (I.tower.hourAt(s)) for (i = 0; i < (tb.WHEELS || []).length; i++) can({ k: 'towerWheel', i: i, n: 1 }, 'tw:' + i);   // no Hour left to strike: nothing to point at
-        if (I.tower.slotsOpen(s) > 0) for (i = 0; i < cs.length; i++) can({ k: 'compBuy', id: cs[i].id }, 'co:' + cs[i].id);
+        if (I.tower.slotsOpen(s) > 0) for (i = 0; i < cs.length; i++) { can({ k: 'compBuy', id: cs[i].id }, 'co:' + cs[i].id); can({ k: 'compUp', id: cs[i].id }, 'cu:' + cs[i].id); }
       } catch (e5) { /* ignore */ }
       try { if (I.tower.canStrike(s)) out.strike = 1; } catch (e4) { /* ignore */ }
     }
@@ -24100,7 +24131,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     v.quarterNext = !!q.next;
     /* the Complications, as they sit in their slots. The Tourbillon stops where a rule bars Overwind */
     v.slots = s.tower.slots.slice(0, I.tower.slotsOpen(s)).map(function (id) {
-      return id ? { id: id, wear: s.tower.comps[id].wear, strength: I.tower.strength(s, id), still: id === 'tourbillon' && !!I.mods(s).noOverwind } : null;
+      return id ? { id: id, wear: s.tower.comps[id].wear, strength: Math.min(1, I.tower.strength(s, id)), still: id === 'tourbillon' && !!I.mods(s).noOverwind } : null;
     });
     v.spare = (T.COMPS || []).some(function (d) { return s.tower.comps[d.id].own && s.tower.slots.indexOf(d.id) < 0; });
     v.moon = { phase: I.tower.moon(s).phase };
@@ -24304,19 +24335,34 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
       var c = list.appendChild(el('article', 'card tw-comp'));
       var row = c.appendChild(el('div', 'tw-row')), t = row.appendChild(el('div', 'grow'));
       t.appendChild(el('b', 'tw-name', def.name));
-      t.appendChild(el('p', 'tw-desc', def.desc));
-      if (def.drawback) t.appendChild(el('p', 'tw-desc tw-back', def.drawback));
-      var o = { c: c, def: def };
+      var o = { c: c, def: def, name: t.firstChild };
+      o.desc = t.appendChild(el('p', 'tw-desc', def.desc));
+      if (def.drawback) o.back = t.appendChild(el('p', 'tw-desc tw-back', def.drawback));
       o.mount = row.appendChild(btn('btn tw-mount', 'Mount', function () { onMount(def.id); }));
       o.wear = c.appendChild(el('div', 'tw-wear'));
       o.wear.innerHTML = '<div class="progress"><i></i></div><span class="num"></span>';
       o.bar = o.wear.querySelector('i'); o.pct = o.wear.querySelector('span');
       o.buy = c.appendChild(ui.buyButton({ action: { k: 'compBuy', id: def.id }, title: 'Build the ' + def.name, desc: 'Yours for good once built', showPct: false }));
+      o.up = c.appendChild(ui.buyButton({ action: { k: 'compUp', id: def.id }, showPct: false,
+        title: function (s) { var l = s.tower.comps[def.id].lvl; return l < T.COMP_UP_MAX ? 'Upgrade to Lv ' + (l + 1) : 'Fully upgraded'; },
+        desc: function (s) { return upText(s, def); } }));
       return o;
     });
-    sec.appendChild(el('p', 'tw-note', 'Swap whenever you like, at no cost. A Complication wears in while mounted and never loses it.'));
+    sec.appendChild(el('p', 'tw-note', 'Swap whenever you like, at no cost. Wear and upgrades are never lost.'));
     return sec;
   }
+  /* what the next level changes, at the wear it has: now -> then (only now, at the last level) */
+  function upText(s, def) {
+    var l = s.tower.comps[def.id].lvl, last = l >= T.COMP_UP_MAX, a = I.tower.strength(s, def.id), b = I.tower.strength(s, def.id, l + 1);
+    function arrow(x, y) { return last ? x : x + ' → ' + y; }
+    function eff(key) { var f; def.eff.forEach(function (e) { if (e[0] === key) f = e[1]; }); return arrow('×' + fmt(f(a, s)), '×' + fmt(f(b, s))); }
+    if (def.id === 'tourbillon') return 'Overwind ' + arrow('+' + owMore(l), '+' + owMore(l + 1)) + ', Golden Cogs ' + arrow(goldShare(l), goldShare(l + 1));
+    if (def.id === 'fusee') return 'Swings ' + eff('arc') + ' as wide';
+    if (def.id === 'repeater') return 'Blueprints ' + eff('blueprints') + ', Sparks ' + eff('sparks');
+    return 'Full moon: Strokes ' + arrow('×' + fmt(1 + T.MOON_AMP * a), '×' + fmt(1 + T.MOON_AMP * b));
+  }
+  function owMore(l) { return Math.round(T.COMP_UP_OW * l * 100) + '%'; }
+  function goldShare(l) { return Math.round(T.COMP_UP_GOLD * l * 100) + '%'; }
   /* one tap to swap with one slot open, two with more: a free slot is used first, else the slot last chosen */
   function onMount(id) {
     var s = I.S, sl = s.tower.slots, open = I.tower.slotsOpen(s), at = sl.indexOf(id), i;
@@ -24463,9 +24509,13 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     });
     P.comps.forEach(function (o) {
       var st = s.tower.comps[o.def.id], own = !!(st && st.own), on = sl.indexOf(o.def.id) >= 0;
-      setHidden(o.buy, own); setHidden(o.mount, !own); setHidden(o.wear, !own);
+      setHidden(o.buy, own); setHidden(o.mount, !own); setHidden(o.wear, !own); setHidden(o.up, !own);
       setCls(o.c, 'is-on', on);
       if (!own) { o.buy.update(s); return; }
+      o.up.update(s);
+      setText(o.name, o.def.name + (st.lvl ? ' · Lv ' + st.lvl : ''));
+      setText(o.desc, st.lvl && o.def.descAt ? o.def.descAt(1 + o.def.up * st.lvl, st.lvl) : o.def.desc);
+      if (o.def.id === 'tourbillon') setText(o.back, st.lvl ? 'Golden Cogs come at ' + goldShare(st.lvl) + ' of the usual rate.' : o.def.drawback);
       setText(o.mount, on ? 'Remove' : 'Mount'); setCls(o.mount, 'ghost', on);
       var str = I.tower.strength(s, o.def.id);
       setVar(o.bar, '--p', (Math.round((st.wear || 0) * 1000) / 10) + '%');
@@ -26016,7 +26066,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
         para(function () { return 'Different gifts stack; the same gift tapped again restarts its clock. The wait counts only while you are playing, and a cog you miss starts the next wait.'; }),
         para(function () {
           if (!(M.owShare > 0)) return SKIP;
-          return 'Right now the Tourbillon is mounted: ' + RPCT(M.owShare) + ' of Overwind\'s push is on all the time, and no Golden Cog appears while it stays mounted.';
+          return 'Right now the Tourbillon is mounted: ' + RPCT(M.owShare) + ' of Overwind\'s push is on all the time, and ' + (M.noGolden ? 'no Golden Cog appears' : 'Golden Cogs come at ' + RPCT(TB.COMP_UP_GOLD * s.tower.comps.tourbillon.lvl) + ' of the usual rate') + ' while it stays mounted.';
         }),
         powerNote(s),
         now([
@@ -26888,7 +26938,8 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
         head('Chimes'),
         para(function () {
           return 'A Strike pays Chimes: the Hour\'s base × (your Strokes ÷ the mark) to the power ' + F(TB.OVERSHOOT_POW) +
-            (struck(s, TB.PEAL_HOUR) ? ' × your Peal bonus' : '') + ', rounded down. Going past the mark adds a little.';
+            (struck(s, TB.PEAL_HOUR) ? ' × your Peal bonus' : '') + ', rounded down. Going past the mark adds a little.' +
+            (struck(s, TB.SLOT_HOURS[0]) ? ' They buy Complications, and then upgrades for them.' : '');
         }),
         para(function () { return building() || SKIP; }),
         list(function () {
@@ -26972,17 +27023,21 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
       var T = TW();
       return [
         para(function () {
-          return 'A Complication is a mechanism you mount in a slot, to change how the whole game runs. Buy each once with Chimes and it is yours for good.';
+          return 'A Complication is a mechanism you mount in a slot, to change how the whole game runs. Buy each once with Chimes and it is yours for good. After that, Chimes upgrade it, up to level ' + TB.COMP_UP_MAX + '.';
         }),
-        para(function () { return 'Mount, take out and swap whenever you like. It costs nothing, there is no wait, and nothing resets.'; }),
+        para(function () { return 'Mount, take out and swap whenever you like, for free. Nothing resets.'; }),
         para(function () {
           return 'Wear-in: a Complication wears in while it is mounted, fully after ' + DUR(TB.WEAR_SECS) + ' of play. Its strength goes from ' + RPCT(TB.WEAR_MIN) +
-            ' new to ' + RPCT(1) + ' worn in. Wear is never lost, also while it is out of the slot. A drawback is the same at any wear.';
+            ' new to ' + RPCT(1) + ' worn in, and wear is never lost. A drawback is the same at any wear.';
+        }),
+        para(function () {
+          return 'Each upgrade adds ' + RPCT(compDef('repeater').up) + ' to what it does, for good, and costs ' + X(TB.COMP_UP_GROWTH) + ' the last. The ' + compDef('tourbillon').name +
+            ' makes Overwind ' + RPCT(TB.COMP_UP_OW) + ' stronger and brings back Golden Cogs, ' + RPCT(TB.COMP_UP_GOLD) + ' of the usual rate a level.';
         }),
         list(function () {
           return TB.COMPS.map(function (c) { return c.name + ' (' + chimesText(c.cost) + '): ' + c.desc + (c.drawback ? ' ' + c.drawback : ''); });
         }),
-        head('At full strength'),
+        head('Worn in, before upgrades'),
         list(function () {
           var tour = compDef('tourbillon'), fus = compDef('fusee'), rep = compDef('repeater'), moon = compDef('moonphase');
           return [
@@ -27003,7 +27058,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
           return [c.name, function () {
             var st = s.tower.comps[c.id];
             if (!st || !st.own) return 'not bought: ' + chimesText(c.cost);
-            var worn = 'worn in ' + PCT(st.wear) + ', strength ' + PCT(T.strength(s, c.id));
+            var worn = (st.lvl ? 'level ' + st.lvl + ', ' : '') + 'worn in ' + PCT(st.wear) + ', strength ' + PCT(T.strength(s, c.id));
             return (T.mounted(s, c.id) ? 'mounted, ' : 'not mounted, ') + worn + compNow(c, T.strength(s, c.id), s);
           }];
         })).concat([
