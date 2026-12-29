@@ -20,10 +20,11 @@ after the Whale; a held Awakening plateaus near 1e475 Ticks and pays about the s
 
 ## 3. Scope
 
-- **Release A (this build): the tower, the dial, Hours I-IV.** All twelve Hours exist in the manifest with name and symbol;
-  `BAL.TOWER.HOURS_BUILT = 4`. After the fourth Strike the dial says plainly that Hour V onward is still being built. Never
+- **Release A: the tower, the dial, Hours I-IV.** Built.
+- **Release B (this build): Hours V-VIII**, section 10. All twelve Hours exist in the manifest with name and symbol;
+  `BAL.TOWER.HOURS_BUILT = 8`. After the eighth Strike the dial says plainly that Hour IX onward is still being built. Never
   show an unbuilt Hour as a target to grind toward (v0.4.4 removed exactly that mistake from the sealed door).
-- **Release B: Hours V-XII and the zoom-out to the city.** Section 9. Do not build it now, but do not block it.
+- **Release C: Hours IX-XII and the zoom-out to the city.** Section 9.
 
 ## 4. Loop and formulas
 
@@ -147,11 +148,10 @@ Measured: PACING.md "v0.5: the Clocktower".
 12. **Auto-Overhaul measures against the climb** (`L.ohBase`) once Lucid with every part built, and **the Moth leaves Lungs that sustain x10
    alone** (`L.mothFull`, before Lucid too). The Moth empties the purse, so "pays twice what you hold" was always met.
 
-Open for Release B: a Peal pays nothing until Hour V can be struck; Strokes keep piling up after the fourth Strike, so Hour V needs a
-reset or a cap when it ships; offline swings are rare (3 or 4 in 8 h) until the Night Watch.
+Offline swings are rare (3 or 4 in 8 h) until the Night Watch, Hour IX. An owner decision: see `BACKLOG.md`.
 
-## 9. Release B and the scales beyond (direction only)
-V second slot; VI Procession (creatures parade, order matters); VII a ninth main gear; VIII a second goal per Dream; IX Night
+## 9. Release C and the scales beyond (direction only)
+IX Night
 Watch (closed-form offline swings); X third slot; XI the roof opens; XII Midnight. At Midnight the camera pulls out and the tower
 becomes one part again. Each scale must change what the player DOES, not only its name:
 - **City**: routing. The tower's strokes drive districts, and the player lays the shafts between them.
@@ -160,3 +160,104 @@ becomes one part again. Each scale must change what the player DOES, not only it
 - **Galaxy**: the last scale. Whole systems as gears.
 - **Enlightenment**: the ending, after the galaxy. Not a scale to play; see `BACKLOG.md`, "The ending".
 Rule for all: the scale below becomes automatic and visible inside the new one, and nothing unlocked is lost.
+
+## 10. Release B: Hours V to VIII (binding)
+
+Each Hour gives the player something new to decide, and pays on the Hour they are climbing now, not on one still to come. Numbers marked
+(p) are starting points for the pacing pass; everything else is fixed.
+
+### Target times (attentive, Short, from Lucid)
+Hour V ~5 h, VI ~7 h, VII ~9.5 h, VIII ~12.5 h. The marks of I-IV and their times stay as they are, exactly. No wait for a purchase over
+20 min. Nothing before Lucid may change by a single tick: `tools/balance.json` must reproduce to the digit for every number it has today.
+
+### What a Strike pays
+Base Chimes V-VIII: 400 / 900 / 2000 / 4500 (p). **`OVERSHOOT_MAX` = 4**: the overshoot factor of `chimeGain` never passes x4. Wheels
+kept growing while Hour V was being built, so a save parked at Hour IV may strike it at once; it may, and nothing is taken away, but it is
+not paid thousands of times over. The same rule holds for whoever parks at Hour VIII. `T.chimeFull(s)` is true at the cap, and the tab then says the
+Hour pays its most.
+
+### Hour V. Second Complication
+A second slot. No new code but the unlock; `SLOT_HOURS`, the seat at nine o'clock and free swaps exist. Strike text: two work at once.
+
+### Hour VI. The Procession
+The creatures the player owns cross the dial, one a swing, in an order the player sets. Each does its part for the swing that crosses it:
+
+| creature | effect on its swing | key |
+|---|---|---|
+| Moth | nothing itself; the next creature does twice as much | lead |
+| Owl | repeats what the creature before it did (after a Moth: doubles again) | echo |
+| Beetle | the wheels grow x3 | `turn` |
+| Hare | the swing is 50% wider | `arc` |
+| Fox | the Awaken pays x3 Sparks | `sparks` |
+| Whale | x3 Strokes | `strokes` |
+
+- Early in an Hour the Beetle and the Fox are worth most, at the end the Whale: the order is worth changing, and changing it is free.
+- `TOWER.MARCH = [{ id, role: 'lead'|'echo'|'eff', key, add, text(amt) }]`: an effect multiplies its key by `1 + amt`,
+  `amt = add x strength x push`. `strength = 1 + MARCH_UP (0.25) x level`. `push` starts at 1; a Moth makes it `push x (1 + strength)`; an acting creature uses it up. The Owl's
+  `amt` = the last creature's `amt` x its own strength x push (and uses push up); after a Moth it acts as that Moth again; with nobody before it, nothing.
+- **A creature crosses once a round.** `gone` lists those who have; next = the first in `order` that is owned and not gone; when all have crossed the
+  round starts over. So reordering at any moment is honest: it can never bring the same creature twice.
+- **A crossing takes one full width of swing** (`part += min(width before the Hare, 1)`, crossed at `part >= 1`, then `part = 0`), like the moon. Quick taps share one creature.
+- The creature next to cross is already in `I.mods` while the player waits, so every preview (Strokes, Sparks, wheel rows) includes it.
+- Default order: the Menagerie's own (Moth, Beetle, Owl, Fox, Hare, Whale). Creatures not owned are listed dimmed and skipped.
+- **Training** (`marchUp {id}`): five levels a creature, 200 x 2^level Chimes (p), kept for good. The sink for Chimes from Hour VI on.
+- State `tower.march = { order: [6 ids], gone: [], part: 0, last: null | { id, role, amt }, push: 1, lvl: { <id>: 0 } }`. A Strike keeps order and levels and
+  starts a new round (`gone`, `part`, `last`, `push` reset).
+- API `T.march(s)` -> `{ open, next: id|null, part, list: [{ id, name, owned, gone, next, lvl, amt, text, nextText, cost: BN|null, max }] }`, where the
+  `amt`/`text` of each are what it would do in a full round in the present order (the one next to cross: what it does now); `nextText` one level up. Actions `marchMove {id, to}` (0-based place among six),
+  `marchUp {id}`, both with costs/cans/infos. Event `march {id, next}` at a crossing (id: who crossed).
+
+### Hour VII. The Ninth Gear
+Too large for the Idol, so it hangs in the tower. **It is not in `BAL.GEARS`** and not in `s.trains`: the eight gears, their rows, layout, auto-buyers and
+every "all 8 gears" text stay as they are, and nothing before Hour VII can notice it.
+- **It never resets**: not at an Awaken, a Strike, a Dream or a Peal, and it has no level cap. Every other gear starts over each minute; this one remembers.
+- Level 1 comes with the Hour. More levels cost Ticks held: `log10 cost(lvl -> lvl+1) = NINTH_COST[0] + [1] x lvl + [2] x lvl^2` (p: chosen so that Hour VII
+  opens with 2 or 3 levels in reach and later ones need deeper climbs; the growing step rules out a runaway).
+- It turns `lvl x NINTH_SPEED x M.ninth` times a second (p), away too, and remembers every turn. All eight gears run `(1 + turns)^NINTH_POW` times as fast (p). It should be worth
+  about 20 more zeros on a climb within its first half hour and 40 to 60 by Hour VIII.
+- It buys itself levels as soon as the Ticks are there (`tower.ninth.on`, true; no automation when `M.noAuto`), and by hand with a button. So the Pendulum's Long, which goes deepest, now
+  has a use of its own.
+- `gearLimit` below 8 (Small, the Dream of the Small) stops it: it neither turns nor drives, and its row says so.
+- State `tower.ninth = { lvl: 0, turns: BN, on: true }`. API `T.ninth(s)` -> `{ open, lvl, turns, rate (turns/s), x: BN, cost: BN, can, on, stopped }`. Actions `ninth {}` (one level),
+  `ninthSet {on}`. Event `buy { k: 'ninth', n: 1, auto? }`. A new mod `ninth` (nmul, 1).
+
+### Hour VIII. Deeper Dreams
+Every Dream opens again with the same rule and a farther goal. Clearing it once gives a reward for the tower, for good.
+
+| Dream | reward | eff |
+|---|---|---|
+| One Hand | Swings are 15% wider | `arc` 1.15 |
+| Silence | Quarter Bells count x8 instead of x5 | `quarter` +3 |
+| Stillness | Tower wheels grow twice as fast | `turn` 2 |
+| Small | The Ninth Gear turns 3 times as fast | `ninth` 3 |
+| Fog | Complications work 25% stronger | in `T.strength` |
+| Lead | Sparks x5 | `sparks` 5 |
+| Rust | Ticks get 4% more zeros, like an Hour | `tickPow` 1.04 |
+| Waking | Strikes pay twice the Chimes | in `T.chimeGain` |
+
+- `BAL.DREAMS[].deep = { goalE, reward, eff }`. State `dreams.deep = {}` (cleared, like `done`), `dreams.deeper = false` (the Dream underway is the deeper one). `done` is never cleared, so Lucid, Sparks x2 a Dream
+  and all first rewards stay. No second Sparks x2. All tiers are open.
+- `startState` offers a cleared Dream again when `T.deepOpen(s)` (Hour VIII struck) and `deep[id]` is not set. `I.challenge.active(s)` gains `deep: bool, goalE, reward`; every reader of the goal of a
+  RUNNING challenge uses those, never `def.goalE`. Event `challenge { ..., deep: true }`. Entry, exit and clear wipe exactly as a Dream does now. `dreams.aw`/`dreams.at` are left alone by a deeper clear.
+- Goals (p) are measured with the bot for a player who has just struck Hour VIII: the first within 3 to 5 minutes, the hardest within about 40, each reachable with some pair of Complications. The Ninth Gear keeps growing, so none can be a wall for good.
+- With Hour IX unbuilt, the strip says "Hour IX is still being built" and points at the deeper Dreams while any is left.
+
+### The standing goal (`T.goal`)
+In a Dream once Lucid: that Dream, its Ticks against its goal. After the last built Hour: the deeper Dreams, "3 of 8", `at: 'dreams'` -> Menagerie; then the built line.
+
+### Screen
+- **Where to look.** Each Strike leads to its new thing: V the Complications section, VI the Procession, VII the Ninth Gear, all on the Clocktower tab; VIII the Menagerie's Dreams, which get a dot and a line on the Clocktower tab that goes there.
+- **Every row says what it does in numbers**, now and after the purchase on offer, like the wheel rows. Never a bare "x1". Plain words; no em dashes.
+- **The Procession**: six rows in marching order, the next one marked, each with its figure, what it does ("Strokes x5"), a pair of buttons to move it earlier or later, and Train with its price and what changes. The figure of the next
+  creature also stands at the rim of the dial on the stage, and crosses at a swing. Reduced motion: it changes place without crossing.
+- **The Ninth Gear** on the stage: one large slow wheel behind the dial, or between the Idol and the clock, turning at a pace that rises with its level; absent before Hour VII. On the tab: level, turns made, "all gears run x12 as fast", the price as Ticks, and the switch.
+- **Deeper Dreams**: the same eight cards, each with its second goal and reward once Hour VIII has struck, "Cleared" first goal kept visible, and a second mark on the moon when done.
+- Texts that said Hour V is being built, or that a Peal's bonus waits for Hour V, now say what is true.
+
+### Pacing player
+The bot past Hour IV: mounts the best pair, buys upgrades, then training; rings a few Peals; orders the Procession for growth early and for Strokes late; and after Hour VIII clears deeper Dreams. PACING.md also records: a player
+who leaves the default order alone, one who never upgrades, the lazy player, all six pairs of Complications, and the swapper who changes both slots just before each swing.
+
+### Files
+core: 02 (all but the numbers later), 03, 04, 05, 07, 08, 10, test-tower/-save/-endgame. panel: 36b-tower, 31-shell, 35-menagerie. stage: 22-dial, 23-towerstage, 21-fx, 11-audio, tower-shots, dial-harness.
+guide: 38-guide-content, test-guide, 97-analytics, EVENTS.md, README, CHANGELOG, BACKLOG. pacing: the (p) numbers in 02, bot, test-balance, balance.json, PACING.md, ci.yml.
