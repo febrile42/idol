@@ -33,6 +33,7 @@ numbers later; your code must keep working when they change.
 | `src/34-automaton.js/.css` | panel-automaton | Automaton tab (silhouette nav + part screens) |
 | `src/35-menagerie.js/.css` | panel-menagerie | Menagerie tab (Awaken, creatures, Dreams, teasers) |
 | `src/36-more.js/.css` | panel-more | Stats + graph, Settings, dev panel |
+| `src/97-analytics.js` | shell | play statistics, live host only (`EVENTS.md`) |
 | `src/99-main.js` | shell | boot + loops |
 | `tools/*.js` | whoever | Node tests / pacing bot (never shipped) |
 
@@ -544,7 +545,7 @@ Number, payout = BN per rev) · `overwind {on}` · `reset {tier, gain, auto?}` (
 `vertebra {n}` · `challenge {type:'start'|'done'|'exit', kind, id}` · `golden {type, buff?}` ·
 `buffEnd {id}` · `lucid` · `unlock {what}` (first time a layer/tab becomes available:
 `'rewind' 'overhaul' 'awaken' 'workshop' 'automaton' 'menagerie'`) · `toast {msg, kind?}` ·
-`saved` · `ui {type}` (pure UI clicks: `'tab' 'tap' 'deny' 'open' 'close'`).
+`saved` · `loaded {fresh}` (once at boot: the state exists, time away not yet credited) · `ui {type}` (pure UI clicks: `'tab' 'tap' 'deny' 'open' 'close'`).
 
 ## 8. Presentation lanes
 

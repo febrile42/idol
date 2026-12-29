@@ -52,6 +52,14 @@
 - **Only Hours I to IV are built.** Hours V to XII are engraved on the dial and are still being built; after the fourth
   Strike the dial says so.
 
+## v0.4.9 — 2026-12-28
+
+### Added
+
+- **Anonymous play statistics on the live site.** It counts visits, time on screen and a short list of milestones (first Rewind,
+  body parts, Journeys, Dreams, Lucid) in the owner's own Umami, with no cookies. Settings says so. The saved single file and
+  staging send nothing. `EVENTS.md` has the full list.
+
 ## v0.4.8 — 2026-12-27
 
 ### Fixed

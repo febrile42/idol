@@ -61,6 +61,9 @@ jobs:
       - name: Short absences are quiet
         run: node tools/check-away.js
 
+      - name: Play statistics, on the live host only
+        run: node tools/check-analytics.js
+
   # main -> https://idol.joshgister.com (Worker "idol", one static asset).
   # Skipped, not failed, while the repo has no CLOUDFLARE_API_TOKEN secret.
   deploy:

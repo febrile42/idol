@@ -15,6 +15,7 @@ Live: https://idol.joshgister.com
   `23-towerstage.js` (the clock on the stage) and `36b-tower.js` / `36b-tower.css` (its tab). `CLOCKTOWER.md` is its design contract; Hours I to IV are built.
 - `dist/idol.html` — the built game, committed. CI fails if it is stale.
 - `CONTRACT.md` — state shape, formulas, module APIs. `PACING.md` — measured milestone times.
+- `EVENTS.md` — the play statistics the live site sends to Umami (`src/97-analytics.js`), and how to read them.
 - `tools/` — Node tests, the headless pacing bot, browser smoke test and profiling scripts.
 - `deploy/` — the static-asset Worker config. Only `deploy/public/` is uploaded.
   Beside the game it holds the app manifest, the icons (drawn by `tools/make-icons.js`) and `sw.js`, the service worker
