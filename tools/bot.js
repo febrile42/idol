@@ -18,7 +18,8 @@
    rung past Hour IV; a run that --loads a Lucid checkpoint counts --max-hours from there. --len short|medium|long (the Pendulum; 'off':
    by hand), --aw SECS (the least time between Awakens by hand, default 60), --comp a,b (bought and mounted in that order, the last one
    stays; 'none'; 'swap': buys all, mounts another every 10 minutes), --no-mind (never holds an Awakening for the last node of the Mind, worth
-   50 orders a climb), --lazy SECS (looks at the game only this often). --line adds TOWER.
+   50 orders a climb), --lazy SECS (looks at the game only this often). PEAL=a,b picks the changes of the Peal. --line adds TOWER, and
+   BALANCE: the milestones as JSON, in seconds, for tools/test-balance.js.
    Not shipped. DOM-free. */
 'use strict';
 const path = require('path');
@@ -62,7 +63,7 @@ function parseArgs(argv) {
   }
   if (['greedy', 'sloppy', 'auto', 'idle'].indexOf(o.policy) < 0) die('--policy must be greedy, sloppy or auto (idle exists only to self-test the stall detector)');
   if (['rewind', 'overhaul', 'head', 'awaken', 'lucid'].indexOf(o.until) < 0 && !/^(rw|oh|aw|parts|t|hour)\d+(\.\d+)?$|^peal$/.test(o.until)) die('--until must be rewind|overhaul|head|awaken|lucid|rwN|ohN|awN|partsN|tSECS|hourN|peal');
-  if (o.saveAt && ['rewind', 'overhaul', 'head', 'awaken', 'lucid'].indexOf(o.saveAt) < 0 && !/^(rw|oh|aw|parts|t)\d+(\.\d+)?$/.test(o.saveAt)) die('--save-at must be rewind|overhaul|head|awaken|lucid|rwN|ohN|awN|partsN|tSECS');
+  if (o.saveAt && ['rewind', 'overhaul', 'head', 'awaken', 'lucid'].indexOf(o.saveAt) < 0 && !/^(rw|oh|aw|parts|t|hour)\d+(\.\d+)?$/.test(o.saveAt)) die('--save-at must be rewind|overhaul|head|awaken|lucid|rwN|ohN|awN|partsN|tSECS|hourN');
   if (!(o.maxHours > 0)) die('--max-hours must be > 0');
   if (!(o.step > 0)) die('--step must be > 0');
   return o;
@@ -136,7 +137,7 @@ const L = I.layers, BODY = I.body, CH = I.challenge;
 const MAX_T = OPT.maxHours * 3600 + (OPT.load && s.lucid ? s.time.played : 0);
 
 const bot = {
-  milestones: [], seen: {}, samples: [],
+  milestones: [], verts: [], seen: {}, samples: [],
   steps: 0, decisions: 0, acts: 0, denied: 0,
   lastResetT: 0, lastProgressT: 0, lastMilestoneT: 0, bestE: 0, bestET: 0, awkE: 0, awkET: 0,
   earned: BN.ZERO,                   // Cogs earned this Overhaul (summed from Rewind events: s.tot.cogs is all-time and swallows small additions)
@@ -326,6 +327,8 @@ const SNAP_AFTER = +(process.env.SNAP_AFTER || 600);
 bot.snapTags = {}; bot.snapAtT = [];
 I.on('build', d => { lullEv('part', true); if ((d.part === 'legs' || d.part === 'head') && s.counts.awakens === 0) bot.snapAtT.push([s.time.played + SNAP_AFTER, d.part + '+' + Math.round(SNAP_AFTER / 60) + 'm']); });
 I.on('lucid', () => { bot.snapDue = 'lucid'; });
+I.on('build', d => { if (d.part === 'spine' && s.counts.awakens === 0) { I.dirty(s); bot.verts.push([I.body.vertebrae(s), Math.round(s.time.played)]); } });   // lit with the Spine: no event for those
+I.on('vertebra', d => { if (s.counts.awakens === 0) bot.verts.push([d.n, Math.round(s.time.played)]); });
 I.on('challenge', d => { if (d.type === 'done') lullEv(d.kind, true); });
 I.on('buy', d => {
   if (d.k === 'gear' && d.t === 'main' && !bot.seen['Gear ' + d.i + ' first bought']) mark('Gear ' + d.i + ' first bought');
@@ -1437,6 +1440,23 @@ function msTime(re) {
   return m ? fmtT(m.t) : '-';
 }
 
+function balanceLine() {
+  const at = re => { const m = bot.milestones.find(x => re.test(x.name)); return m ? Math.round(m.t) : null; };
+  /* from the Spine to the first Awaken: the longest time with no part, Vertebra or node of the Mind */
+  const sp = at(/^Built: Spine$/), aw = at(/^First Awaken/), quiet = [0, 0];
+  if (sp !== null && aw !== null) {
+    const ev = bot.milestones.filter(m => /^(Built|Mind): /.test(m.name)).map(m => Math.round(m.t)).concat(bot.verts.map(v => v[1]), aw).filter(t => t >= sp && t <= aw).sort((a, b) => a - b);
+    for (let k = 1; k < ev.length; k++) if (ev[k] - ev[k - 1] > quiet[0]) { quiet[0] = ev[k] - ev[k - 1]; quiet[1] = ev[k - 1]; }
+  }
+  put('BALANCE ' + JSON.stringify({
+    marks: { overhaul: at(/^Overhaul #1 /), spine: at(/^Built: Spine$/), head: at(/^Head$/), awaken: at(/^First Awaken/), lucid: at(/^Lucid$/) },
+    verts: bot.verts, strikes: TW.strikes.map(x => Math.round(x.t)),
+    peal: TW.peal && { score: Math.round(TW.peal.score), e: Math.round(TW.peal.e) },
+    stalled: bot.stalled ? String(bot.reason) : null,
+    quiet: quiet
+  }));
+}
+
 function report(wall, stopReason) {
   const t = s.time.played;
   const rate = I.sim.rate(s, 'main');
@@ -1467,7 +1487,7 @@ function report(wall, stopReason) {
   let ngap = 0, nAt = 0;
   for (let k = 1; k < bot.novel.length; k++) { const g = bot.novel[k][0] - bot.novel[k - 1][0]; if (g > ngap) { ngap = g; nAt = bot.novel[k - 1][0]; } }
   if (bot.novel.length) { const g = Math.min(300, t) - bot.novel[bot.novel.length - 1][0]; if (g > ngap) { ngap = g; nAt = bot.novel[bot.novel.length - 1][0]; } }
-  if (OPT.line) towerReport();
+  if (OPT.line) { towerReport(); balanceLine(); }
   if (OPT.line) {
     const ms = (re) => { const m = bot.milestones.find(x => re.test(x.name)); return m ? fmtT(m.t) : '-'; };
     const parts = B.PARTS.map(p => p.id + ' ' + ms(new RegExp('^Built: ' + p.name + '$'))).join('  ');

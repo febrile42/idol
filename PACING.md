@@ -1529,7 +1529,7 @@ after Hour IV will make Hours V and up quicker: count them when those marks are 
 
 Before: 16 of the 24 lit with the Spine, and the last seven asked for 2.5 orders more for every Awaken made. That rule was set when an
 Awakening took hours. The Clocktower Awakens every minute, so after 125 Awakens the 18th asked for 1e322. Now every mark is fixed, one lights
-with the Spine (1e8; the Spine costs about 4e8), and the next is always at least 15% further.
+with the Spine (1e8; the Spine costs 1.5e8 and about 4e8 are earned by then), and the next is always at least 15% further.
 
 Minutes after the first Spine at which each lights (real build, `--policy greedy --until lucid`):
 
@@ -1562,6 +1562,15 @@ Deeper climbs made the Hours quicker (14.9 / 36.9 / 75.9 / 156.0 on the old mark
 | Long | 1 | 20.0 | 50.1 | 102.6 | 212.6 | 12.5 |
 | Never finds Self, Short | 1 | 32.1 | 65.1 | 111.1 | 208.2 | 10.0 |
 | Looks in every 5 min | 1 | 135.5 | 185.6 | 260.9 | 411.4 | 20.1 |
+
+### In CI: `tools/test-balance.js`
+
+Three games to Lucid (by hand, seeds 1 and 2; default automation, seed 1), two of them on to Hour IV, then all 372 Peals of two to five changes.
+Every number must stay within 10% of `tools/balance.json`; a second Vertebra within a minute of another, a stall, or one Peal holding
+over four of the nine records always fails. After a change that is meant: `--update`, and say here why.
+
+It found one fault at once: with the 24th Vertebra at 3e29, nothing new happens for about three hours before the first Awaken (by hand 11:39
+to 14:42). On the old marks that Vertebra lit just before it, and the longest such stretch was 76 minutes. Not fixed yet.
 
 ### Nine records: every change is worth ringing (`BAL.TOWER.CHANGES`, `PEAL_*`)
 

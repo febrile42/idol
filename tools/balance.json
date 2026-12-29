@@ -1,0 +1,58 @@
+{
+  "tolerance": 0.1,
+  "games": {
+    "hand-1": {
+      "overhaul": 2896,
+      "spine": 22070,
+      "head": 35466,
+      "awaken": 54340,
+      "lucid": 95528,
+      "vertebrae": 23,
+      "longestVertebraGap": 3966,
+      "longestQuiet": 10976,
+      "hours": [
+        1246,
+        2928,
+        5690,
+        11455
+      ]
+    },
+    "hand-2": {
+      "overhaul": 2982,
+      "spine": 22103,
+      "head": 35666,
+      "awaken": 52546,
+      "lucid": 96226,
+      "vertebrae": 23,
+      "longestVertebraGap": 3890,
+      "longestQuiet": 10666,
+      "hours": [
+        1247,
+        2929,
+        5691,
+        11456
+      ]
+    },
+    "auto-1": {
+      "overhaul": 2896,
+      "spine": 22520,
+      "head": 34669,
+      "awaken": 55501,
+      "lucid": 108517,
+      "vertebrae": 23,
+      "longestVertebraGap": 4478,
+      "longestQuiet": 10190
+    }
+  },
+  "peals": {
+    "hand": 383,
+    "silence": 803,
+    "teeth": 1060,
+    "still": 1060,
+    "small": 1004,
+    "fog": 384,
+    "lead": 1060,
+    "rust": 912,
+    "alone": 277
+  }
+}

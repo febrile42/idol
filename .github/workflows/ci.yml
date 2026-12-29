@@ -64,11 +64,24 @@ jobs:
       - name: Play statistics, on the live host only
         run: node tools/check-analytics.js
 
+  # Whole games played by the simulator, held to tools/balance.json. A change that is meant: node tools/test-balance.js --update
+  balance:
+    name: Balance
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5.0.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pacing from the first Tick to Hour IV, and the Peals
+        run: node tools/test-balance.js
+
   # main -> https://idol.joshgister.com (Worker "idol", one static asset).
   # Skipped, not failed, while the repo has no CLOUDFLARE_API_TOKEN secret.
   deploy:
     name: Deploy
-    needs: test
+    needs: [test, balance]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.test.outputs.can_deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
