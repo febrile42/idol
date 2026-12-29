@@ -36,8 +36,8 @@
 
 - **Vertebrae light one at a time, at marks that never move.** Sixteen used to light with the Spine, and the last seven asked for 2.5 more
   orders of magnitude for every Awaken made, which the Clocktower's Awaken a minute sent out of reach (1e322 after 125). Now one lights with
-  the Spine, the next about ten minutes later, and so on up to the last, which is a goal for the Clocktower. Their order has changed so
-  that each helps when it comes. The first Awaken comes about two hours later than before, and Lucid about three hours sooner.
+  the Spine, the next about ten minutes later, and so on, with the last about an hour before the first Awaken. Their order has changed so
+  that each helps when it comes. By hand, the first Awaken comes about half an hour later than before, and Lucid about five hours sooner.
   No save loses a Vertebra it has lit.
 - **The Hours ask for more Strokes** (4e5, 8e6, 8e8 and 7e11), because the new Vertebrae make each swing larger. They take as long as before.
 - **The Beetle also buys Heart Chambers,** always the cheapest next level, with Pulse. Its switch is in the Workshop, on to begin with.

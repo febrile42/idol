@@ -5,54 +5,54 @@
       "overhaul": 2896,
       "spine": 22070,
       "head": 35466,
-      "awaken": 54340,
-      "lucid": 95528,
-      "vertebrae": 23,
+      "awaken": 46728,
+      "lucid": 87943,
+      "vertebrae": 24,
       "longestVertebraGap": 3966,
-      "longestQuiet": 10976,
+      "longestQuiet": 4116,
       "hours": [
-        1246,
-        2928,
-        5690,
-        11455
+        1172,
+        2734,
+        5376,
+        10961
       ]
     },
     "hand-2": {
       "overhaul": 2982,
       "spine": 22103,
       "head": 35666,
-      "awaken": 52546,
-      "lucid": 96226,
-      "vertebrae": 23,
+      "awaken": 47702,
+      "lucid": 86542,
+      "vertebrae": 24,
       "longestVertebraGap": 3890,
-      "longestQuiet": 10666,
+      "longestQuiet": 5260,
       "hours": [
-        1247,
-        2929,
-        5691,
-        11456
+        1172,
+        2794,
+        5496,
+        11081
       ]
     },
     "auto-1": {
       "overhaul": 2896,
       "spine": 22520,
       "head": 34669,
-      "awaken": 55501,
-      "lucid": 108517,
-      "vertebrae": 23,
+      "awaken": 51755,
+      "lucid": 103187,
+      "vertebrae": 24,
       "longestVertebraGap": 4478,
-      "longestQuiet": 10190
+      "longestQuiet": 6307
     }
   },
   "peals": {
-    "hand": 383,
-    "silence": 803,
-    "teeth": 1060,
-    "still": 1060,
-    "small": 1004,
-    "fog": 384,
-    "lead": 1060,
-    "rust": 912,
-    "alone": 277
+    "hand": 384,
+    "silence": 815,
+    "teeth": 1074,
+    "still": 1074,
+    "small": 1014,
+    "fog": 388,
+    "lead": 1074,
+    "rust": 925,
+    "alone": 278
   }
 }

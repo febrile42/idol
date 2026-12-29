@@ -1540,14 +1540,19 @@ Minutes after the first Spine at which each lights (real build, `--policy greedy
 | By hand | 3 | 10 13 16 19 23 25 27 31 32 34 38 43 52 67 86 128 158 206 235 251 256 320 |
 | Default automation | 1 | 12 16 18 21 26 29 32 37 41 45 50 59 70 87 111 154 181 211 229 247 259 334 |
 
-The 24th (3e29) is a goal for the Clocktower: the bot has about 1e28.5 at Hour IV. Later Awakenings light them again within minutes.
+The 24th (1.5e14) follows about 10 minutes after the 23rd. It was first set at 3e29, a goal for the Clocktower, and that left three hours with
+nothing new before the first Awaken (by hand 11:39 to 14:42), because its x1.5 used to come just in time for the last push. Later Awakenings
+light them all again within minutes.
 
 | h:mm | seed | Head | first Awaken | Lucid |
 |---|---|---|---|---|
 | By hand, before | 1 / 2 | 9:10 / 9:05 | 12:35 / 12:29 | 29:06 / 29:59 |
-| By hand, now | 1 / 2 / 3 | 9:51 / 9:54 / 9:53 | 15:06 / 14:36 / 14:36 | 26:32 / 26:44 / 26:09 |
+| By hand, now | 1 / 2 | 9:51 / 9:54 | 12:58 / 13:15 | 24:25 / 24:02 |
 | Default automation, before | 1 | 8:59 | 15:34 | 38:13 |
-| Default automation, now | 1 | 9:38 | 15:25 | 30:09 |
+| Default automation, now | 1 | 9:38 | 14:22 | 28:39 |
+
+Longest time with nothing new between the Spine and the first Awaken, now: 69 and 88 minutes by hand, 105 with the default automation.
+Before, by hand (seed 1): 76.
 
 **The order matters as much as the marks.** The old order, spread out, took 52 to 55 h to the Head: "Rewind keeps Tempered metal" lit before
 any gear levels were kept, and the run stalled for over 30 h. With 16 lit at once nobody could meet that. Kept levels now come first
@@ -1563,14 +1568,16 @@ Deeper climbs made the Hours quicker (14.9 / 36.9 / 75.9 / 156.0 on the old mark
 | Never finds Self, Short | 1 | 32.1 | 65.1 | 111.1 | 208.2 | 10.0 |
 | Looks in every 5 min | 1 | 135.5 | 185.6 | 260.9 | 411.4 | 20.1 |
 
+That table is with the 24th at 3e29. At 1.5e14 Short is 2 to 4% quicker (19.5 / 45.6 / 89.6 / 182.7 and 19.5 / 46.6 / 91.6 / 184.7), so the
+marks stay.
+
 ### In CI: `tools/test-balance.js`
 
 Three games to Lucid (by hand, seeds 1 and 2; default automation, seed 1), two of them on to Hour IV, then all 372 Peals of two to five changes.
 Every number must stay within 10% of `tools/balance.json`; a second Vertebra within a minute of another, a stall, or one Peal holding
 over four of the nine records always fails. After a change that is meant: `--update`, and say here why.
 
-It found one fault at once: with the 24th Vertebra at 3e29, nothing new happens for about three hours before the first Awaken (by hand 11:39
-to 14:42). On the old marks that Vertebra lit just before it, and the longest such stretch was 76 minutes. Not fixed yet.
+It found one fault at once: the three quiet hours before the first Awaken described above.
 
 ### Nine records: every change is worth ringing (`BAL.TOWER.CHANGES`, `PEAL_*`)
 
