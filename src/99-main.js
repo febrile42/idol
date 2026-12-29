@@ -261,6 +261,7 @@
     I.view = I.view || { train: 'main' };
     if (!s.seen) s.seen = {};
     if (!s.stats) s.stats = { graph: [] };
+    I.emit('loaded', { fresh: !loaded });        // before time away is credited: 97-analytics takes its first look here
 
     if (loaded && I.save && I.save.offline) {
       try { summary = I.save.offline(s, now); } catch (e2) { errOnce('offline', e2); }
