@@ -52,6 +52,13 @@
 - **Only Hours I to IV are built.** Hours V to XII are engraved on the dial and are still being built; after the fourth
   Strike the dial says so.
 
+## v0.4.10 — 2026-12-29
+
+### Added
+
+- **A description for search results and shared links.** Search engines and link previews now say what the game is. Nothing in
+  the game itself changes.
+
 ## v0.4.9 — 2026-12-28
 
 ### Added
