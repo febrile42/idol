@@ -885,8 +885,8 @@
       box.querySelector('.chal-leave').addEventListener('click', function () { haptic('tap'); if (I.act) I.act(curState(), { k: 'pealEnd' }); });
     }
     setHidden(box, false);
-    var sc = T.pealScore(s);
-    setText(box._name, 'Score ' + fmt(sc, { int: true }) + (sc > (s.tower.peal.best || 0) ? ' · best yet' : ' · best ' + fmt(s.tower.peal.best || 0, { int: true })));
+    var up = T.pealRaises(s).length;
+    setText(box._name, 'Score ' + fmt(T.pealScore(s), { int: true }) + (up ? ' · ' + up + (up === 1 ? ' new best' : ' new bests') : ''));
   }
 
   function updateChallenge(s) {

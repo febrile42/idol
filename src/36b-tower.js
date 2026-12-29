@@ -308,14 +308,13 @@
     act({ k: 'compMount', id: id, slot: to });
   }
 
-  function points(n) { return trim1(n) + (n === 1 ? ' point' : ' points'); }
   function buildPeal() {
     var sec = section('tw-peal', 'Change Ringing');
     var c = sec.appendChild(el('div', 'card'));
     c.appendChild(P.pealText = el('p', 'tw-desc'));
     var f = c.appendChild(el('div', 'tw-figs'));
     function fig(k) { var d = f.appendChild(el('div', 'tw-fig')); var l = d.appendChild(el('span', '', k)); var b = d.appendChild(el('b', 'num')); return { l: l, b: b }; }
-    P.pealA = fig('Best score'); P.pealB = fig('Chimes of later Strikes');
+    P.pealA = fig('Chosen'); P.pealB = fig('Bonus');
     P.sel = {};
     var list = P.changeList = c.appendChild(el('div', 'tw-changes'));
     P.changes = (I.tower.changes() || []).map(function (def) {
@@ -324,11 +323,9 @@
         P.sel[def.id] = !P.sel[def.id];
         haptic('tap'); emitUi('tap'); update(I.S);
       }));
-      b.innerHTML = '<span class="tw-box">' + ui.icon('check') + '</span><span class="grow"><b></b><small></small></span><em class="num"></em>';
+      b.innerHTML = '<span class="tw-box">' + ui.icon('check') + '</span><span class="grow"><b></b><small></small></span><em class="num"><b></b><small></small></em>';
       b.querySelector('b').textContent = def.name; b.querySelector('small').textContent = def.desc;
-      b.querySelector('em').textContent = points(def.weight);
-      b._w = b.querySelector('em');
-      return { b: b, def: def };
+      return { b: b, def: def, best: b.querySelector('em b'), adds: b.querySelector('em small') };
     });
     P.pealBtn = c.appendChild(btn('btn primary tw-pealbtn', '', onPeal));
     c.appendChild(P.pealWhy = el('p', 'tw-desc tw-why'));
@@ -342,7 +339,7 @@
     if (!can(s, a)) { toast(why(s, a) || 'Choose ' + (T.PEAL_MIN || 2) + ' or more changes.', 'warn'); emitUi('deny'); haptic('tap'); shake(P.pealBtn); return; }
     var n = el('div', 'tw-ask');
     n.appendChild(el('p', '', 'Starting resets like an Awaken and strikes no Sparks. So does ringing out.'));
-    n.appendChild(el('p', 'tw-ask-keep', 'A Peal cannot fail. Ring out whenever you like, and only a better score changes anything.'));
+    n.appendChild(el('p', 'tw-ask-keep', 'A Peal cannot fail. Ring out whenever you like: a lower score takes nothing away.'));
     ui.modal({ title: 'Ring this Peal?', node: n, buttons: [{ label: 'Cancel', kind: 'ghost' }, { label: 'Ring the Peal', kind: 'primary', onTap: function () { act(a); } }] });
   }
 
@@ -464,29 +461,32 @@
     var pl = s.tower.peal, on = pl.active, open = s.tower.hour >= (T.PEAL_HOUR || 4), tw = I.tower;
     setHidden(P.pealSec, !open);
     if (!open) return;
-    var best = pl.best || 0, w = 0, k = 0;
+    var k = 0, sc = on ? tw.pealScore(s) : 0, up = on ? tw.pealRaises(s) : [];
     P.changes.forEach(function (o) {
       var x = on ? on.indexOf(o.def.id) >= 0 : !!P.sel[o.def.id];
-      if (x) { w += o.def.weight; k++; }
+      if (x) k++;
+      var best = pl.best[o.def.id], beats = up.indexOf(o.def.id) >= 0;
+      setText(o.best, beats ? 'New best' : best ? 'Best ' + whole(best) : 'Not rung yet');
+      setText(o.adds, beats || best ? '+' + Math.floor(tw.pealShare(beats ? sc : best) * 100 + 1e-6) + '% Chimes' : '');
+      setCls(o.b, 'is-best', beats);
       setCls(o.b, 'is-on', x); setAttr(o.b, 'aria-pressed', x ? 'true' : 'false');
       setHidden(o.b, !!on && !x);                                      // while it rings, only the rules in force
     });
     setCls(P.changeList, 'is-live', !!on);
     if (on) {
-      var sc = tw.pealScore(s);
-      setText(P.pealText, 'Score: ' + points(w) + ' × the zeros in your Ticks.');
+      setText(P.pealText, 'Score: ' + k + ' changes × the zeros in your Ticks.');
       setText(P.pealA.l, 'Score now'); setText(P.pealA.b, whole(sc));
-      setText(P.pealB.l, sc > best ? 'Would set' : 'Best stays'); setText(P.pealB.b, 'Chimes ×' + trim1(tw.pealBonus(s, Math.max(sc, best))));
+      setText(P.pealB.l, up.length ? 'Would set' : 'Bonus stays'); setText(P.pealB.b, 'Chimes ×' + trim1(tw.pealBonus(s, true)));
       setText(P.pealBtn, 'Ring out');
-      setText(P.pealWhy, sc > best ? 'A new best.' : 'Best so far: ' + whole(best) + '.');
+      setText(P.pealWhy, up.length ? 'Ring out to keep ' + (up.length === 1 ? 'the new best.' : up.length + ' new bests.') : 'No new best yet.');
       setCls(P.pealBtn, 'is-disabled', false); setAttr(P.pealBtn, 'aria-disabled', 'false');
     } else {
       var min = T.PEAL_MIN || 2, ok = k >= min && can(s, { k: 'pealStart', changes: chosen() });
-      setText(P.pealText, 'Choose at least ' + min + '. Score: their points × the zeros in your Ticks. Your best score raises the Chimes of later Strikes' + (tw.hourAt(s) ? '.' : ', from Hour V on.'));
-      setText(P.pealA.l, 'Best score'); setText(P.pealA.b, best ? whole(best) : 'None yet');
+      setText(P.pealText, 'Choose at least ' + min + '. Score: changes chosen × the zeros in your Ticks. Each change keeps its own best score, and every best raises the Chimes of later Strikes' + (tw.hourAt(s) ? '.' : ', from Hour V on.'));
+      setText(P.pealA.l, 'Chosen'); setText(P.pealA.b, k + (k === 1 ? ' change' : ' changes'));
       setText(P.pealB.l, 'Bonus'); setText(P.pealB.b, 'Chimes ×' + trim1(tw.pealBonus(s)));
       setText(P.pealBtn, 'Ring the Peal');
-      setText(P.pealWhy, k < min ? 'Chosen: ' + k + ' of at least ' + min + '.' : ok ? 'Total: ' + points(w) + '.' : why(s, { k: 'pealStart', changes: chosen() }));
+      setText(P.pealWhy, k < min ? 'Choose at least ' + min + '.' : ok ? '' : why(s, { k: 'pealStart', changes: chosen() }));
       setCls(P.pealBtn, 'is-disabled', !ok); setAttr(P.pealBtn, 'aria-disabled', ok ? 'false' : 'true');
     }
   }
@@ -544,7 +544,7 @@
     });
     I.on('peal', function (e) {
       if (e.type !== 'end') return;
-      toast('The Peal scored ' + whole(e.score) + (e.score >= e.best && e.score > 0 ? '. A new best.' : '. Your best is still ' + whole(e.best) + '.'), 'gold');
+      toast('The Peal scored ' + whole(e.score) + (e.raised ? '. New best for ' + e.raised + (e.raised === 1 ? ' change.' : ' changes.') : '. No new best.'), 'gold');
     });
   }
 

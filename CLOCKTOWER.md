@@ -63,10 +63,11 @@ Bought once with Chimes, then owned for good. Mount, unmount and swap freely.
 Every 4th swing counts x5. The next quarter is always visible as four pips. Swings count from the last Strike.
 
 ### Hour IV. Change Ringing
-Choose any 2 or more **changes** (rules taken from the Dreams' rule flags, each with a weight) and ring a **Peal**. Starting
-and leaving do the same no-gain Awaken-tier wipe a Dream does. **There is no fail state and no goal**: "Ring out" at any time
-scores `totalWeight * log10(ticksAwaken)`. The best score ever sets `pealBonus`, which multiplies the Chimes of every later
-Strike. A worse Peal changes nothing. Show the live score and the bonus it would set.
+Choose any 2 or more **changes** (rules taken from the Dreams' and Journeys' rule flags) and ring a **Peal**. Starting and leaving do
+the same no-gain Awaken-tier wipe a Dream does. **There is no fail state and no goal**: "Ring out" at any time scores
+`changes * log10(ticksAwaken)`. **Each change keeps the best score of any Peal it was in**, and `pealBonus`, which multiplies the Chimes
+of every later Strike, adds up all nine. A lower score changes nothing. Show the live score, the bests it beats and the bonus it would
+set. (First built with one best score and a weight a change. One easy Peal then gave nearly the whole bonus; see PACING.md.)
 
 ## 5. State (`s.tower`), saved and sanitised
 ```

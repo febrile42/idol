@@ -1170,7 +1170,7 @@
     on('comp', function (d) { play('handset', { vol: d.id ? 0.7 : 0.4 }); });
     on('peal', function (d) {
       if (d.type === 'start') play('challengeStart');
-      else if (d.score > 0 && d.score >= d.best) { play('challengeDone'); haptic('big'); } else play('challengeExit');
+      else if (d.raised > 0) { play('challengeDone'); haptic('big'); } else play('challengeExit');
     });
     on('unlock', function () { play('unlock'); });
     on('ui', function (d) {

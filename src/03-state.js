@@ -127,7 +127,8 @@
 
   /* the Clocktower (08-tower.js), closed until Lucid */
   I.newTower = function () {
-    var W = B.TOWER, comps = {};
+    var W = B.TOWER, comps = {}, best = {};
+    W.CHANGES.forEach(function (c) { best[c.id] = 0; });
     W.COMPS.forEach(function (c) { comps[c.id] = { own: false, wear: 0, lvl: 0 }; });
     return {
       hour: 0, strokes: BN.ZERO, swings: 0, swingsTotal: 0,                             // hour: Hours struck. swings: since the last Strike
@@ -136,7 +137,7 @@
       pend: { on: false, len: W.LENGTHS[0].id, bestE: 0, bestT: 0, run: 0 },            // bestE, bestT: the climb's last full order and when (time.awaken); run: secs the last automatic swing took
       comps: comps, slots: W.SLOT_HOURS.map(function () { return null; }),
       lastE: 0,                                                                         // log10 Ticks of the last real Awakening
-      peal: { active: null, best: 0 }
+      peal: { active: null, best: best }                                                // best: each change's best score
     };
   };
 

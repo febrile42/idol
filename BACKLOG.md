@@ -36,7 +36,7 @@ Known and not fixed. All from the review of the Clocktower (v0.5.0), measured on
   dot with 182 Chimes to spend (`reveal`, `src/99-main.js`). *Fix:* Back skips the scene first; keep a pending reveal for the next time the tab shows.
 - **Hour IV promises "more Chimes", then the section says the bonus waits for Hour V**, and the strip reads "Hour IV has struck" for good with a full bar
   (`src/02-balance.js`, `T.goal`). *Fix:* say in the Hour IV text that the bonus is kept for later Hours, and make the strip about the Peal: "Ring a Peal"
-  or "Beat your best Peal: 220".
+  or the change with the lowest best.
 - **The Guide list shows a locked group before Lucid** ("Further on / Opens as you play / 6 topics"), so the door is not the only change there
   (`src/38-guide-content.js`, `src/39-guide.js`). *Fix:* hide the tower topics until Lucid, or have the owner accept the group.
 - **"Next swing (300% wide)" wraps at 360 px**, so the two figure boxes do not line up, and "300% wide" needs the help page to make sense.

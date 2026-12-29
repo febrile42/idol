@@ -1354,7 +1354,7 @@
           var kept = ['every creature', 'all the Sparks you have ever struck (the ' + oneByEff(B.CREATURES, 'sparks').name + '\'s bonus)', 'Dreams', 'Journeys', 'your body and the run you are in', 'your Chimes'];
           if (struck(s, TB.PEND_HOUR)) kept.push('the Pendulum');
           if (struck(s, TB.SLOT_HOURS[0])) kept.push('your Complications and their wear');
-          if (struck(s, TB.PEAL_HOUR)) kept.push('your best Peal');
+          if (struck(s, TB.PEAL_HOUR)) kept.push('your Peal bests');
           return 'Stays: ' + joinAnd(kept) + '.';
         }),
         head('Chimes'),
@@ -1517,17 +1517,20 @@
       var def = function (id) { var d = TB.CHANGES.filter(function (c) { return c.id === id; })[0]; if (!d) throw new Error('no change ' + id); return d; };
       return [
         para(function () {
-          return 'Each change is a rule worth points. Choose any ' + TB.PEAL_MIN + ' or more and ring a Peal with all of them at once. Starting and leaving each wipe the run as a Dream does: no Sparks, and no swing.';
+          return 'A change is a rule. Choose any ' + TB.PEAL_MIN + ' or more and ring a Peal with all of them at once. Starting and leaving each wipe the run as a Dream does: no Sparks, and no swing.';
         }),
         para(function () { return 'There is no goal and no way to fail. Ring out whenever you like.'; }),
-        rule(function () { return 'Score = total points × the zeros in the Ticks earned in the Peal'; }),
+        rule(function () { return 'Score = number of changes × the zeros in the Ticks earned in the Peal'; }),
         para(function () {
-          return 'Only your best score counts. It multiplies the Chimes of every later Strike by one plus (best ÷ ' + F(TB.PEAL_DIV) + ') to the power ' + F(TB.PEAL_POW) +
-            '. A worse Peal changes nothing.';
+          return 'Every change keeps the best score of any Peal it was in. Each best adds ' + F(TB.PEAL_SHARE * 100) + '% × (score to the power ' + F(TB.PEAL_POW) +
+            ') to the Chimes of every later Strike. A lower score changes nothing.';
         }),
-        list(function () { return TB.CHANGES.map(function (c) { return c.name + ' (' + F(c.weight) + (c.weight === 1 ? ' point' : ' points') + '): ' + c.desc; }); }),
+        para(function () {
+          return 'More changes multiply the score but shorten the climb, and each change suffers differently from the others, so no single Peal gives all of them their highest score.';
+        }),
+        list(function () { return TB.CHANGES.map(function (c) { return c.name + ': ' + c.desc; }); }),
         now([
-          ['Best score', function () { return F(s.tower.peal.best); }],
+          ['Changes with a best', function () { return TB.CHANGES.filter(function (c) { return s.tower.peal.best[c.id] > 0; }).length + ' of ' + TB.CHANGES.length; }],
           ['Your bonus', function () { return 'Chimes ' + X(T.pealBonus(s)); }],
           ['Ringing', function () {
             var a = ringing(s);
@@ -1536,8 +1539,7 @@
           ['Score now', function () { return ringing(s) ? F(T.pealScore(s)) : SKIP; }],
           ['Ring out now for', function () {
             if (!ringing(s)) return SKIP;
-            var sc = T.pealScore(s);
-            return 'Chimes ' + X(T.pealBonus(s, Math.max(sc, s.tower.peal.best))) + (sc > s.tower.peal.best ? '' : ' (no change)');
+            return 'Chimes ' + X(T.pealBonus(s, true)) + (T.pealRaises(s).length ? '' : ' (no change)');
           }]
         ])
       ];

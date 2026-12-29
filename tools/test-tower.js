@@ -53,8 +53,8 @@ section('manifest');
   });
   eq(W.WHEELS.length, 5, 'five wheels');
   eq(new Set(W.CHANGES.map(c => c.id)).size, W.CHANGES.length, 'change ids unique');
-  const dreamRules = new Set([].concat(...B.DREAMS.map(d => d.rules.map(r => JSON.stringify(r)))));
-  W.CHANGES.forEach(c => ok(c.weight > 0 && c.rules.every(r => dreamRules.has(JSON.stringify(r))), 'change ' + c.id + ' is made of Dream rules'));
+  const ruleKeys = new Set([].concat(...B.DREAMS.concat(B.JOURNEYS).map(d => d.rules.map(r => r[0]))));
+  W.CHANGES.forEach(c => ok(c.rules.length && c.rules.every(r => ruleKeys.has(r[0])), 'change ' + c.id + ' is made of Dream and Journey rules'));
   [].concat(...W.COMPS.map(c => c.eff), W.PEND_EFF, ...W.CHANGES.map(c => c.rules)).forEach(e => ok(!!B.MODS[e[0]], 'mod key ' + e[0] + ' exists'));
 }
 
@@ -192,7 +192,7 @@ section('the dial and the Strike');
   ok(!I.act(s, { k: 'strike' }) && T.chimeGain(s).isZero(), 'no Strike below the mark');
   s.tower.strokes = BN.from(at); near(T.chimeGain(s), W.HOURS[0].chimes, 'exactly at the mark: the base pay');
   s.tower.strokes = BN.from(at * 16); near(T.chimeGain(s), W.HOURS[0].chimes * 2, 'x16 over pays x2'); eq(T.progress(s), 1, 'the hand stops at the Hour');
-  s.tower.peal.best = W.PEAL_DIV; near(T.chimeGain(s), W.HOURS[0].chimes * 4, 'the Peal bonus multiplies it'); s.tower.peal.best = 0;
+  s.tower.peal.best.fog = Math.pow(1 / W.PEAL_SHARE, 1 / W.PEAL_POW); near(T.chimeGain(s), W.HOURS[0].chimes * 4, 'the Peal bonus multiplies it'); s.tower.peal.best.fog = 0;
   own(s, 'fusee', 0.4); s.res.sparks = BN.from(777); s.tower.wheels[0].lvl = 5; s.tower.wheels[0].mult = BN.from(9); s.tower.swings = 6; s.tower.swingsTotal = 6;
   ready(s, 20, 33);
   const c = I.util.clone(s); log = [];
@@ -378,10 +378,12 @@ section('Hour IV: Change Ringing');
   [['journeys', 'j1'], ['dreams', 'd2']].forEach(([k, id]) => { jr[k].active = id; I.dirty(jr); ok(!I.act(jr, { k: 'pealStart', changes: ['teeth', 'small'] }), 'no Peal during ' + k); jr[k].active = null; });
   /* Awaken is locked: it would wipe the score unread */
   ready(s, 20); ok(!L.canAwaken(s) && !I.act(s, { k: 'awaken' }) && /Ring out/.test(I.info(s, { k: 'awaken' }).locked), 'no Awaken inside a Peal');
-  const w = W.CHANGES.reduce((n, c) => n + c.weight, 0), score = w * 328; near(T.pealScore(s), score, 'score = weight x log10 Ticks');
-  near(T.pealBonus(s, score), 1 + Math.pow(score / W.PEAL_DIV, W.PEAL_POW), 'the bonus it would set'); eq(T.pealBonus(s), 1, 'not set yet');
-  log = []; ok(I.act(s, { k: 'pealEnd' }), 'ring out'); near(s.tower.peal.best, score, 'the best is kept'); eq(keep(s), before, 'leaving wipes no more than entering did'); near(evs('peal')[0].score, score, 'told'); eq(evs('swing').length, 0, 'and is no swing'); eq(s.tower.peal.active, null, 'over');
-  ok(I.act(s, { k: 'pealStart', changes: ['teeth', 'small'] }) && I.act(s, { k: 'pealEnd' }), 'left at once: no fail state'); near(s.tower.peal.best, score, 'a worse Peal changes nothing'); ok(!I.act(s, { k: 'pealEnd' }), 'nothing left to end');
+  const w = W.CHANGES.length, score = w * 328, bests = () => W.CHANGES.map(c => s.tower.peal.best[c.id]); near(T.pealScore(s), score, 'score = changes x log10 Ticks');
+  near(T.pealBonus(s, true), 1 + w * W.PEAL_SHARE * Math.pow(score, W.PEAL_POW), 'the bonus it would set'); eq(T.pealRaises(s).length, w, 'every change would get a best'); eq(T.pealBonus(s), 1, 'not set yet');
+  log = []; ok(I.act(s, { k: 'pealEnd' }), 'ring out'); bests().forEach(b => near(b, score, 'each change keeps it')); eq(keep(s), before, 'leaving wipes no more than entering did'); near(evs('peal')[0].score, score, 'told'); eq(evs('swing').length, 0, 'and is no swing'); eq(s.tower.peal.active, null, 'over');
+  ok(I.act(s, { k: 'pealStart', changes: ['teeth', 'small'] }) && I.act(s, { k: 'pealEnd' }), 'left at once: no fail state'); bests().forEach(b => near(b, score, 'a worse Peal changes nothing'));
+  { const q = lucid(4); q.tower.peal.best.teeth = 500; q.tower.peal.best.fog = 7; I.act(q, { k: 'pealStart', changes: ['teeth', 'small'] }); q.tot.ticksAwaken = BN.pow10(200); I.dirty(q);
+    eq(T.pealRaises(q).join(), 'small', 'only the record it beats'); I.act(q, { k: 'pealEnd' }); eq([q.tower.peal.best.teeth, Math.round(q.tower.peal.best.small), q.tower.peal.best.fog].join(), '500,400,7', 'and the others stand'); } ok(!I.act(s, { k: 'pealEnd' }), 'nothing left to end');
 }
 
 section('owner decision 1: no reset takes a creature');
@@ -399,13 +401,13 @@ section('the goal strip');
   eq([at(0, 0), at(1e6, 0), at(0, 1), at(0, W.HOURS[0].at)].join(' '), 'tower,wheel tower,wheel tower tower,strike', 'the strip leads to the wheel to buy, or the Strike that is ready');
   let g = L.nextGoal(s); fin(g); eq(g.kind, 'wheel', 'first the first wheel'); s.res.sparks = BN.from(1e5); ok(L.nextGoal(s).ready, 'ready when affordable');
   I.act(s, { k: 'towerWheel', i: 0, n: 1 }); g = L.nextGoal(s); fin(g); eq(g.name, 'Hour I', 'then the Hour'); s.tower.strokes = BN.from(1e9); g = L.nextGoal(s); fin(g); ok(g.ready, 'ready to strike');
-  s.tower.hour = 4; fin(L.nextGoal(s)); s.tower.peal.best = 900; fin(L.nextGoal(s)); s.tower.peal.active = ['teeth', 'small']; I.dirty(s); g = L.nextGoal(s); fin(g); eq(g.kind, 'peal', 'the live Peal');
+  s.tower.hour = 4; fin(L.nextGoal(s)); s.tower.peal.best.teeth = 900; fin(L.nextGoal(s)); s.tower.peal.active = ['teeth', 'small']; I.dirty(s); g = L.nextGoal(s); fin(g); eq(g.kind, 'peal', 'the live Peal');
 }
 
 section('saves');
 {
   const s = own(own(lucid(4), 'moonphase', 0.25), 'fusee', 1); s.tower.slots[0] = 'moonphase'; s.tower.strokes = BN.from('3.5e77'); s.tower.swings = 6; s.tower.swingsTotal = 41; s.tower.wide = 2.5; s.tower.moon = 6.25; s.tower.wheels[1] = { lvl: 7, mult: BN.from('2.5e9') };
-  s.tower.pend = { on: true, len: 'long', bestE: 12, bestT: 3, run: 151 }; s.time.awaken = 9; s.tot.ticksAwaken = BN.pow10(20); s.tower.lastE = 401.5; s.res.chimes = BN.from(77); s.tot.chimes = BN.from(200); s.tower.peal = { active: ['teeth', 'rust'], best: 1234.5 };
+  s.tower.pend = { on: true, len: 'long', bestE: 12, bestT: 3, run: 151 }; s.time.awaken = 9; s.tot.ticksAwaken = BN.pow10(20); s.tower.lastE = 401.5; s.res.chimes = BN.from(77); s.tot.chimes = BN.from(200); s.tower.peal = { active: ['teeth', 'rust'], best: Object.assign(I.newTower().peal.best, { teeth: 1234.5 }) };
   const b = I.save.importString(I.save.exportString(s)); eq(JSON.stringify(b.tower), JSON.stringify(s.tower), 'round trip through an export code'); ok(b.res.chimes.eq(77) && b.tot.chimes.eq(200), 'Chimes too');
   eq(I.save.serialize(I.save.parse(I.save.serialize(b))), I.save.serialize(b), 'and it is stable');
   /* a save from before the tower */
@@ -418,7 +420,10 @@ section('saves');
     comps: { fusee: { own: true, wear: 77, lvl: 99.5 }, moonphase: { own: 'yes', wear: -1, lvl: 3 }, evil: { own: true, wear: 1 } }, slots: ['fusee', 'fusee', { x: 1 }, 'evil'], lastE: -1, peal: { active: ['teeth', 'teeth', 'constructor', 5], best: 'x' } });
   let t = h.tower; eq(t.hour, W.HOURS_BUILT, 'hour clamped to what is built'); ok(t.strokes.isZero() && t.wide === 0 && t.moon >= 0 && t.moon < W.MOON_SWINGS && t.swings === 0 && t.swingsTotal <= 1e15, 'counts sane'); ok(t.wheels.length === 5 && t.wheels.every(w => w.lvl >= 0 && w.lvl === Math.floor(w.lvl) && w.mult.gte(1)), 'wheels whole');
   eq(t.pend.len, 'short', 'unknown length'); ok(t.pend.bestE === 0 && t.pend.bestT <= h.time.awaken && t.pend.run === 0, 'stall marks'); eq(JSON.stringify(t.comps.fusee) + JSON.stringify(t.comps.moonphase), '{"own":true,"wear":1,"lvl":5}{"own":false,"wear":0,"lvl":0}', 'wear and ownership'); ok(!('evil' in t.comps), 'unknown Complication dropped');
-  eq(JSON.stringify(t.slots), '["fusee",null,null]', 'only open slots, owned, once each'); eq(t.peal.active, null, 'one real change is no Peal'); eq(t.peal.best, 0, 'best');
+  eq(JSON.stringify(t.slots), '["fusee",null,null]', 'only open slots, owned, once each'); eq(t.peal.active, null, 'one real change is no Peal'); ok(Object.keys(t.peal.best).length === W.CHANGES.length && Object.values(t.peal.best).every(b => b === 0), 'bests');
+  { const q = bad({ hour: 4, peal: { active: null, best: { fog: -5, teeth: 1e99, small: 'x', evil: 9 } } }).tower.peal.best; eq(q.fog + '|' + q.teeth + '|' + q.small + '|' + q.evil, '0|1000000000000000|0|undefined', 'hostile bests');
+    [1, 900, 1108, 2500].forEach(b => { const o1 = bad({ hour: 4, peal: { active: null, best: b } }); near(T.pealBonus(o1), 1 + Math.sqrt(b / W.PEAL_OLD_DIV), 'one old best of ' + b + ' keeps its bonus, shared out');
+      near(T.pealBonus(I.save.parse(I.save.serialize(o1))), T.pealBonus(o1), 'once only'); }); }
   I.sim.advance(h, 5); I.act(h, { k: 'pendSet', on: true }); ok(L.nextGoal(h), 'and it plays');
   [null, 5, [], 'x', { slots: 'x', peal: 7, comps: [], wheels: {}, pend: null }].forEach(v => { h = bad(v); eq(JSON.stringify(h.tower), JSON.stringify(I.newTower()), 'tower: ' + JSON.stringify(v)); });
   eq(bad({ hour: 2, peal: { active: ['teeth', 'small'], best: 1 } }).tower.peal.active, null, 'no Peal before Hour IV'); eq(bad({ hour: 0, pend: { on: true } }).tower.pend.on, false, 'no Pendulum before Hour I');

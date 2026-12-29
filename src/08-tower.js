@@ -385,24 +385,28 @@
   /* ====================================================================== */
 
   T.changes = function () { return W.CHANGES; };
-  /* total weight of a list of change ids, or 0 when it is not a Peal: PEAL_MIN or more known changes, none twice */
-  T.pealWeight = function (ids) {
+  /* how many changes a list of ids holds, or 0 when it is not a Peal: PEAL_MIN or more known changes, none twice */
+  T.pealSize = function (ids) {
     if (!Array.isArray(ids) || ids.length < W.PEAL_MIN) return 0;
-    for (var k = 0, w = 0; k < ids.length; k++) {
-      var d = byId(W.CHANGES, ids[k]);
-      if (!d || ids.indexOf(ids[k]) !== k) return 0;
-      w += d.weight;
-    }
-    return w;
+    for (var k = 0; k < ids.length; k++) if (!byId(W.CHANGES, ids[k]) || ids.indexOf(ids[k]) !== k) return 0;
+    return ids.length;
   };
   /* the live score: it only ever climbs, because Ticks earned this Awakening only do */
   T.pealScore = function (s) {
-    return T.open(s) && s.tower.peal.active ? T.pealWeight(s.tower.peal.active) * s.tot.ticksAwaken.l1p() : 0;
+    return T.open(s) && s.tower.peal.active ? T.pealSize(s.tower.peal.active) * s.tot.ticksAwaken.l1p() : 0;
   };
-  /* what every later Strike's Chimes are multiplied by, at the best score (or at `score`) */
-  T.pealBonus = function (s, score) {
-    var x = score === undefined ? (s.tower ? s.tower.peal.best : 0) : score;
-    return x > 0 ? 1 + Math.pow(x / W.PEAL_DIV, W.PEAL_POW) : 1;
+  /* the changes ringing now whose record the live score beats */
+  T.pealRaises = function (s) {
+    var sc = T.pealScore(s), p = s.tower.peal;
+    return sc > 0 ? p.active.filter(function (id) { return sc > p.best[id]; }) : [];
+  };
+  /* what one change's record adds to the multiplier below */
+  T.pealShare = function (score) { return score > 0 ? W.PEAL_SHARE * Math.pow(score, W.PEAL_POW) : 0; };
+  /* what every later Strike's Chimes are multiplied by; live: as if the Peal were rung out now */
+  T.pealBonus = function (s, live) {
+    var x = 1, sc = live ? T.pealScore(s) : 0, on = sc > 0 ? s.tower.peal.active : [];
+    if (s.tower) for (var id in s.tower.peal.best) x += T.pealShare(Math.max(s.tower.peal.best[id], on.indexOf(id) >= 0 ? sc : 0));
+    return x;
   };
   function pealLocked(s) {
     if (!hourIs(s, W.PEAL_HOUR)) return hourText(W.PEAL_HOUR);
@@ -418,26 +422,26 @@
   }
   I.costs.pealStart = function () { return null; };
   I.infos.pealStart = function (s, a) {
-    var why = pealLocked(s) || (T.pealWeight(a.changes) > 0 ? null : 'Choose ' + W.PEAL_MIN + ' or more changes');
+    var why = pealLocked(s) || (T.pealSize(a.changes) > 0 ? null : 'Choose ' + W.PEAL_MIN + ' or more changes');
     return { n: why ? 0 : 1, max: false, locked: why };
   };
   I.actions.pealStart = function (s, a) {
     if (I.info(s, a).locked) return false;
     s.tower.peal.active = a.changes.slice();
     pealReset(s);
-    I.emit('peal', { type: 'start', score: 0, best: s.tower.peal.best });
+    I.emit('peal', { type: 'start', score: 0, raised: 0 });
     return true;
   };
   I.costs.pealEnd = function () { return null; };
   I.infos.pealEnd = function (s) { var on = T.open(s) && !!s.tower.peal.active; return { n: on ? 1 : 0, max: false, locked: on ? null : 'No Peal is ringing' }; };
-  /* "Ring out": never a failure. The score counts only if it is the best yet. */
+  /* "Ring out": never a failure. The score counts for each change whose record it beats. */
   I.actions.pealEnd = function (s) {
     if (I.info(s, { k: 'pealEnd' }).locked) return false;
-    var p = s.tower.peal, score = T.pealScore(s);
-    if (score > p.best) p.best = score;
+    var p = s.tower.peal, score = T.pealScore(s), up = T.pealRaises(s);
+    up.forEach(function (id) { p.best[id] = score; });
     p.active = null;
     pealReset(s);
-    I.emit('peal', { type: 'end', score: score, best: p.best });
+    I.emit('peal', { type: 'end', score: score, raised: up.length, bonus: T.pealBonus(s) });
     return true;
   };
 
@@ -454,9 +458,10 @@
   T.goal = function (s) {
     var t = s.tower, at = T.hourAt(s), d = T.hourDef(s);
     if (t.peal.active) {
-      var sc = T.pealScore(s), best = t.peal.best;
-      return { kind: 'peal', name: 'Peal', v: 'Score ' + fmt(sc), sub: best > 0 ? 'Best ' + fmt(best) : 'Ring out whenever you like',
-               frac: best > 0 ? sc / best : 1 };
+      var sc = T.pealScore(s), up = T.pealRaises(s).length, next = 0;           // next: the lowest record still to beat
+      t.peal.active.forEach(function (id) { var b = t.peal.best[id]; if (b >= sc && (!next || b < next)) next = b; });
+      return { kind: 'peal', name: 'Peal', v: 'Score ' + fmt(sc), sub: up ? up + (up === 1 ? ' new best' : ' new bests') : 'Ring out whenever you like',
+               frac: next > 0 ? sc / next : 1 };
     }
     if (at && t.wheels[0].lvl === 0) {
       var c = T.wheelCost(s, 0, 1), have = s.res.sparks;
@@ -470,7 +475,7 @@
                frac: T.progress(s), ready: ok, at: ok ? 'strike' : null, res: 'strokes', have: t.strokes, need: at, log: true };
     }
     return { kind: 'built', name: 'Hour ' + W.HOURS[t.hour - 1].roman + ' has struck', v: d ? 'Hour ' + d.roman + ' is still being built' : '',
-             sub: t.peal.best > 0 ? 'Best Peal ' + fmt(t.peal.best) : '', frac: 1 };
+             sub: T.pealBonus(s) > 1 ? 'Peals: later Strikes pay ×' + fmt(T.pealBonus(s)) + ' Chimes' : '', frac: 1 };
   };
 
   I.hooks.step.push(function towerStep(s, dt) {

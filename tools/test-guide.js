@@ -798,8 +798,8 @@ section('the Clocktower');
   eq(rowOf(R.ringing, 'peals', 'Score now'), F(T.pealScore(C.ringing)), 'score row is I.tower.pealScore');
   eq(rowOf(R.tower4, 'peals', 'Your bonus'), 'Chimes ' + X(T.pealBonus(S.tower4)), 'bonus row is I.tower.pealBonus');
   {
-    const best = 500, want = 1 + Math.pow(best / TB.PEAL_DIV, TB.PEAL_POW);
-    ok(Math.abs(T.pealBonus(S.tower4, best) - want) < 1e-9, 'the Peal bonus is one plus (best ÷ PEAL_DIV) ^ PEAL_POW, as stated');
+    const best = 500, want = TB.PEAL_SHARE * Math.pow(best, TB.PEAL_POW);
+    ok(Math.abs(T.pealShare(best) - want) < 1e-9, 'a best adds PEAL_SHARE × best ^ PEAL_POW, as stated');
   }
 }
 
@@ -824,7 +824,7 @@ section('text follows BAL when it is retuned');
     [TB, 'STALL_SECS', 45, 'pendulum', 'tower1', v => 'in ' + v + ' seconds'],
     [TB, 'WEAR_MIN', 0.7, 'complications', 'tower2', v => 'from ' + Math.round(v * 100) + '% new'],
     [TB, 'QUARTER_MULT', 9, 'bells', 'tower3', v => 'counts ×' + v],
-    [TB, 'PEAL_DIV', 700, 'peals', 'tower4', v => 'best ÷ ' + v]
+    [TB, 'PEAL_SHARE', 0.03, 'peals', 'tower4', v => 'adds ' + Math.round(v * 100) + '%']
   ];
   probes.forEach(([obj, key, v, id, k, want]) => {
     const old = obj[key];

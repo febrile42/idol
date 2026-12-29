@@ -107,7 +107,7 @@ All resource values are BN. Plain JSON-able apart from BN (serialised via `toJSO
            pend: { on: false, len: 'short', bestE: 0, bestT: 0, run: 0 },   // bestE/bestT: last full order climbed and time.awaken then (stall clock); run: secs the last automatic swing took
            comps: { tourbillon|fusee|repeater|moonphase: { own: false, wear: 0 } }, slots: [null, null, null],
            lastE: 0,                                // log10 Ticks of the last real Awakening
-           peal: { active: null /* | [changeId] */, best: 0 } },
+           peal: { active: null /* | [changeId] */, best: { <changeId>: 0 } } },   // best: one record a change; a single number (older saves) is shared out
   counts: { rewinds: 0, overhauls: 0, awakens: 0, golden: 0, overwinds: 0, tempers: 0 },
   auto: { gearOn: [true x8], globalOn: { bell: true, ratchet: true, oil: true, esc: true },   // the player's per-item switches; never reset
           gears: {on: true, t: 0}, globals: {on: true, t: 0}, temper: {on: true}, trains: {on: true, t: 0}, parts: {on: true},
@@ -531,7 +531,8 @@ the template merge: arrays keep length 8, unknown ids are dropped, non-booleans 
 - `T.quiet(s)`: Lucid, with the Pendulum or auto-Overhaul on: a hundred Overhauls and thousands of Tempers a minute. 11-audio and 21-fx then
   leave out the scenes and sounds of resets (`auto: true`), Tempers, unlocks and rebuilt parts the player did not make. Once Lucid the
   Lungs' `warpNotch` sends no `toast`.
-- `T.pendulum(s).hands`: what a hands-off climb still lacks, as text, or null. `T.pealWeight(ids)`: 0 when the list is not a valid Peal.
+- `T.pendulum(s).hands`: what a hands-off climb still lacks, as text, or null. `T.pealSize(ids)`: 0 when the list is not a valid Peal.
+  `T.pealRaises(s)`: ids whose record the live score beats. `T.pealBonus(s, live)`: `live` counts the Peal as if rung out now.
 - `nextGoal` once Lucid is `T.goal(s)`, `to: ['tower']`, or `['tower', 'wheel' | 'strike']` when there is something to act on (the panel's `go` scrolls to it), kind `'wheel'` | `'strike'` | `'peal'` | `'built'` (the next Hour is not built: no number).
 - Offline swings run through the ordinary 1200 coarse steps and are far rarer than live ones; Hour IX (Release B) is meant to change that.
 
@@ -539,7 +540,7 @@ the template merge: arrays keep length 8, unknown ids are dropped, non-booleans 
 
 `buy {k, t?, i?, id?, n}` · `pawl` · `gearUnlock {t, i}` (gear `i` of train `t` went from locked to unlocked by a purchase; never when an already-open gear is re-bought) · `warpNotch {factor, held, on, cur, msg}` (the Lungs sustain a faster warp than this Awakening has seen; logic also sends `msg` as a `toast`) · `temper {i, tier, star}` (`tier` is the metal 1..MAX_TEMPER, `star` the rank, 0 until Star-Iron is full) ·
 `heartRev {n, payout}` (once per step in which the Heart completed >= 1 whole revolution; n = count as
-Number, payout = BN per rev) · `overwind {on}` · `reset {tier, gain, auto?}` (`auto: true` when auto-Rewind, auto-Overhaul or the Pendulum made it) · `swing {strokes, quarter, n}` · `strike {hour, chimes}` (`hour` = the Hour struck, 1-based) · `comp {id, slot}` · `peal {type:'start'|'end', score, best}` · `build {part}` ·
+Number, payout = BN per rev) · `overwind {on}` · `reset {tier, gain, auto?}` (`auto: true` when auto-Rewind, auto-Overhaul or the Pendulum made it) · `swing {strokes, quarter, n}` · `strike {hour, chimes}` (`hour` = the Hour struck, 1-based) · `comp {id, slot}` · `peal {type:'start'|'end', score, raised, bonus?}` · `build {part}` ·
 `vertebra {n}` · `challenge {type:'start'|'done'|'exit', kind, id}` · `golden {type, buff?}` ·
 `buffEnd {id}` · `lucid` · `unlock {what}` (first time a layer/tab becomes available:
 `'rewind' 'overhaul' 'awaken' 'workshop' 'automaton' 'menagerie'`) · `toast {msg, kind?}` ·

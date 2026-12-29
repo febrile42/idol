@@ -51,7 +51,7 @@ function seed(o) {
     (o.own || []).concat(o.comp || []).forEach(id => { t.comps[id] = { own: true, wear: o.wear || 0, lvl: (o.lvl || {})[id] || 0 }; });
     if (o.comp) t.slots[0] = o.comp;
     if (o.pend) { t.pend.on = true; t.pend.len = o.pend; }
-    if (o.best) t.peal.best = o.best;
+    if (o.best) T.CHANGES.forEach((c, k) => { t.peal.best[c.id] = k % 4 === 3 ? 0 : o.best * (1 - k / 12); });
     if (o.peal) t.peal.active = o.peal;
   }
   I.dirty(s);
@@ -137,7 +137,7 @@ await ev(()=>{const s=IDOL.S;s.tower.hour=4;s.tower.wheels.forEach(w=>{w.lvl=w.l
 await tap('.tw-change:nth-child(1)');await tap('.tw-pealbtn');ok('one change refused',!(await g.visible('.modal'))&&await ev(()=>!IDOL.S.tower.peal.active));
 await tap('.tw-change:nth-child(6)');await tap('.tw-pealbtn');await p.waitForTimeout(300);await g.confirm();await p.waitForTimeout(600);
 ok('peal rings',await ev(()=>IDOL.S.tower.peal.active));ok('banner',!!(await g.visible('.chal-leave')));
-await p.waitForTimeout(1500);await tap('.chal-leave');await p.waitForTimeout(400);ok('rung out from banner',await ev(()=>IDOL.S.tower.peal.active===null&&IDOL.S.tower.peal.best>0),await ev(()=>IDOL.S.tower.peal.best));
+await p.waitForTimeout(1500);await tap('.chal-leave');await p.waitForTimeout(400);ok('rung out from banner',await ev(()=>IDOL.S.tower.peal.active===null&&IDOL.S.tower.peal.best.hand>0),await ev(()=>IDOL.S.tower.peal.best));
 await p.screenshot({path:OUT+'/f-after.png'});
 await ev(()=>document.querySelector('.panel:not([hidden])').scrollTop=0);await p.waitForTimeout(3000);
 const cost=await ev(()=>{const c=document.createElement('canvas');c.width=1170;c.height=870;const x=c.getContext('2d'),v={hour:3,built:4,progress:.5,quarterPos:1,quarterOpen:true,moon:{phase:.3},slots:['moonphase','fusee','tourbillon'].map(id=>({id,wear:.5,strength:.5})),swingT:1,next:.6,wind:.5,climb:.5,run:1,swings:3,wheels:[9,4,2,1,0].map(l=>({lvl:l,open:true,can:true}))};IDOL.towerStage.paint(x,390,290,v,0);const t=performance.now();for(let i=0;i<100;i++)IDOL.towerStage.paint(x,390,290,v,i/30);return (performance.now()-t)/100});ok('dial ms a frame',cost<4,cost);

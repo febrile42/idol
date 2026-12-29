@@ -370,23 +370,25 @@
     QUARTER_HOUR: 3,
     QUARTER_EVERY: 4,
     QUARTER_MULT: 5,          // at even swings; the extra is reckoned on the average width of the QUARTER_EVERY swings (T.quarter)
-    /* Hour IV, Change Ringing: a Peal is any PEAL_MIN or more changes at once. score = total weight * log10(Ticks this Peal);
-       the Chimes of every later Strike x pealBonus = 1 + (best / PEAL_DIV)^PEAL_POW */
+    /* Hour IV, Change Ringing: a Peal is any PEAL_MIN or more changes at once. score = number of changes * log10(Ticks this Peal).
+       Each change keeps the best score of any Peal it was in, and adds PEAL_SHARE * score^PEAL_POW to the multiplier on the Chimes
+       of every later Strike. PEAL_OLD_DIV: before v0.5's nine records there was one best, worth (best / PEAL_OLD_DIV)^0.5. */
     PEAL_HOUR: 4,
     PEAL_MIN: 2,
-    PEAL_DIV: 1000,
+    PEAL_SHARE: 0.01,
     PEAL_POW: 0.5,
-    /* weights set so that Stillness and one more change score about alike (600 to 1100 after ten minutes): a change that costs the climb more weighs more */
+    PEAL_OLD_DIV: 1000,
+    /* every rule has to cost a Lucid climb something, or its change belongs in every Peal (PACING.md, "Nine records") */
     CHANGES: [
-      { id: 'hand',      name: 'One Hand',  desc: 'No automation of any kind.',               weight: 2,   rules: [['noAuto', 1]] },
-      { id: 'silence',   name: 'Silence',   desc: 'No Bell Cams, Ratchets, Oil or Escapements.', weight: 2.5, rules: [['noGlobals', 1]] },
-      { id: 'teeth',     name: 'Smooth',    desc: 'No cascade teeth.',                        weight: 1.5, rules: [['noTeeth', 1]] },
-      { id: 'still',     name: 'Stillness', desc: 'No Overwind. No time warp.',               weight: 1,   rules: [['noOverwind', 1], ['noWarp', 1]] },
-      { id: 'small',     name: 'Small',     desc: 'Only 4 gears turn, and body trains have 3.', weight: 2, rules: [['gearLimit', 4], ['trainGearLimit', 3]] },
-      { id: 'fog',       name: 'Fog',       desc: 'No Workshop. No Chambers.',                weight: 3, rules: [['noWorkshop', 1], ['noChambers', 1]] },
-      { id: 'lead',      name: 'Lead',      desc: 'Every gear cost is squared.',              weight: 1, rules: [['costPow', 2]] },
-      { id: 'rust',      name: 'Rust',      desc: 'Every payout is raised to the power 0.75.', weight: 2, rules: [['tickPow', 0.75]] },
-      { id: 'alone',     name: 'Alone',     desc: 'No Menagerie and no Journey rewards.',     weight: 2,   rules: [['noMenagerie', 1], ['noJourneyRewards', 1]] }
+      { id: 'hand',      name: 'One Hand',  desc: 'No automation of any kind.',                    rules: [['noAuto', 1]] },
+      { id: 'silence',   name: 'Silence',   desc: 'No Bell Cams, Ratchets, Oil or Escapements.',   rules: [['noGlobals', 1]] },
+      { id: 'teeth',     name: 'Smooth',    desc: 'No cascade teeth.',                             rules: [['noTeeth', 1]] },
+      { id: 'still',     name: 'Stillness', desc: 'No Overwind, no time warp. Gears turn a million times slower.', rules: [['noOverwind', 1], ['noWarp', 1], ['speedRule', 1e-6]] },
+      { id: 'small',     name: 'Small',     desc: 'Only 4 gears turn, and body trains have 3.',    rules: [['gearLimit', 4], ['trainGearLimit', 3]] },
+      { id: 'fog',       name: 'Fog',       desc: 'No Workshop. No Chambers.',                     rules: [['noWorkshop', 1], ['noChambers', 1]] },
+      { id: 'lead',      name: 'Lead',      desc: 'Every gear cost is raised to the power 10.',    rules: [['costPow', 10]] },
+      { id: 'rust',      name: 'Rust',      desc: 'Every payout is raised to the power 0.75.',     rules: [['tickPow', 0.75]] },
+      { id: 'alone',     name: 'Alone',     desc: 'No Menagerie and no Journey rewards.',          rules: [['noMenagerie', 1], ['noJourneyRewards', 1]] }
     ]
   };
   /* the Moonphase multiplier for the swing that follows `n` full swings (a narrow one counts as its width): 1 at the new moon, 1 + MOON_AMP * strength at the full */

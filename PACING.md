@@ -1563,6 +1563,32 @@ Deeper climbs made the Hours quicker (14.9 / 36.9 / 75.9 / 156.0 on the old mark
 | Never finds Self, Short | 1 | 32.1 | 65.1 | 111.1 | 208.2 | 10.0 |
 | Looks in every 5 min | 1 | 135.5 | 185.6 | 260.9 | 411.4 | 20.1 |
 
+### Nine records: every change is worth ringing (`BAL.TOWER.CHANGES`, `PEAL_*`)
+
+The table of Peals above is for the first design: weights added up, one best score. All 502 possible Peals, ten minutes each, showed it was
+over at once. Stillness + Lead gave x1.94, the best of all 502 x2.05; Fog lowered the score every time it was added; past five changes the
+best score halved. No set of weights mends that, because one record has one best Peal.
+
+Now the score is the number of changes times log10 of Ticks, each change keeps its own best, and each adds 1% x sqrt(best) to the bonus.
+Two changes cost a Lucid climb nothing, so they got rules that do: Lead raises gear costs to the power 10 (was 2; about -14% height by itself),
+Stillness also turns gears a million times slower (-14%).
+
+Best of the 502 for each change (save: Hour IV just struck, seed 1, ten minutes; real build):
+
+| change | best Peal it is in | score | adds |
+|---|---|---|---|
+| Smooth, Stillness, Lead | Smooth + Stillness + Lead | 1058 | 32% each |
+| Small | Smooth + Stillness + Small + Lead | 1004 | 31% |
+| Rust | Smooth + Stillness + Lead + Rust | 911 | 30% |
+| Silence | Silence + Smooth + Stillness + Lead | 801 | 28% |
+| Fog | Smooth + Fog | 384 | 19% |
+| One Hand | One Hand + Silence + Smooth + Small + Lead | 382 | 19% |
+| Alone | One Hand + Silence + Lead + Alone | 278 | 16% |
+
+Seven different Peals, x3.4 in all. The first easy one gives about x2, where it used to give nearly everything. A score is still 75 to 97%
+settled after a minute. A save with one old best has its bonus shared out over the nine (x2.05 becomes nine bests of about 136, all easy
+to beat). **Count a bonus of x2 to x3.5 when the marks and Chime prices of Hours V and up are set.**
+
 ### Misses and caveats
 
 - **A player who never finds Self** took 25 to 35% longer from Hour II on before the fixed Vertebra marks; now Hour I is 12 minutes late and

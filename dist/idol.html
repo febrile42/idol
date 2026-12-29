@@ -4585,13 +4585,16 @@ body.reduced-motion .ws-auto.ws-flash { animation: none; }
 }
 .tw-change b { display: block; font-size: 14px; font-weight: 700; color: var(--ivory); }
 .tw-change small { display: block; margin-top: 1px; font-size: 12px; line-height: 1.3; color: var(--ivory-2); }
-.tw-change em { flex: 0 0 auto; font-style: normal; font-size: 13px; font-weight: 700; color: var(--ivory-2); }
+.tw-change em { flex: 0 0 auto; font-style: normal; text-align: right; }
+.tw-change em b { font-size: 13px; color: var(--ivory-2); }
+.tw-change em small { font-size: 11.5px; }
 .tw-box { flex: 0 0 auto; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: #080502; border: 1px solid #6b5024; color: #24160a; }
 .tw-box .ico { width: 15px; height: 15px; opacity: 0; }
 .tw-change.is-on { border-color: rgba(217, 164, 65, 0.7); background: linear-gradient(180deg, #33240f, #1f150a); }
 .tw-change.is-on .tw-box { background: linear-gradient(180deg, #f2d487, #c8913a); }
 .tw-change.is-on .tw-box .ico { opacity: 1; }
-.tw-change.is-on em { color: var(--brass-100); }
+.tw-change.is-on em b { color: var(--brass-100); }
+.tw-change.is-best em b, .tw-change.is-best em small { color: #8fe3cf; }
 .tw-change:active { filter: brightness(1.15); }
 .tw-pealbtn { width: 100%; }
 .tw-why { min-height: 18px; text-align: center; }
@@ -5758,23 +5761,25 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     QUARTER_HOUR: 3,
     QUARTER_EVERY: 4,
     QUARTER_MULT: 5,          // at even swings; the extra is reckoned on the average width of the QUARTER_EVERY swings (T.quarter)
-    /* Hour IV, Change Ringing: a Peal is any PEAL_MIN or more changes at once. score = total weight * log10(Ticks this Peal);
-       the Chimes of every later Strike x pealBonus = 1 + (best / PEAL_DIV)^PEAL_POW */
+    /* Hour IV, Change Ringing: a Peal is any PEAL_MIN or more changes at once. score = number of changes * log10(Ticks this Peal).
+       Each change keeps the best score of any Peal it was in, and adds PEAL_SHARE * score^PEAL_POW to the multiplier on the Chimes
+       of every later Strike. PEAL_OLD_DIV: before v0.5's nine records there was one best, worth (best / PEAL_OLD_DIV)^0.5. */
     PEAL_HOUR: 4,
     PEAL_MIN: 2,
-    PEAL_DIV: 1000,
+    PEAL_SHARE: 0.01,
     PEAL_POW: 0.5,
-    /* weights set so that Stillness and one more change score about alike (600 to 1100 after ten minutes): a change that costs the climb more weighs more */
+    PEAL_OLD_DIV: 1000,
+    /* every rule has to cost a Lucid climb something, or its change belongs in every Peal (PACING.md, "Nine records") */
     CHANGES: [
-      { id: 'hand',      name: 'One Hand',  desc: 'No automation of any kind.',               weight: 2,   rules: [['noAuto', 1]] },
-      { id: 'silence',   name: 'Silence',   desc: 'No Bell Cams, Ratchets, Oil or Escapements.', weight: 2.5, rules: [['noGlobals', 1]] },
-      { id: 'teeth',     name: 'Smooth',    desc: 'No cascade teeth.',                        weight: 1.5, rules: [['noTeeth', 1]] },
-      { id: 'still',     name: 'Stillness', desc: 'No Overwind. No time warp.',               weight: 1,   rules: [['noOverwind', 1], ['noWarp', 1]] },
-      { id: 'small',     name: 'Small',     desc: 'Only 4 gears turn, and body trains have 3.', weight: 2, rules: [['gearLimit', 4], ['trainGearLimit', 3]] },
-      { id: 'fog',       name: 'Fog',       desc: 'No Workshop. No Chambers.',                weight: 3, rules: [['noWorkshop', 1], ['noChambers', 1]] },
-      { id: 'lead',      name: 'Lead',      desc: 'Every gear cost is squared.',              weight: 1, rules: [['costPow', 2]] },
-      { id: 'rust',      name: 'Rust',      desc: 'Every payout is raised to the power 0.75.', weight: 2, rules: [['tickPow', 0.75]] },
-      { id: 'alone',     name: 'Alone',     desc: 'No Menagerie and no Journey rewards.',     weight: 2,   rules: [['noMenagerie', 1], ['noJourneyRewards', 1]] }
+      { id: 'hand',      name: 'One Hand',  desc: 'No automation of any kind.',                    rules: [['noAuto', 1]] },
+      { id: 'silence',   name: 'Silence',   desc: 'No Bell Cams, Ratchets, Oil or Escapements.',   rules: [['noGlobals', 1]] },
+      { id: 'teeth',     name: 'Smooth',    desc: 'No cascade teeth.',                             rules: [['noTeeth', 1]] },
+      { id: 'still',     name: 'Stillness', desc: 'No Overwind, no time warp. Gears turn a million times slower.', rules: [['noOverwind', 1], ['noWarp', 1], ['speedRule', 1e-6]] },
+      { id: 'small',     name: 'Small',     desc: 'Only 4 gears turn, and body trains have 3.',    rules: [['gearLimit', 4], ['trainGearLimit', 3]] },
+      { id: 'fog',       name: 'Fog',       desc: 'No Workshop. No Chambers.',                     rules: [['noWorkshop', 1], ['noChambers', 1]] },
+      { id: 'lead',      name: 'Lead',      desc: 'Every gear cost is raised to the power 10.',    rules: [['costPow', 10]] },
+      { id: 'rust',      name: 'Rust',      desc: 'Every payout is raised to the power 0.75.',     rules: [['tickPow', 0.75]] },
+      { id: 'alone',     name: 'Alone',     desc: 'No Menagerie and no Journey rewards.',          rules: [['noMenagerie', 1], ['noJourneyRewards', 1]] }
     ]
   };
   /* the Moonphase multiplier for the swing that follows `n` full swings (a narrow one counts as its width): 1 at the new moon, 1 + MOON_AMP * strength at the full */
@@ -5957,7 +5962,8 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
 
   /* the Clocktower (08-tower.js), closed until Lucid */
   I.newTower = function () {
-    var W = B.TOWER, comps = {};
+    var W = B.TOWER, comps = {}, best = {};
+    W.CHANGES.forEach(function (c) { best[c.id] = 0; });
     W.COMPS.forEach(function (c) { comps[c.id] = { own: false, wear: 0, lvl: 0 }; });
     return {
       hour: 0, strokes: BN.ZERO, swings: 0, swingsTotal: 0,                             // hour: Hours struck. swings: since the last Strike
@@ -5966,7 +5972,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
       pend: { on: false, len: W.LENGTHS[0].id, bestE: 0, bestT: 0, run: 0 },            // bestE, bestT: the climb's last full order and when (time.awaken); run: secs the last automatic swing took
       comps: comps, slots: W.SLOT_HOURS.map(function () { return null; }),
       lastE: 0,                                                                         // log10 Ticks of the last real Awakening
-      peal: { active: null, best: 0 }
+      peal: { active: null, best: best }                                                // best: each change's best score
     };
   };
 
@@ -9081,24 +9087,28 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
   /* ====================================================================== */
 
   T.changes = function () { return W.CHANGES; };
-  /* total weight of a list of change ids, or 0 when it is not a Peal: PEAL_MIN or more known changes, none twice */
-  T.pealWeight = function (ids) {
+  /* how many changes a list of ids holds, or 0 when it is not a Peal: PEAL_MIN or more known changes, none twice */
+  T.pealSize = function (ids) {
     if (!Array.isArray(ids) || ids.length < W.PEAL_MIN) return 0;
-    for (var k = 0, w = 0; k < ids.length; k++) {
-      var d = byId(W.CHANGES, ids[k]);
-      if (!d || ids.indexOf(ids[k]) !== k) return 0;
-      w += d.weight;
-    }
-    return w;
+    for (var k = 0; k < ids.length; k++) if (!byId(W.CHANGES, ids[k]) || ids.indexOf(ids[k]) !== k) return 0;
+    return ids.length;
   };
   /* the live score: it only ever climbs, because Ticks earned this Awakening only do */
   T.pealScore = function (s) {
-    return T.open(s) && s.tower.peal.active ? T.pealWeight(s.tower.peal.active) * s.tot.ticksAwaken.l1p() : 0;
+    return T.open(s) && s.tower.peal.active ? T.pealSize(s.tower.peal.active) * s.tot.ticksAwaken.l1p() : 0;
   };
-  /* what every later Strike's Chimes are multiplied by, at the best score (or at `score`) */
-  T.pealBonus = function (s, score) {
-    var x = score === undefined ? (s.tower ? s.tower.peal.best : 0) : score;
-    return x > 0 ? 1 + Math.pow(x / W.PEAL_DIV, W.PEAL_POW) : 1;
+  /* the changes ringing now whose record the live score beats */
+  T.pealRaises = function (s) {
+    var sc = T.pealScore(s), p = s.tower.peal;
+    return sc > 0 ? p.active.filter(function (id) { return sc > p.best[id]; }) : [];
+  };
+  /* what one change's record adds to the multiplier below */
+  T.pealShare = function (score) { return score > 0 ? W.PEAL_SHARE * Math.pow(score, W.PEAL_POW) : 0; };
+  /* what every later Strike's Chimes are multiplied by; live: as if the Peal were rung out now */
+  T.pealBonus = function (s, live) {
+    var x = 1, sc = live ? T.pealScore(s) : 0, on = sc > 0 ? s.tower.peal.active : [];
+    if (s.tower) for (var id in s.tower.peal.best) x += T.pealShare(Math.max(s.tower.peal.best[id], on.indexOf(id) >= 0 ? sc : 0));
+    return x;
   };
   function pealLocked(s) {
     if (!hourIs(s, W.PEAL_HOUR)) return hourText(W.PEAL_HOUR);
@@ -9114,26 +9124,26 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
   }
   I.costs.pealStart = function () { return null; };
   I.infos.pealStart = function (s, a) {
-    var why = pealLocked(s) || (T.pealWeight(a.changes) > 0 ? null : 'Choose ' + W.PEAL_MIN + ' or more changes');
+    var why = pealLocked(s) || (T.pealSize(a.changes) > 0 ? null : 'Choose ' + W.PEAL_MIN + ' or more changes');
     return { n: why ? 0 : 1, max: false, locked: why };
   };
   I.actions.pealStart = function (s, a) {
     if (I.info(s, a).locked) return false;
     s.tower.peal.active = a.changes.slice();
     pealReset(s);
-    I.emit('peal', { type: 'start', score: 0, best: s.tower.peal.best });
+    I.emit('peal', { type: 'start', score: 0, raised: 0 });
     return true;
   };
   I.costs.pealEnd = function () { return null; };
   I.infos.pealEnd = function (s) { var on = T.open(s) && !!s.tower.peal.active; return { n: on ? 1 : 0, max: false, locked: on ? null : 'No Peal is ringing' }; };
-  /* "Ring out": never a failure. The score counts only if it is the best yet. */
+  /* "Ring out": never a failure. The score counts for each change whose record it beats. */
   I.actions.pealEnd = function (s) {
     if (I.info(s, { k: 'pealEnd' }).locked) return false;
-    var p = s.tower.peal, score = T.pealScore(s);
-    if (score > p.best) p.best = score;
+    var p = s.tower.peal, score = T.pealScore(s), up = T.pealRaises(s);
+    up.forEach(function (id) { p.best[id] = score; });
     p.active = null;
     pealReset(s);
-    I.emit('peal', { type: 'end', score: score, best: p.best });
+    I.emit('peal', { type: 'end', score: score, raised: up.length, bonus: T.pealBonus(s) });
     return true;
   };
 
@@ -9150,9 +9160,10 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
   T.goal = function (s) {
     var t = s.tower, at = T.hourAt(s), d = T.hourDef(s);
     if (t.peal.active) {
-      var sc = T.pealScore(s), best = t.peal.best;
-      return { kind: 'peal', name: 'Peal', v: 'Score ' + fmt(sc), sub: best > 0 ? 'Best ' + fmt(best) : 'Ring out whenever you like',
-               frac: best > 0 ? sc / best : 1 };
+      var sc = T.pealScore(s), up = T.pealRaises(s).length, next = 0;           // next: the lowest record still to beat
+      t.peal.active.forEach(function (id) { var b = t.peal.best[id]; if (b >= sc && (!next || b < next)) next = b; });
+      return { kind: 'peal', name: 'Peal', v: 'Score ' + fmt(sc), sub: up ? up + (up === 1 ? ' new best' : ' new bests') : 'Ring out whenever you like',
+               frac: next > 0 ? sc / next : 1 };
     }
     if (at && t.wheels[0].lvl === 0) {
       var c = T.wheelCost(s, 0, 1), have = s.res.sparks;
@@ -9166,7 +9177,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
                frac: T.progress(s), ready: ok, at: ok ? 'strike' : null, res: 'strokes', have: t.strokes, need: at, log: true };
     }
     return { kind: 'built', name: 'Hour ' + W.HOURS[t.hour - 1].roman + ' has struck', v: d ? 'Hour ' + d.roman + ' is still being built' : '',
-             sub: t.peal.best > 0 ? 'Best Peal ' + fmt(t.peal.best) : '', frac: 1 };
+             sub: T.pealBonus(s) > 1 ? 'Peals: later Strikes pay ×' + fmt(T.pealBonus(s)) + ' Chimes' : '', frac: 1 };
   };
 
   I.hooks.step.push(function towerStep(s, dt) {
@@ -9294,7 +9305,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     var cd = ids(W.CHANGES), a = t.peal.active;
     a = Array.isArray(a) ? a.filter(function (c, k) { return typeof c === 'string' && hasOwn(cd, c) && a.indexOf(c) === k; }) : [];
     t.peal.active = a.length >= W.PEAL_MIN && t.hour >= W.PEAL_HOUR && !s.journeys.active && !s.dreams.active ? a : null;
-    t.peal.best = Math.min(nonNeg(t.peal.best, 0), 1e15);
+    for (var b in t.peal.best) t.peal.best[b] = Math.min(nonNeg(t.peal.best[b], 0), 1e15);
   }
 
   function sanitise(s, fresh) {
@@ -9439,6 +9450,12 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
       s.tot.blueprintsAw = keepLit(s.tot.blueprintsAw, function (v) { return was.atE[v.was - 1] + (v.was >= was.late ? was.step * s.counts.awakens : 0) <= spE; });
     }
     s.vertV = 2;
+    /* One best score became nine records, one a change: share the old bonus out evenly, so it neither drops nor hides a new record */
+    var opl = isObj(obj.tower) && isObj(obj.tower.peal) ? obj.tower.peal.best : null, W = B.TOWER;
+    if (s.lucid && isNum(opl) && opl > 0) {
+      var each = Math.pow(Math.sqrt(Math.min(opl, 1e15) / W.PEAL_OLD_DIV) / W.CHANGES.length / W.PEAL_SHARE, 1 / W.PEAL_POW);
+      for (var pc in s.tower.peal.best) s.tower.peal.best[pc] = each;
+    }
     /* Saves from before the Moth could be directed (no auto.trains.feed): every train stays switched on, the reserve rule
        takes its default, and a player who owns the Moth is told once. */
     if (!(isObj(obj.auto) && isObj(obj.auto.trains) && isObj(obj.auto.trains.feed))) {
@@ -10856,7 +10873,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     on('comp', function (d) { play('handset', { vol: d.id ? 0.7 : 0.4 }); });
     on('peal', function (d) {
       if (d.type === 'start') play('challengeStart');
-      else if (d.score > 0 && d.score >= d.best) { play('challengeDone'); haptic('big'); } else play('challengeExit');
+      else if (d.raised > 0) { play('challengeDone'); haptic('big'); } else play('challengeExit');
     });
     on('unlock', function () { play('unlock'); });
     on('ui', function (d) {
@@ -17183,8 +17200,8 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
       box.querySelector('.chal-leave').addEventListener('click', function () { haptic('tap'); if (I.act) I.act(curState(), { k: 'pealEnd' }); });
     }
     setHidden(box, false);
-    var sc = T.pealScore(s);
-    setText(box._name, 'Score ' + fmt(sc, { int: true }) + (sc > (s.tower.peal.best || 0) ? ' · best yet' : ' · best ' + fmt(s.tower.peal.best || 0, { int: true })));
+    var up = T.pealRaises(s).length;
+    setText(box._name, 'Score ' + fmt(T.pealScore(s), { int: true }) + (up ? ' · ' + up + (up === 1 ? ' new best' : ' new bests') : ''));
   }
 
   function updateChallenge(s) {
@@ -24376,14 +24393,13 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     act({ k: 'compMount', id: id, slot: to });
   }
 
-  function points(n) { return trim1(n) + (n === 1 ? ' point' : ' points'); }
   function buildPeal() {
     var sec = section('tw-peal', 'Change Ringing');
     var c = sec.appendChild(el('div', 'card'));
     c.appendChild(P.pealText = el('p', 'tw-desc'));
     var f = c.appendChild(el('div', 'tw-figs'));
     function fig(k) { var d = f.appendChild(el('div', 'tw-fig')); var l = d.appendChild(el('span', '', k)); var b = d.appendChild(el('b', 'num')); return { l: l, b: b }; }
-    P.pealA = fig('Best score'); P.pealB = fig('Chimes of later Strikes');
+    P.pealA = fig('Chosen'); P.pealB = fig('Bonus');
     P.sel = {};
     var list = P.changeList = c.appendChild(el('div', 'tw-changes'));
     P.changes = (I.tower.changes() || []).map(function (def) {
@@ -24392,11 +24408,9 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
         P.sel[def.id] = !P.sel[def.id];
         haptic('tap'); emitUi('tap'); update(I.S);
       }));
-      b.innerHTML = '<span class="tw-box">' + ui.icon('check') + '</span><span class="grow"><b></b><small></small></span><em class="num"></em>';
+      b.innerHTML = '<span class="tw-box">' + ui.icon('check') + '</span><span class="grow"><b></b><small></small></span><em class="num"><b></b><small></small></em>';
       b.querySelector('b').textContent = def.name; b.querySelector('small').textContent = def.desc;
-      b.querySelector('em').textContent = points(def.weight);
-      b._w = b.querySelector('em');
-      return { b: b, def: def };
+      return { b: b, def: def, best: b.querySelector('em b'), adds: b.querySelector('em small') };
     });
     P.pealBtn = c.appendChild(btn('btn primary tw-pealbtn', '', onPeal));
     c.appendChild(P.pealWhy = el('p', 'tw-desc tw-why'));
@@ -24410,7 +24424,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     if (!can(s, a)) { toast(why(s, a) || 'Choose ' + (T.PEAL_MIN || 2) + ' or more changes.', 'warn'); emitUi('deny'); haptic('tap'); shake(P.pealBtn); return; }
     var n = el('div', 'tw-ask');
     n.appendChild(el('p', '', 'Starting resets like an Awaken and strikes no Sparks. So does ringing out.'));
-    n.appendChild(el('p', 'tw-ask-keep', 'A Peal cannot fail. Ring out whenever you like, and only a better score changes anything.'));
+    n.appendChild(el('p', 'tw-ask-keep', 'A Peal cannot fail. Ring out whenever you like: a lower score takes nothing away.'));
     ui.modal({ title: 'Ring this Peal?', node: n, buttons: [{ label: 'Cancel', kind: 'ghost' }, { label: 'Ring the Peal', kind: 'primary', onTap: function () { act(a); } }] });
   }
 
@@ -24532,29 +24546,32 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     var pl = s.tower.peal, on = pl.active, open = s.tower.hour >= (T.PEAL_HOUR || 4), tw = I.tower;
     setHidden(P.pealSec, !open);
     if (!open) return;
-    var best = pl.best || 0, w = 0, k = 0;
+    var k = 0, sc = on ? tw.pealScore(s) : 0, up = on ? tw.pealRaises(s) : [];
     P.changes.forEach(function (o) {
       var x = on ? on.indexOf(o.def.id) >= 0 : !!P.sel[o.def.id];
-      if (x) { w += o.def.weight; k++; }
+      if (x) k++;
+      var best = pl.best[o.def.id], beats = up.indexOf(o.def.id) >= 0;
+      setText(o.best, beats ? 'New best' : best ? 'Best ' + whole(best) : 'Not rung yet');
+      setText(o.adds, beats || best ? '+' + Math.floor(tw.pealShare(beats ? sc : best) * 100 + 1e-6) + '% Chimes' : '');
+      setCls(o.b, 'is-best', beats);
       setCls(o.b, 'is-on', x); setAttr(o.b, 'aria-pressed', x ? 'true' : 'false');
       setHidden(o.b, !!on && !x);                                      // while it rings, only the rules in force
     });
     setCls(P.changeList, 'is-live', !!on);
     if (on) {
-      var sc = tw.pealScore(s);
-      setText(P.pealText, 'Score: ' + points(w) + ' × the zeros in your Ticks.');
+      setText(P.pealText, 'Score: ' + k + ' changes × the zeros in your Ticks.');
       setText(P.pealA.l, 'Score now'); setText(P.pealA.b, whole(sc));
-      setText(P.pealB.l, sc > best ? 'Would set' : 'Best stays'); setText(P.pealB.b, 'Chimes ×' + trim1(tw.pealBonus(s, Math.max(sc, best))));
+      setText(P.pealB.l, up.length ? 'Would set' : 'Bonus stays'); setText(P.pealB.b, 'Chimes ×' + trim1(tw.pealBonus(s, true)));
       setText(P.pealBtn, 'Ring out');
-      setText(P.pealWhy, sc > best ? 'A new best.' : 'Best so far: ' + whole(best) + '.');
+      setText(P.pealWhy, up.length ? 'Ring out to keep ' + (up.length === 1 ? 'the new best.' : up.length + ' new bests.') : 'No new best yet.');
       setCls(P.pealBtn, 'is-disabled', false); setAttr(P.pealBtn, 'aria-disabled', 'false');
     } else {
       var min = T.PEAL_MIN || 2, ok = k >= min && can(s, { k: 'pealStart', changes: chosen() });
-      setText(P.pealText, 'Choose at least ' + min + '. Score: their points × the zeros in your Ticks. Your best score raises the Chimes of later Strikes' + (tw.hourAt(s) ? '.' : ', from Hour V on.'));
-      setText(P.pealA.l, 'Best score'); setText(P.pealA.b, best ? whole(best) : 'None yet');
+      setText(P.pealText, 'Choose at least ' + min + '. Score: changes chosen × the zeros in your Ticks. Each change keeps its own best score, and every best raises the Chimes of later Strikes' + (tw.hourAt(s) ? '.' : ', from Hour V on.'));
+      setText(P.pealA.l, 'Chosen'); setText(P.pealA.b, k + (k === 1 ? ' change' : ' changes'));
       setText(P.pealB.l, 'Bonus'); setText(P.pealB.b, 'Chimes ×' + trim1(tw.pealBonus(s)));
       setText(P.pealBtn, 'Ring the Peal');
-      setText(P.pealWhy, k < min ? 'Chosen: ' + k + ' of at least ' + min + '.' : ok ? 'Total: ' + points(w) + '.' : why(s, { k: 'pealStart', changes: chosen() }));
+      setText(P.pealWhy, k < min ? 'Choose at least ' + min + '.' : ok ? '' : why(s, { k: 'pealStart', changes: chosen() }));
       setCls(P.pealBtn, 'is-disabled', !ok); setAttr(P.pealBtn, 'aria-disabled', ok ? 'false' : 'true');
     }
   }
@@ -24612,7 +24629,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
     });
     I.on('peal', function (e) {
       if (e.type !== 'end') return;
-      toast('The Peal scored ' + whole(e.score) + (e.score >= e.best && e.score > 0 ? '. A new best.' : '. Your best is still ' + whole(e.best) + '.'), 'gold');
+      toast('The Peal scored ' + whole(e.score) + (e.raised ? '. New best for ' + e.raised + (e.raised === 1 ? ' change.' : ' changes.') : '. No new best.'), 'gold');
     });
   }
 
@@ -26933,7 +26950,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
           var kept = ['every creature', 'all the Sparks you have ever struck (the ' + oneByEff(B.CREATURES, 'sparks').name + '\'s bonus)', 'Dreams', 'Journeys', 'your body and the run you are in', 'your Chimes'];
           if (struck(s, TB.PEND_HOUR)) kept.push('the Pendulum');
           if (struck(s, TB.SLOT_HOURS[0])) kept.push('your Complications and their wear');
-          if (struck(s, TB.PEAL_HOUR)) kept.push('your best Peal');
+          if (struck(s, TB.PEAL_HOUR)) kept.push('your Peal bests');
           return 'Stays: ' + joinAnd(kept) + '.';
         }),
         head('Chimes'),
@@ -27096,17 +27113,20 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
       var def = function (id) { var d = TB.CHANGES.filter(function (c) { return c.id === id; })[0]; if (!d) throw new Error('no change ' + id); return d; };
       return [
         para(function () {
-          return 'Each change is a rule worth points. Choose any ' + TB.PEAL_MIN + ' or more and ring a Peal with all of them at once. Starting and leaving each wipe the run as a Dream does: no Sparks, and no swing.';
+          return 'A change is a rule. Choose any ' + TB.PEAL_MIN + ' or more and ring a Peal with all of them at once. Starting and leaving each wipe the run as a Dream does: no Sparks, and no swing.';
         }),
         para(function () { return 'There is no goal and no way to fail. Ring out whenever you like.'; }),
-        rule(function () { return 'Score = total points × the zeros in the Ticks earned in the Peal'; }),
+        rule(function () { return 'Score = number of changes × the zeros in the Ticks earned in the Peal'; }),
         para(function () {
-          return 'Only your best score counts. It multiplies the Chimes of every later Strike by one plus (best ÷ ' + F(TB.PEAL_DIV) + ') to the power ' + F(TB.PEAL_POW) +
-            '. A worse Peal changes nothing.';
+          return 'Every change keeps the best score of any Peal it was in. Each best adds ' + F(TB.PEAL_SHARE * 100) + '% × (score to the power ' + F(TB.PEAL_POW) +
+            ') to the Chimes of every later Strike. A lower score changes nothing.';
         }),
-        list(function () { return TB.CHANGES.map(function (c) { return c.name + ' (' + F(c.weight) + (c.weight === 1 ? ' point' : ' points') + '): ' + c.desc; }); }),
+        para(function () {
+          return 'More changes multiply the score but shorten the climb, and each change suffers differently from the others, so no single Peal gives all of them their highest score.';
+        }),
+        list(function () { return TB.CHANGES.map(function (c) { return c.name + ': ' + c.desc; }); }),
         now([
-          ['Best score', function () { return F(s.tower.peal.best); }],
+          ['Changes with a best', function () { return TB.CHANGES.filter(function (c) { return s.tower.peal.best[c.id] > 0; }).length + ' of ' + TB.CHANGES.length; }],
           ['Your bonus', function () { return 'Chimes ' + X(T.pealBonus(s)); }],
           ['Ringing', function () {
             var a = ringing(s);
@@ -27115,8 +27135,7 @@ body.reduced-motion .gd-modal .modal-body { scroll-behavior: auto; }
           ['Score now', function () { return ringing(s) ? F(T.pealScore(s)) : SKIP; }],
           ['Ring out now for', function () {
             if (!ringing(s)) return SKIP;
-            var sc = T.pealScore(s);
-            return 'Chimes ' + X(T.pealBonus(s, Math.max(sc, s.tower.peal.best))) + (sc > s.tower.peal.best ? '' : ' (no change)');
+            return 'Chimes ' + X(T.pealBonus(s, true)) + (T.pealRaises(s).length ? '' : ' (no change)');
           }]
         ])
       ];

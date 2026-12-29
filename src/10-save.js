@@ -109,7 +109,7 @@
     var cd = ids(W.CHANGES), a = t.peal.active;
     a = Array.isArray(a) ? a.filter(function (c, k) { return typeof c === 'string' && hasOwn(cd, c) && a.indexOf(c) === k; }) : [];
     t.peal.active = a.length >= W.PEAL_MIN && t.hour >= W.PEAL_HOUR && !s.journeys.active && !s.dreams.active ? a : null;
-    t.peal.best = Math.min(nonNeg(t.peal.best, 0), 1e15);
+    for (var b in t.peal.best) t.peal.best[b] = Math.min(nonNeg(t.peal.best[b], 0), 1e15);
   }
 
   function sanitise(s, fresh) {
@@ -254,6 +254,12 @@
       s.tot.blueprintsAw = keepLit(s.tot.blueprintsAw, function (v) { return was.atE[v.was - 1] + (v.was >= was.late ? was.step * s.counts.awakens : 0) <= spE; });
     }
     s.vertV = 2;
+    /* One best score became nine records, one a change: share the old bonus out evenly, so it neither drops nor hides a new record */
+    var opl = isObj(obj.tower) && isObj(obj.tower.peal) ? obj.tower.peal.best : null, W = B.TOWER;
+    if (s.lucid && isNum(opl) && opl > 0) {
+      var each = Math.pow(Math.sqrt(Math.min(opl, 1e15) / W.PEAL_OLD_DIV) / W.CHANGES.length / W.PEAL_SHARE, 1 / W.PEAL_POW);
+      for (var pc in s.tower.peal.best) s.tower.peal.best[pc] = each;
+    }
     /* Saves from before the Moth could be directed (no auto.trains.feed): every train stays switched on, the reserve rule
        takes its default, and a player who owns the Moth is told once. */
     if (!(isObj(obj.auto) && isObj(obj.auto.trains) && isObj(obj.auto.trains.feed))) {
