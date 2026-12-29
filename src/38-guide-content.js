@@ -1517,15 +1517,15 @@
       var def = function (id) { var d = TB.CHANGES.filter(function (c) { return c.id === id; })[0]; if (!d) throw new Error('no change ' + id); return d; };
       return [
         para(function () {
-          return 'A change is a rule with a weight. Choose any ' + TB.PEAL_MIN + ' or more and ring a Peal with all of them at once. Starting and leaving each wipe the run as a Dream does: no Sparks, and no swing.';
+          return 'Each change is a rule worth points. Choose any ' + TB.PEAL_MIN + ' or more and ring a Peal with all of them at once. Starting and leaving each wipe the run as a Dream does: no Sparks, and no swing.';
         }),
         para(function () { return 'There is no goal and no way to fail. Ring out whenever you like.'; }),
-        rule(function () { return 'Score = total weight × powers of ten in the Ticks earned in the Peal'; }),
+        rule(function () { return 'Score = total points × the zeros in the Ticks earned in the Peal'; }),
         para(function () {
           return 'Only your best score counts. It multiplies the Chimes of every later Strike by one plus (best ÷ ' + F(TB.PEAL_DIV) + ') to the power ' + F(TB.PEAL_POW) +
             '. A worse Peal changes nothing.';
         }),
-        list(function () { return TB.CHANGES.map(function (c) { return c.name + ' (weight ' + F(c.weight) + '): ' + c.desc; }); }),
+        list(function () { return TB.CHANGES.map(function (c) { return c.name + ' (' + F(c.weight) + (c.weight === 1 ? ' point' : ' points') + '): ' + c.desc; }); }),
         now([
           ['Best score', function () { return F(s.tower.peal.best); }],
           ['Your bonus', function () { return 'Chimes ' + X(T.pealBonus(s)); }],

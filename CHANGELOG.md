@@ -26,7 +26,7 @@
 - **The wheels beside the dial turn like the Mechanism,** driven by the Idol: faster the higher it climbs and the nearer the swing. They no
   longer carry their levels, which are in the list below and show for a moment after a purchase.
 - **Hour III, Quarter Bells:** every fourth swing counts ×5, reckoned on the average width of the four.
-- **Hour IV, Change Ringing:** pick your own rules and ring a Peal to raise the Chimes of later Strikes.
+- **Hour IV, Change Ringing:** pick your own rules, each worth points, and ring a Peal to raise the Chimes of later Strikes.
 - **Guide:** "What are Strokes, and do they make anything faster?" opens from the ? on the Clocktower tab. Topics for each of the above, and the topics that said nothing lies past Lucid are corrected.
 - **Skip build scenes.** Once the Clocktower is open, a switch under the figure on the Automaton tab, and in Settings, puts
   body parts in at once, with no scene. It stays as you set it through every reset.

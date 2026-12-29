@@ -308,6 +308,7 @@
     act({ k: 'compMount', id: id, slot: to });
   }
 
+  function points(n) { return trim1(n) + (n === 1 ? ' point' : ' points'); }
   function buildPeal() {
     var sec = section('tw-peal', 'Change Ringing');
     var c = sec.appendChild(el('div', 'card'));
@@ -325,7 +326,7 @@
       }));
       b.innerHTML = '<span class="tw-box">' + ui.icon('check') + '</span><span class="grow"><b></b><small></small></span><em class="num"></em>';
       b.querySelector('b').textContent = def.name; b.querySelector('small').textContent = def.desc;
-      b.querySelector('em').textContent = '×' + trim1(def.weight);
+      b.querySelector('em').textContent = points(def.weight);
       b._w = b.querySelector('em');
       return { b: b, def: def };
     });
@@ -473,7 +474,7 @@
     setCls(P.changeList, 'is-live', !!on);
     if (on) {
       var sc = tw.pealScore(s);
-      setText(P.pealText, 'The Peal is ringing. The further the Ticks climb, the better the score.');
+      setText(P.pealText, 'Score: ' + points(w) + ' × the zeros in your Ticks.');
       setText(P.pealA.l, 'Score now'); setText(P.pealA.b, whole(sc));
       setText(P.pealB.l, sc > best ? 'Would set' : 'Best stays'); setText(P.pealB.b, 'Chimes ×' + trim1(tw.pealBonus(s, Math.max(sc, best))));
       setText(P.pealBtn, 'Ring out');
@@ -481,11 +482,11 @@
       setCls(P.pealBtn, 'is-disabled', false); setAttr(P.pealBtn, 'aria-disabled', 'false');
     } else {
       var min = T.PEAL_MIN || 2, ok = k >= min && can(s, { k: 'pealStart', changes: chosen() });
-      setText(P.pealText, 'Choose ' + min + ' or more changes and climb under them. ' + (tw.hourAt(s) ? 'Your best Peal multiplies the Chimes of every later Strike.' : 'Your best Peal is kept, ready to multiply the Chimes when Hour V is built.'));
+      setText(P.pealText, 'Choose at least ' + min + '. Score: their points × the zeros in your Ticks. Your best score raises the Chimes of later Strikes' + (tw.hourAt(s) ? '.' : ', from Hour V on.'));
       setText(P.pealA.l, 'Best score'); setText(P.pealA.b, best ? whole(best) : 'None yet');
       setText(P.pealB.l, 'Bonus'); setText(P.pealB.b, 'Chimes ×' + trim1(tw.pealBonus(s)));
       setText(P.pealBtn, 'Ring the Peal');
-      setText(P.pealWhy, k < min ? 'Chosen: ' + k + ' of at least ' + min + '.' : ok ? 'Weight ×' + trim1(w) + ' on the score.' : why(s, { k: 'pealStart', changes: chosen() }));
+      setText(P.pealWhy, k < min ? 'Chosen: ' + k + ' of at least ' + min + '.' : ok ? 'Total: ' + points(w) + '.' : why(s, { k: 'pealStart', changes: chosen() }));
       setCls(P.pealBtn, 'is-disabled', !ok); setAttr(P.pealBtn, 'aria-disabled', ok ? 'false' : 'true');
     }
   }
