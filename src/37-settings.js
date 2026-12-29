@@ -441,6 +441,7 @@
     cred.appendChild(document.createTextNode(' — an idle game'));
     if (I.VERSION) cred.appendChild(document.createTextNode('  ·  v' + I.VERSION));
     root.appendChild(cred);
+    if (I.analytics && I.analytics.on) root.appendChild(el('p', 'st-credits', 'This site counts visits and milestones anonymously, without cookies.'));
 
     if (I.S) document.body.classList.toggle('reduced-motion', !!(st() && st().reducedMotion));
   }
