@@ -1,7 +1,8 @@
-/* idol — the Clocktower (layer 4): tower wheels, swings, the twelve Hours, the Pendulum, Complications, Quarter Bells and
-   Change Ringing. DOM-free, deterministic (no clocks, no Math.random). Every number is in I.BAL.TOWER. See CLOCKTOWER.md 4-6.
-   Exports I.tower. Registers the actions towerWheel, strike, compBuy, compMount, compUp, pendSet, pealStart, pealEnd.
-   05-layers calls T.swing (inside a real Awaken) and T.pendTry (every automation pass); 04-sim folds the tower's modifiers. */
+/* idol — the Clocktower (layer 4): tower wheels, swings, the twelve Hours, the Pendulum, Complications, Quarter Bells,
+   Change Ringing, the Procession and the Ninth Gear. DOM-free, deterministic (no clocks, no Math.random). Every number is in I.BAL.TOWER. See
+   CLOCKTOWER.md 4-6 and 10. Exports I.tower. Registers the actions towerWheel, strike, compBuy, compMount, compUp, pendSet, pealStart, pealEnd,
+   marchMove, marchUp, ninth, ninthSet. The deeper Dreams run in 07-endgame; what they reward is worked here (T.effects, T.strength, T.chimeGain).
+   05-layers calls T.swing (inside a real Awaken), T.ninthTry and T.pendTry (every automation pass); 04-sim folds the tower's modifiers. */
 (function (I) {
   'use strict';
   var BN = I.BN;
@@ -88,7 +89,10 @@
     return past > 0 ? BN.pow10(past / W.DEPTH_DIV) : ONE;
   };
   /* how wide a swing now would be: 1 a minute after the last Awaken, so quick Awakens are small swings and slow ones wide */
-  T.arc = function (s) { return Math.min(s.time.awaken / W.ARC_SECS, W.ARC_MAX) * I.mods(s).arc; };
+  T.arc = function (s) { return sweep(s) * I.mods(s).arc; };
+  function sweep(s) { return Math.min(s.time.awaken / W.ARC_SECS, W.ARC_MAX); }                   // by the time alone
+  /* what the Bells count a quarter at: the deeper Silence rings them louder */
+  T.quarterMult = function (s) { return W.QUARTER_MULT + I.mods(s).quarter; };
   /* Quarter Bells: pos = swings since the last quarter (0..3), next = the coming swing is the one that counts QUARTER_MULT.
      What the quarter adds goes by the average width of its QUARTER_EVERY swings, not by its own (plan): a run of taps and then one wide
      swing on the Bells pays no more than even swings, and a narrow swing there wastes nothing. */
@@ -103,7 +107,7 @@
   /* the multiplier wheel i works at, with `add` more levels on it */
   T.wheelMult = function (s, i, add) { var w = s.tower.wheels[i]; return w.mult.add(head(i, w.lvl + (add || 0))); };
   /* what a swing `arc` wide does to the wheels: how much each multiplier grows, and where it ends. add = levels more on wheel i */
-  function turn(ws, arc, i, add) {
+  function turn(ws, arc, i, add) {                                       // arc: the width, times M.turn where the wheels grow faster
     var mult = [], grow = [], up = ONE;
     for (var k = ws.length - 1; k >= 0; k--) {
       var lvl = ws[k].lvl + (k === i ? add : 0);
@@ -116,22 +120,23 @@
   /* what wheel i does in a x1 swing at this height, with no quarter: the first wheel's Strokes, any other wheel's own growth.
      add = levels more on it. The wheel rows show this now and after the purchase on offer. */
   T.wheelYield = function (s, i, add) {
-    var ws = s.tower.wheels, t = turn(ws, 1, i, add || 0);
+    var ws = s.tower.wheels, t = turn(ws, I.mods(s).turn, i, add || 0);
     return i ? t.grow[i] : t.mult[0].mul(ws[0].lvl + (add || 0)).mul(T.depth(s)).mul(I.mods(s).strokes);
   };
   /* one swing on paper: the wheels' new multipliers, outermost first, and the Strokes they add */
   function plan(s) {
-    var arc = T.arc(s), q = T.quarter(s).next, ws = s.tower.wheels, mult = turn(ws, arc).mult;
-    var width = q ? arc + (W.QUARTER_MULT - 1) * (s.tower.wide + arc) / W.QUARTER_EVERY : arc;
-    return { mult: mult, quarter: q, arc: arc, strokes: mult[0].mul(ws[0].lvl * width).mul(T.depth(s)).mul(I.mods(s).strokes) };
+    var arc = T.arc(s), q = T.quarter(s).next, ws = s.tower.wheels, mult = turn(ws, arc * I.mods(s).turn * eased(s, 'turn')).mult;
+    var width = q ? arc + (T.quarterMult(s) - 1) * (s.tower.wide + arc) / W.QUARTER_EVERY : arc;
+    return { mult: mult, quarter: q, arc: arc, strokes: mult[0].mul(ws[0].lvl * width * eased(s, 'strokes')).mul(T.depth(s)).mul(I.mods(s).strokes) };
   }
   T.swingPreview = function (s) { return T.open(s) ? plan(s).strokes : ZERO; };
 
   /* Called by L.reset for a real Awaken only, before the wipe (a Dream's, Journey's or Peal's entry and exit never get here).
-     Returns { ev: the `swing` event's payload, carry: BN Ticks the Fusee hands to the new Awakening }, or null before Lucid. */
+     Returns { ev: the `swing` event's payload, carry: BN Ticks the Fusee hands to the new Awakening, march: the `march` event's payload | null },
+     or null before Lucid. */
   T.swing = function (s) {
     if (!T.open(s)) return null;
-    var t = s.tower, p = plan(s), carry = I.mods(s).carry;
+    var t = s.tower, p = plan(s), carry = I.mods(s).carry, width = marchWidth(s, p.arc);
     for (var k = 0; k < t.wheels.length; k++) t.wheels[k].mult = p.mult[k];
     t.strokes = t.strokes.add(p.strokes);
     (s._beats || (s._beats = [])).push([s.time.played, p.strokes]);
@@ -141,8 +146,10 @@
     t.wide = t.swings % W.QUARTER_EVERY ? t.wide + p.arc : 0;
     t.moon = (t.moon + Math.min(p.arc, 1)) % W.MOON_SWINGS;   // a narrow swing turns the moon less, so taps cannot hurry it to the full
     t.lastE = log10of(s.tot.ticksAwaken);
+    if (marchOpen(s)) t.march.wide = usualWidth(s);
+    var crossed = cross(s, width);                       // last: the swing was the creature's own, and I.mods now turns to the next
     I.dirty(s);
-    return { ev: { strokes: p.strokes, quarter: p.quarter, n: t.swings },
+    return { march: crossed, ev: { strokes: p.strokes, quarter: p.quarter, n: t.swings },
              carry: carry > 0 ? BN.pow10(Math.min(t.lastE * carry, W.CARRY_CAP_E)) : ZERO };
   };
 
@@ -183,11 +190,13 @@
     return p.isZero() ? null : at.sub(s.tower.strokes).div(p).toNumber() * 60;
   };
   T.canStrike = function (s) { var at = T.hourAt(s); return !!at && s.tower.strokes.gte(at); };
+  function overshoot(s) { return s.tower.strokes.div(T.hourAt(s)).pow(W.OVERSHOOT_POW); }
+  /* the Strokes past the mark have reached the most they can add: waiting longer pays nothing more */
+  T.chimeFull = function (s) { return T.canStrike(s) && overshoot(s).mul(1 + EPS).gte(W.OVERSHOOT_MAX); };
   /* Chimes a Strike would pay right now; ZERO while it cannot be struck */
   T.chimeGain = function (s) {
     if (!T.canStrike(s)) return ZERO;
-    var over = s.tower.strokes.div(T.hourAt(s)).pow(W.OVERSHOOT_POW);
-    return over.mul(T.hourDef(s).chimes * T.pealBonus(s)).mul(1 + EPS).floor();
+    return overshoot(s).min(W.OVERSHOOT_MAX).mul(T.hourDef(s).chimes * T.pealBonus(s) * (deepDone(s, 'd8') ? W.DEEP_CHIMES : 1)).mul(1 + EPS).floor();
   };
 
   I.costs.strike = function () { return null; };
@@ -207,7 +216,9 @@
     s._beats = null;
     t.swings = 0;
     t.wide = 0;
+    newRound(t.march);                                    // the Procession keeps its order and its training
     t.hour++;
+    if (t.hour >= W.NINTH_HOUR && t.ninth.lvl < 1) t.ninth.lvl = 1;                        // the Ninth Gear's first level comes with its Hour
     I.sim.addRes(s, 'chimes', pay);
     s.res.chimes = snap(s.res.chimes);
     I.dirty(s);
@@ -234,24 +245,33 @@
     var p = s.tower.pend;
     return s.time.awaken - p.bestT >= W.STALL_SECS && log10of(s.tot.ticksAwaken) < p.bestE + W.STALL_ORDERS;
   }
-  /* The automation a hands-off Awakening needs and does not have, as one line of text, or null */
+  /* The automation a hands-off Awakening needs and does not have, as one line of text, or null. The Fox too: without it every Awaken takes
+     the Workshop and the fitted auto-buyers. */
   function handsText(s) {
-    var A = s.auto, C = s.creatures;
-    if (!C.beetle || !C.moth) return 'Needs the ' + (C.beetle ? 'Moth' : 'Beetle') + ' to run without you';
+    var A = s.auto, C = s.creatures, off = [];
+    if (!C.beetle || !C.moth || !C.fox) return 'Needs the ' + (!C.beetle ? 'Beetle' : !C.moth ? 'Moth' : 'Fox') + ' to run without you';
     if (!A.overhaul.on) return 'Auto-Overhaul is off';
     if (!A.rewind.on) return 'Auto-Rewind is off';
     if (!A.parts.on) return 'The part auto-builder is off';
     if (!A.trains.on) return 'The train auto-buyer is off';
-    return null;
+    B.GEARS.forEach(function (g, k) { if (A.gearOn[k] === false) off.push(g.name); });
+    B.GLOBAL_ORDER.forEach(function (id) { if (A.globalOn[id] === false) off.push(B.GLOBALS[id].name); });
+    return !off.length ? null : off.length === 1 ? 'The ' + off[0] + ' auto-buyer is off' : off.length + ' auto-buyers are off in the Workshop';
+  }
+  /* nothing is missing, yet the climb is long past its length and still short of the limit (a slow timed Overhaul, say): it cannot swing there */
+  function lateText(s) {
+    var secs = W.PEND_LATE * lenDef(s).secs;
+    if (!s.tower.pend.on || inRun(s) || s.time.awaken < secs || I.layers.canAwaken(s)) return null;
+    return 'Still under the limit after ' + Math.floor(s.time.awaken / 60) + ' min. Look at Automation in the Workshop';
   }
   /* etaText: time to the next swing, going by how long the last automatic one of this length took (its `secs` before the first);
      null when that is past.
-     hands: what is switched off or missing that a hands-off climb needs (null when nothing is) */
+     hands: what is switched off or missing that a hands-off climb needs, or that this one is far too slow (null when nothing is) */
   T.pendulum = function (s) {
     var open = hourIs(s, W.PEND_HOUR), p = open ? s.tower.pend : null;
     var left = p && p.on && !inRun(s) ? Math.max(p.run, lenDef(s).secs) - s.time.awaken : 0;
     return { open: open, on: !!p && p.on, left: Math.max(0, left), secs: p ? lenDef(s).secs : 0, len: p ? p.len : W.LENGTHS[0].id, targetE: p ? targetE(s) : B.CAP_E,
-             etaText: left > 0 && I.fmtTime ? I.fmtTime(left) : null, hands: p ? handsText(s) : null };
+             etaText: left > 0 && I.fmtTime ? I.fmtTime(left) : null, hands: p ? handsText(s) || lateText(s) : null };
   };
   /* Awaken if the Pendulum is due; true when it did. L's automation pass asks before it Rewinds or Overhauls: on a long offline step
      those would spend the Ticks before anything saw them at the limit. */
@@ -293,10 +313,16 @@
     return n;
   };
   T.mounted = function (s, id) { return T.open(s) && !!id && s.tower.slots.indexOf(id) >= 0; };
-  /* how strongly it works: its wear, and `up` more for each level bought. lvl (optional): what it would be at that level */
+  /* how strongly it works: its wear, `up` more for each level bought, and the deeper Fog. lvl (optional): what it would be at that level.
+     I.mods is built from this: it must never ask I.mods for anything */
   T.strength = function (s, id, lvl) {
+    var c = s.tower && s.tower.comps[id];
+    return (W.WEAR_MIN + (1 - W.WEAR_MIN) * (c ? c.wear : 0)) * T.strengthFull(s, id, lvl);
+  };
+  /* the same once worn in: what a Complication's text is written for (descAt) */
+  T.strengthFull = function (s, id, lvl) {
     var c = s.tower && s.tower.comps[id], d = T.comp(id);
-    return (W.WEAR_MIN + (1 - W.WEAR_MIN) * (c ? c.wear : 0)) * (1 + (d ? d.up : 0) * (lvl === undefined ? (c ? c.lvl : 0) : lvl));
+    return (1 + (d ? d.up : 0) * (lvl === undefined ? (c ? c.lvl : 0) : lvl)) * (deepDone(s, 'd4') ? W.DEEP_COMP : 1);
   };
   /* the Moonphase: mult = what it does to the coming swing (1 when not mounted), phase 0 new, 0.5 full */
   T.moon = function (s) {
@@ -308,7 +334,7 @@
      not be felt: at Lucid x2 speed adds 3 zeros to a climb of 370, and the climb to the limit takes a second already */
   T.hourPow = function (n) { return 1 + W.HOUR_POW * n; };
   var HOUR_EFF = [['tickPow', function (n, s) { return T.hourPow(s.tower.hour); }]];
-  T.effects = function (s) {
+  T.effects = function (s, M) {
     var out = [];
     if (!T.open(s)) return out;
     if (hourIs(s, W.PEND_HOUR)) out.push([W.PEND_EFF, 1]);
@@ -317,8 +343,16 @@
       var d = T.comp(s.tower.slots[k]);
       if (d) out.push([d.eff, T.strength(s, d.id)]);
     }
+    var next = marchNext(s), c = next ? crossing(s, next, s.tower.march) : null;           // in force while the player waits for it, so every preview has it
+    if (c && c.key) out.push([MARCH_EFF[c.key], c.amt]);
+    if (hourIs(s, W.NINTH_HOUR) && !(M && ninthStopped(M))) out.push([NINTH_EFF, 1]);
+    if (T.deepOpen(s)) for (k = 0; k < B.DREAMS.length; k++) if (s.dreams.deep[B.DREAMS[k].id]) out.push([B.DREAMS[k].deep.eff, 1]);
     return out;
   };
+  /* a creature multiplies its key by 1 + amt: one [key, fn] list a key, as every other effect has */
+  var MARCH_EFF = {};
+  W.MARCH.forEach(function (d) { if (d.key) MARCH_EFF[d.key] = [[d.key, function (n) { return 1 + n; }]]; });
+  var NINTH_EFF = [['speed', function (n, s) { return ninthX(s); }]];
 
   function compState(s, a) {
     var d = T.comp(a.id), own = !!(d && s.tower && s.tower.comps[d.id].own);
@@ -446,6 +480,186 @@
   };
 
   /* ====================================================================== */
+  /* Hour VI: the Procession                                                */
+  /* ====================================================================== */
+
+  var WHOLE = 0.999;                     // a crossing is whole here: the Pendulum's 60 s swing can fall a step short of x1
+  function marchOpen(s) { return hourIs(s, W.MARCH_HOUR); }
+  function newRound(m) { m.gone = []; m.part = 0; m.on = null; m.last = null; m.push = 1; }
+  /* who crosses next: the one half way over, if any, else the first in the order that is owned and has not crossed this round. The one half way
+     is held through a change of order: else 59 s of the Whale and a tap for the Moth would bring the Whale again and again. */
+  function marchNext(s) {
+    if (!marchOpen(s)) return null;
+    var m = s.tower.march;
+    if (m.part > 0 && m.on) return m.on;
+    for (var k = 0; k < m.order.length; k++) if (s.creatures[m.order[k]] && m.gone.indexOf(m.order[k]) < 0) return m.order[k];
+    return null;
+  }
+  /* What creature `id` does when it crosses after `at` = { last, push }: { id, role: what it acts as, key: the mod it multiplies | null, amt, push: what
+     it leaves the next }. up = levels more on it. The one rule for the effect in force, the crossing itself and the rows. */
+  function crossing(s, id, at, up) {
+    var d = byId(W.MARCH, id), amt = d.add * (1 + W.MARCH_UP * (s.tower.march.lvl[id] + (up || 0))), l = at.last, key = d.key;
+    if (d.role === 'echo') {
+      if (!l || l.role === 'echo') return { id: id, role: 'echo', key: null, amt: 0, push: at.push };          // nobody before it: nothing
+      amt *= l.amt;
+      if (l.role !== 'lead') key = byId(W.MARCH, l.id).key;                                                    // after a Moth it is that Moth again
+    }
+    return key ? { id: id, role: 'eff', key: key, amt: amt * at.push, push: 1 } : { id: id, role: 'lead', key: null, amt: amt, push: at.push * (1 + amt) };
+  }
+  /* the width of a swing `arc` wide without the share of the creature on it: a Hare must not carry itself across sooner */
+  function marchWidth(s, arc) {
+    var id = marchNext(s), c = id ? crossing(s, id, s.tower.march) : null;
+    return c && c.key === 'arc' ? arc / (1 + c.amt) : arc;
+  }
+  /* How wide this player's swings are: the average over about a round of full widths, the coming swing's own included, so taps hardly count */
+  function usualWidth(s) {
+    var w = sweep(s), a = s.tower.march.wide;
+    return a > 0 ? a + (w - a) * Math.min(w, 1) / W.MARCH.length : w;
+  }
+  /* The Beetle and the Whale work across the whole swing, and the wheels compound: one wide swing kept for the Beetle, the rest short, beat every
+     even pace by far. So, as with the Bells, what they add goes by the usual width when the swing is wider than that. Returns what is left of
+     the mod `key`: 1 at any even pace. The Fox goes by the climb, and the Hare gains next to nothing by it. */
+  function eased(s, key) {
+    var id = marchNext(s), c = id ? crossing(s, id, s.tower.march) : null, w = sweep(s), a = usualWidth(s);
+    return c && c.key === key && w > a ? (1 + c.amt * a / w) / (1 + c.amt) : 1;
+  }
+  /* A swing `width` wide has passed. A crossing takes one full width, so quick taps share a creature and a wide swing still takes only one.
+     Returns the `march` event's payload when somebody has crossed, else null. */
+  function cross(s, width) {
+    var m = s.tower.march, id = marchNext(s);
+    if (!id) return null;
+    m.part += Math.min(width, 1);
+    if (m.part < WHOLE) { m.on = id; return null; }
+    var c = crossing(s, id, m);
+    m.part = 0;
+    m.on = null;
+    m.gone.push(id);
+    m.last = { id: id, role: c.role, amt: c.amt };
+    m.push = c.push;
+    if (!marchNext(s)) newRound(m);                                    // all have crossed
+    return { id: id, next: marchNext(s) };
+  }
+  /* what a crossing does, in words. alone: nobody left in the round for it to help */
+  function marchText(c, at, alone) {
+    var d = byId(W.MARCH, c.id);
+    if (c.role === 'echo') return 'Nobody before it to repeat';
+    if (c.role === 'lead' && alone) return 'Nobody after it this round to help';
+    if (d.role !== 'echo') return d.text(c.amt);
+    return 'Repeats the ' + byId(B.CREATURES, at.last.id).name + ': ' + byId(W.MARCH, at.last.id).text(c.amt);
+  }
+  /* a round on paper: `list` crosses in turn, the first after `at`. { id: { c: its crossing, up: the same one level up, from, alone } } */
+  function walk(s, list, at) {
+    var out = {};
+    list.forEach(function (id, k) {
+      var c = crossing(s, id, at);
+      out[id] = { c: c, up: crossing(s, id, at, 1), from: at, alone: k === list.length - 1 };
+      at = { last: c, push: c.push };
+    });
+    return out;
+  }
+  /* The rows, in marching order: { open, next: id | null, part: 0..1 of its crossing done, list: [{ id, name, owned, gone, next, lvl, amt, text, nextText:
+     one level up | null, cost: BN | null, max }] }. amt and text are what it will do in the rest of this round as the order stands; for one that
+     has crossed, what it does in a full round. */
+  T.march = function (s) {
+    var m = s.tower.march, open = marchOpen(s), next = marchNext(s), start = { last: null, push: 1 };
+    var ours = m.order.filter(function (id) { return s.creatures[id]; });
+    var left = ours.filter(function (id) { return m.gone.indexOf(id) < 0 && id !== next; });
+    var round = walk(s, ours, start), rest = walk(s, next ? [next].concat(left) : left, open ? m : start);
+    return { open: open, next: next, part: open ? m.part : 0, list: m.order.map(function (id) {
+      var own = !!s.creatures[id], d = byId(W.MARCH, id), lvl = m.lvl[id], max = lvl >= W.MARCH_MAX, w = rest[id] || round[id] || walk(s, [id], start)[id];
+      return { id: id, name: byId(B.CREATURES, id).name, owned: own, gone: m.gone.indexOf(id) >= 0, next: id === next, lvl: lvl, amt: w.c.amt,
+               text: own ? marchText(w.c, w.from, w.alone) : d.text(d.role === 'echo' ? 0 : w.c.amt), nextText: own && !max ? marchText(w.up, w.from, w.alone) : null,
+               cost: max ? null : marchCost(lvl), max: max };
+    }) };
+  };
+  function marchCost(lvl) { return BN.from(W.MARCH_COST * Math.pow(W.MARCH_GROWTH, lvl)); }
+
+  /* to: a place 0..5 among the six, owned or not. Free, any time */
+  I.costs.marchMove = function () { return null; };
+  I.infos.marchMove = function (s, a) {
+    var n = W.MARCH.length, why = !marchOpen(s) ? hourText(W.MARCH_HOUR) : !byId(W.MARCH, a.id) ? 'No such creature'
+      : !(a.to === Math.floor(a.to) && a.to >= 0 && a.to < n) ? 'No such place' : null;
+    return { n: why ? 0 : 1, max: false, locked: why };
+  };
+  I.actions.marchMove = function (s, a) {
+    if (I.info(s, a).locked) return false;
+    var o = s.tower.march.order, from = o.indexOf(a.id);
+    if (from === a.to) return false;
+    o.splice(a.to, 0, o.splice(from, 1)[0]);
+    I.dirty(s);
+    return true;
+  };
+  I.costs.marchUp = function (s, a) {
+    var l = s.tower && byId(W.MARCH, a.id) ? s.tower.march.lvl[a.id] : W.MARCH_MAX;
+    return l < W.MARCH_MAX ? { res: 'chimes', amt: marchCost(l) } : null;
+  };
+  I.infos.marchUp = function (s, a) {
+    var why = !marchOpen(s) ? hourText(W.MARCH_HOUR) : !byId(W.MARCH, a.id) ? 'No such creature' : !s.creatures[a.id] ? 'Not owned yet' : null;
+    var max = !why && s.tower.march.lvl[a.id] >= W.MARCH_MAX;
+    return { n: why || max ? 0 : 1, max: max, locked: why };
+  };
+  I.actions.marchUp = function (s, a) {
+    if (!I.can(s, a)) return false;
+    s.res.chimes = snap(s.res.chimes.sub(I.costOf(s, a).amt));
+    s.tower.march.lvl[a.id]++;
+    I.dirty(s);
+    I.emit('buy', { k: 'marchUp', id: a.id, n: 1 });
+    return true;
+  };
+
+  /* ====================================================================== */
+  /* Hour VII: the Ninth Gear                                               */
+  /* ====================================================================== */
+
+  function ninthStopped(M) { return M.gearLimit < B.GEARS.length; }                 // where some of the eight do not turn, neither does the ninth
+  function ninthX(s) { return s.tower.ninth.turns.add(1).pow(W.NINTH_POW); }
+  function ninthRate(s) { return s.tower.ninth.lvl * W.NINTH_SPEED * I.mods(s).ninth; }
+  function ninthCost(s) { var l = s.tower.ninth.lvl, c = W.NINTH_COST; return BN.pow10(c[0] + c[1] * l + c[2] * l * l); }
+  /* rate: turns a second; x: how many times as fast it runs the eight gears; cost: Ticks held for one more level; on: it buys them itself;
+     stopped: a rule allows fewer than eight gears, so it stands still */
+  T.ninth = function (s) {
+    var open = hourIs(s, W.NINTH_HOUR), n = s.tower.ninth, stop = open && ninthStopped(I.mods(s)), cost = open ? ninthCost(s) : null;
+    return { open: open, lvl: n.lvl, turns: n.turns, rate: open && !stop ? ninthRate(s) : 0, x: open && !stop ? ninthX(s) : ONE,
+             cost: cost, can: open && s.res.ticks.gte(cost), on: n.on, stopped: stop };
+  };
+  I.costs.ninth = function (s) { return hourIs(s, W.NINTH_HOUR) ? { res: 'ticks', amt: ninthCost(s) } : null; };
+  I.infos.ninth = function (s) { var ok = hourIs(s, W.NINTH_HOUR); return { n: ok ? 1 : 0, max: false, locked: ok ? null : hourText(W.NINTH_HOUR) }; };
+  I.actions.ninth = function (s) { return ninthBuy(s, false); };
+  function ninthBuy(s, auto) {
+    if (!I.can(s, { k: 'ninth' })) return false;
+    s.res.ticks = s.res.ticks.sub(ninthCost(s));
+    s.tower.ninth.lvl++;
+    I.dirty(s);
+    I.emit('buy', auto ? { k: 'ninth', n: 1, auto: true } : { k: 'ninth', n: 1 });
+    return true;
+  }
+  /* every automation pass, before anything else spends the Ticks: whatever levels they pay for */
+  T.ninthTry = function (s) {
+    if (!hourIs(s, W.NINTH_HOUR) || !s.tower.ninth.on || I.mods(s).noAuto) return;
+    while (ninthBuy(s, true));                                       // each level costs orders more than the last: never many
+  };
+  I.costs.ninthSet = function () { return null; };
+  I.infos.ninthSet = I.infos.ninth;
+  I.actions.ninthSet = function (s, a) {
+    if (!hourIs(s, W.NINTH_HOUR) || a.on === undefined) return false;
+    s.tower.ninth.on = !!a.on;
+    return true;
+  };
+
+  /* ====================================================================== */
+  /* Hour VIII: deeper Dreams (07-endgame runs them)                        */
+  /* ====================================================================== */
+
+  T.deepOpen = function (s) { return hourIs(s, W.DEEP_HOUR); };
+  function deepDone(s, id) { return T.deepOpen(s) && !!s.dreams.deep[id]; }
+  /* deeper Dreams cleared, of how many */
+  T.deepCount = function (s) {
+    var n = 0;
+    B.DREAMS.forEach(function (d) { if (deepDone(s, d.id)) n++; });
+    return { n: n, of: B.DREAMS.length };
+  };
+
+  /* ====================================================================== */
   /* the standing goal, and the step hook                                   */
   /* ====================================================================== */
 
@@ -463,6 +677,12 @@
       return { kind: 'peal', name: 'Peal', v: 'Score ' + fmt(sc), sub: up ? up + (up === 1 ? ' new best' : ' new bests') : 'Ring out whenever you like',
                frac: next > 0 ? sc / next : 1 };
     }
+    var ch = I.challenge && I.challenge.active ? I.challenge.active(s) : null;
+    if (ch && ch.kind === 'dream') {
+      var goal = BN.pow10(ch.goalE);
+      return { kind: 'dream', name: ch.def.name, v: fmt(s.tot.ticksAwaken) + ' / ' + fmt(goal) + ' Ticks', sub: 'Reward: ' + ch.reward,
+               frac: I.challenge.progress(s), at: 'dreams', res: 'ticks', have: s.tot.ticksAwaken, need: goal, log: true };
+    }
     if (at && t.wheels[0].lvl === 0) {
       var c = T.wheelCost(s, 0, 1), have = s.res.sparks;
       return { kind: 'wheel', name: W.WHEELS[0].name, v: fmt(have) + ' / ' + fmt(c) + ' Sparks', sub: 'Adds Strokes each time you Awaken',
@@ -471,11 +691,12 @@
     if (at) {
       var ok = T.canStrike(s);
       return { kind: 'strike', name: 'Hour ' + d.roman, v: ok ? 'Ready to strike' : fmt(t.strokes) + ' / ' + fmt(at) + ' Strokes',
-               sub: ok ? '+' + fmt(T.chimeGain(s)) + ' Chimes' : T.quarter(s).next ? 'The next swing counts ×' + W.QUARTER_MULT : etaLine(s) || 'Awaken to swing: +' + fmt(T.swingPreview(s)),
+               sub: ok ? '+' + fmt(T.chimeGain(s)) + ' Chimes' : T.quarter(s).next ? 'The next swing counts ×' + T.quarterMult(s) : etaLine(s) || 'Awaken to swing: +' + fmt(T.swingPreview(s)),
                frac: T.progress(s), ready: ok, at: ok ? 'strike' : null, res: 'strokes', have: t.strokes, need: at, log: true };
     }
-    return { kind: 'built', name: 'Hour ' + W.HOURS[t.hour - 1].roman + ' has struck', v: d ? 'Hour ' + d.roman + ' is still being built' : '',
-             sub: T.pealBonus(s) > 1 ? 'Peals: later Strikes pay ×' + fmt(T.pealBonus(s)) + ' Chimes' : '', frac: 1 };
+    var built = d ? 'Hour ' + d.roman + ' is still being built' : '', dp = T.deepCount(s);
+    if (T.deepOpen(s) && dp.n < dp.of) return { kind: 'deeper', name: 'Deeper Dreams', v: dp.n + ' of ' + dp.of, sub: built, frac: dp.n / dp.of, at: 'dreams' };
+    return { kind: 'built', name: 'Hour ' + W.HOURS[t.hour - 1].roman + ' has struck', v: T.deepOpen(s) ? 'Dreams ' + dp.n + ' of ' + dp.of : '', sub: built, frac: 1 };
   };
 
   I.hooks.step.push(function towerStep(s, dt) {
@@ -485,6 +706,7 @@
       c = t.slots[k] && t.comps[t.slots[k]];
       if (c && c.wear < 1) c.wear = Math.min(1, c.wear + dt / W.WEAR_SECS);
     }
+    if (hourIs(s, W.NINTH_HOUR) && !ninthStopped(I.mods(s))) t.ninth.turns = t.ninth.turns.add(ninthRate(s) * dt);
     var e = log10of(s.tot.ticksAwaken);
     if (e >= t.pend.bestE + W.STALL_ORDERS) { t.pend.bestE = e; t.pend.bestT = s.time.awaken; }
   });

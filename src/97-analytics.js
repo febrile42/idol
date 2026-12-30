@@ -8,7 +8,7 @@
      first-rewind, first-overhaul       { hours }
      part-built      { part, hours }    first body only, before any Awaken
      awaken          { n, hours }       n = 1, 2, 3, 5, 10, 25, 50, 100 (sparse: a later layer may Awaken by itself)
-     journey-done, dream-done           { id, hours }
+     journey-done, dream-done           { id, hours }                 the first clear only: a deeper Dream (Hour VIII) sends nothing
      lucid           { hours }
      app-installed
    hours = whole hours on the save's own clock, which includes credited time away.
@@ -62,7 +62,7 @@
   function look(s) {
     var c = s.counts;
     return { rewinds: c.rewinds, overhauls: c.overhauls, awakens: c.awakens, built: s.built, lucid: !!s.lucid,
-             journeys: Object.keys(s.journeys.done), dreams: Object.keys(s.dreams.done) };
+             journeys: Object.keys(s.journeys.done), dreams: Object.keys(s.dreams.done) };          // not dreams.deep: see above
   }
   function check() {
     var s = I.S;

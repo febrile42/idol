@@ -13,7 +13,7 @@ where the dev panel's speed-up was used goes silent.
 | `first-rewind`, `first-overhaul` | `hours` | The save's first |
 | `part-built` | `part`, `hours` | First body only, before any Awaken |
 | `awaken` | `n`, `hours` | At 1, 2, 3, 5, 10, 25, 50 and 100 Awakens |
-| `journey-done`, `dream-done` | `id`, `hours` | Each one once per save |
+| `journey-done`, `dream-done` | `id`, `hours` | Each one once per save. Clearing a deeper Dream (Clocktower, Hour VIII) sends nothing |
 | `lucid` | `hours` | Every Dream cleared |
 | `app-installed` | | The browser reports an install |
 

@@ -267,15 +267,26 @@
      Waking 150 -> 166, with the Fox at 30 Sparks (was 25) so Lead is no longer cleared in seconds. Now two climbs (Stillness ~1 h,
      the Small ~80 min) then bursts of 7-30 min into Lucid. Walls: Fog at 80-84, the Small plateaus near 115, Waking is steep
      (165 ~3 min, 167 ~17, chained play stalls near 169). Chained Stillness and Rust still run over 2 h; that needs a non-goal lever. */
+  /* deep: once Hour VIII has struck (BAL.TOWER.DEEP_HOUR) a cleared Dream opens again under the same rule, with this goal and this reward for the
+     tower (CLOCKTOWER.md section 10). An empty eff is worked in 08-tower: Fog in T.strength (DEEP_COMP), Waking in T.chimeGain (DEEP_CHIMES).
+     A climb gets most of the way in a minute and then creeps, so a few zeros here are many minutes. PACING.md, "Deeper Dreams", has the times. */
   B.DREAMS = [
-    { id: 'd3', needDone: 0, name: 'Dream of One Hand',  rule: 'No automation of any kind.',                         goalE: 205, rules: [['noAuto', 1]],                                         reward: 'The whole mechanism ×1.5 faster', eff: [['gameSpeed', function () { return 1.5; }]] },
-    { id: 'd2', needDone: 0, name: 'Dream of Silence',   rule: 'No Bell Cams, Ratchets, Oil or Escapements.',        goalE: 77, rules: [['noGlobals', 1]],                                      reward: 'Ticks ×1e6',              eff: [['tick', function () { return 1e6; }]] },
-    { id: 'd7', needDone: 2, name: 'Dream of Stillness', rule: 'No cascade teeth. No Overwind. No time warp.',       goalE: 100.5, rules: [['noTeeth', 1], ['noOverwind', 1], ['noWarp', 1]],      reward: 'Cascade teeth ×1000',     eff: [['teeth', function () { return 1e3; }]] },
-    { id: 'd5', needDone: 2, name: 'Dream of the Small', rule: 'Only 4 gears turn, and body trains have 3.',         goalE: 110, rules: [['gearLimit', 4], ['trainGearLimit', 3]],               reward: 'Gear caps +10',           eff: [['capAdd', function () { return 10; }]] },
-    { id: 'd4', needDone: 2, name: 'Dream of Fog',       rule: 'No Workshop. No Chambers.',                          goalE: 77, rules: [['noWorkshop', 1], ['noChambers', 1]],                  reward: 'Cogs ×1e6',               eff: [['cogs', function () { return 1e6; }]] },
-    { id: 'd6', needDone: 2, name: 'Dream of Lead',      rule: 'Every gear cost is squared.',                        goalE: 230, rules: [['costPow', 2]],                                        reward: 'Blueprints ×100',         eff: [['blueprints', function () { return 100; }]] },
-    { id: 'd1', needDone: 6, name: 'Dream of Rust',      rule: 'Every payout is raised to the power 0.75.',          goalE: 217, rules: [['tickPow', 0.75]],                                     reward: 'Ticks ×1e10',             eff: [['tick', function () { return 1e10; }]] },
-    { id: 'd8', needDone: 6, name: 'Dream of Waking',    rule: 'Rust and Lead together, with no Menagerie and no Journey rewards.', goalE: 166, rules: [['tickPow', 0.75], ['costPow', 2], ['noMenagerie', 1], ['noJourneyRewards', 1]], reward: 'Sparks ×10', eff: [['sparks', function () { return 10; }]] }
+    { id: 'd3', needDone: 0, name: 'Dream of One Hand',  rule: 'No automation of any kind.',                         goalE: 205, rules: [['noAuto', 1]],                                         reward: 'The whole mechanism ×1.5 faster', eff: [['gameSpeed', function () { return 1.5; }]],
+      deep: { goalE: 545, reward: 'Swings are 15% wider', eff: [['arc', function () { return 1.15; }]] } },
+    { id: 'd2', needDone: 0, name: 'Dream of Silence',   rule: 'No Bell Cams, Ratchets, Oil or Escapements.',        goalE: 77, rules: [['noGlobals', 1]],                                      reward: 'Ticks ×1e6',              eff: [['tick', function () { return 1e6; }]],
+      deep: { goalE: 447, reward: 'Quarter Bells count ×8 instead of ×5', eff: [['quarter', function () { return 3; }]] } },
+    { id: 'd7', needDone: 2, name: 'Dream of Stillness', rule: 'No cascade teeth. No Overwind. No time warp.',       goalE: 100.5, rules: [['noTeeth', 1], ['noOverwind', 1], ['noWarp', 1]],      reward: 'Cascade teeth ×1000',     eff: [['teeth', function () { return 1e3; }]],
+      deep: { goalE: 723, reward: 'Tower wheels grow twice as fast', eff: [['turn', function () { return 2; }]] } },
+    { id: 'd5', needDone: 2, name: 'Dream of the Small', rule: 'Only 4 gears turn, and body trains have 3.',         goalE: 110, rules: [['gearLimit', 4], ['trainGearLimit', 3]],               reward: 'Gear caps +10',           eff: [['capAdd', function () { return 10; }]],
+      deep: { goalE: 513, reward: 'The Ninth Gear turns 3 times as fast', eff: [['ninth', function () { return 3; }]] } },
+    { id: 'd4', needDone: 2, name: 'Dream of Fog',       rule: 'No Workshop. No Chambers.',                          goalE: 77, rules: [['noWorkshop', 1], ['noChambers', 1]],                  reward: 'Cogs ×1e6',               eff: [['cogs', function () { return 1e6; }]],
+      deep: { goalE: 657, reward: 'Complications work 25% stronger', eff: [] } },
+    { id: 'd6', needDone: 2, name: 'Dream of Lead',      rule: 'Every gear cost is squared.',                        goalE: 230, rules: [['costPow', 2]],                                        reward: 'Blueprints ×100',         eff: [['blueprints', function () { return 100; }]],
+      deep: { goalE: 995, reward: 'Sparks ×5', eff: [['sparks', function () { return 5; }]] } },
+    { id: 'd1', needDone: 6, name: 'Dream of Rust',      rule: 'Every payout is raised to the power 0.75.',          goalE: 217, rules: [['tickPow', 0.75]],                                     reward: 'Ticks ×1e10',             eff: [['tick', function () { return 1e10; }]],
+      deep: { goalE: 624, reward: 'Ticks get 4% more zeros, like an Hour', eff: [['tickPow', function () { return 1.04; }]] } },
+    { id: 'd8', needDone: 6, name: 'Dream of Waking',    rule: 'Rust and Lead together, with no Menagerie and no Journey rewards.', goalE: 166, rules: [['tickPow', 0.75], ['costPow', 2], ['noMenagerie', 1], ['noJourneyRewards', 1]], reward: 'Sparks ×10', eff: [['sparks', function () { return 10; }]],
+      deep: { goalE: 508, reward: 'Strikes pay twice the Chimes', eff: [] } }
   ];
   B.DREAM_SPARK_MULT = 2;     // per Dream cleared: every LATER Awaken strikes this many times the Sparks (a clear strikes none itself)
   /* Dream tiers: the menu is in tier order and a Dream's `needDone` is how many Dreams must be cleared before it can be started
@@ -307,7 +318,7 @@
     DEPTH_DIV: 120,           // depth = 10^((log10(Ticks this Awakening) - 308) / DEPTH_DIV), never below 1
     /* The twelve Hours of the dial. at = Strokes to strike it, chimes = its base pay, sym = icon key for the dial painter.
        An Hour past HOURS_BUILT has no `at`: it is engraved on the dial and never offered as a target. */
-    HOURS_BUILT: 4,
+    HOURS_BUILT: 8,
     HOUR_POW: 0.04,           // every Hour struck raises all main payouts to the power 1 + this * Hours, for good: 4% more zeros each
     HAND_POW: 0.25,           // the minute hand stands at (strokes / at)^HAND_POW: the first swing shows, and late ones still move it
     PACE_SWINGS: 8,           // Strokes a minute are read over this many swings (two quarters)
@@ -315,17 +326,18 @@
       { n: 1,  roman: 'I',    name: 'The Pendulum',        sym: 'pendulum',   at: 4e5, chimes: 10,  desc: 'The tower Awakens by itself, about every 1 to 3 minutes. You choose how often.' },
       { n: 2,  roman: 'II',   name: 'First Complication',  sym: 'slot',       at: 8e6, chimes: 25,  desc: 'One slot for a Complication. Swap it whenever you like.' },
       { n: 3,  roman: 'III',  name: 'Quarter Bells',       sym: 'bells',      at: 8e8, chimes: 60,  desc: 'Every 4th swing counts ×5.' },
-      { n: 4,  roman: 'IV',   name: 'Change Ringing',      sym: 'changes',    at: 7e11, chimes: 150, desc: 'Choose your own rules and ring a Peal for more Chimes.' },
-      { n: 5,  roman: 'V',    name: 'Second Complication', sym: 'slot2',      at: null, chimes: 0, desc: '' },
-      { n: 6,  roman: 'VI',   name: 'The Procession',      sym: 'procession', at: null, chimes: 0, desc: '' },
-      { n: 7,  roman: 'VII',  name: 'The Ninth Gear',      sym: 'ninth',      at: null, chimes: 0, desc: '' },
-      { n: 8,  roman: 'VIII', name: 'Deeper Dreams',       sym: 'dreams',     at: null, chimes: 0, desc: '' },
+      { n: 4,  roman: 'IV',   name: 'Change Ringing',      sym: 'changes',    at: 7e11, chimes: 150, desc: 'Ring a Peal by your own rules. Later Strikes pay more.' },
+      { n: 5,  roman: 'V',    name: 'Second Complication', sym: 'slot2',      at: 5e13, chimes: 400, desc: 'A second slot. Two Complications work at once.' },
+      { n: 6,  roman: 'VI',   name: 'The Procession',      sym: 'procession', at: 5e15, chimes: 900, desc: 'Your creatures cross the dial, one a swing, and each does its part. You set the order.' },
+      { n: 7,  roman: 'VII',  name: 'The Ninth Gear',      sym: 'ninth',      at: 1e21, chimes: 2000, desc: 'One more gear, too large for the Idol. It drives the other eight and never starts over.' },
+      { n: 8,  roman: 'VIII', name: 'Deeper Dreams',       sym: 'dreams',     at: 2e24, chimes: 4500, desc: 'Every Dream opens again, with a farther goal and a reward for the tower.' },
       { n: 9,  roman: 'IX',   name: 'Night Watch',         sym: 'watch',      at: null, chimes: 0, desc: '' },
       { n: 10, roman: 'X',    name: 'Third Complication',  sym: 'slot3',      at: null, chimes: 0, desc: '' },
       { n: 11, roman: 'XI',   name: 'The Open Roof',       sym: 'roof',       at: null, chimes: 0, desc: '' },
       { n: 12, roman: 'XII',  name: 'Midnight',            sym: 'midnight',   at: null, chimes: 0, desc: '' }
     ],
     OVERSHOOT_POW: 0.25,      // Chimes = floor(HOURS[hour].chimes * (strokes / at)^OVERSHOOT_POW * pealBonus)
+    OVERSHOOT_MAX: 4,         // that power of the overshoot is never worth more: wheels left growing at a finished dial are not paid thousands of times over
     /* Hour I, the Pendulum: auto-Awaken once this Awakening's Ticks are `past` orders beyond the limit and it has lasted `secs`.
        Both, because with every creature a hands-off climb passes the limit in 1.3 s and is 70 orders past it within 2 s: a strong player's
        length is the time, a weak one's the climb. Short feeds the wheels (most Sparks a minute), Long goes deepest once they are bought. */
@@ -337,6 +349,7 @@
     ],
     STALL_SECS: 120,          // a climb that gains less than STALL_ORDERS in this long swings anyway
     STALL_ORDERS: 1,
+    PEND_LATE: 4,             // a climb this many times its length old and still under the limit: the tab says so and names the Workshop
     PEND_EFF: [['autoRewind', function () { return 1; }], ['autoOverhaul', function () { return 1; }]],   // from Hour I on: no waiting for Reach in a new Awakening, or the Pendulum would need hands
     /* Hours II, V, X: the Complication slots. eff = [modKey, fn(strength, s)]; strength runs from WEAR_MIN to 1 as `wear` goes 0 -> 1 */
     SLOT_HOURS: [2, 5, 10],
@@ -350,10 +363,10 @@
     COMP_UP_OW: 0.25,         // Tourbillon: Overwind's multiplier, more per level
     COMP_UP_GOLD: 0.4,        // Tourbillon: Golden Cogs come at this share of the usual rate, per level
     COMPS: [
-      { id: 'tourbillon', name: 'Tourbillon', cost: 15, up: 0, desc: 'Overwind is always on.', descAt: function (n, l) { return 'Overwind is always on, and ' + Math.round(100 * B.TOWER.COMP_UP_OW * l) + '% stronger.'; }, drawback: 'Golden Cogs do not appear.',
-        eff: [['owShare', function (n) { return n; }], ['noGolden', function (n, s) { return compLvl(s, 'tourbillon') ? 0 : 1; }],
+      { id: 'tourbillon', name: 'Tourbillon', cost: 15, up: 0, desc: 'Overwind is always on.', descAt: function (n, l) { return 'Overwind is always on, and ' + Math.round(100 * ((1 + B.TOWER.COMP_UP_OW * l) * Math.max(1, n) - 1)) + '% stronger.'; }, drawback: 'Golden Cogs do not appear.',
+        eff: [['owShare', function (n) { return Math.min(1, n); }], ['noGolden', function (n, s) { return compLvl(s, 'tourbillon') ? 0 : 1; }],
               ['goldFreq', function (n, s) { var l = compLvl(s, 'tourbillon'); return l ? B.TOWER.COMP_UP_GOLD * l : 1; }],
-              ['owPow', function (n, s) { return 1 + B.TOWER.COMP_UP_OW * compLvl(s, 'tourbillon'); }]] },
+              ['owPow', function (n, s) { return (1 + B.TOWER.COMP_UP_OW * compLvl(s, 'tourbillon')) * Math.max(1, n); }]] },   // it cannot be on more than always: strength past 1 goes here
       { id: 'fusee',      name: 'Fusee',      cost: 25, up: 0.25, desc: 'Each Awakening starts with Ticks carried from the last one, and swings sweep up to 15% wider.', drawback: '',
         descAt: function (n) { return 'Each Awakening starts with Ticks carried from the last one, and swings sweep up to ' + Math.round(15 * n) + '% wider.'; },
         eff: [['carry', function (n) { return 0.4 * Math.min(1, n); }], ['arc', function (n) { return 1 + 0.15 * n; }]] },
@@ -389,8 +402,35 @@
       { id: 'lead',      name: 'Lead',      desc: 'Every gear cost is raised to the power 10.',    rules: [['costPow', 10]] },
       { id: 'rust',      name: 'Rust',      desc: 'Every payout is raised to the power 0.75.',     rules: [['tickPow', 0.75]] },
       { id: 'alone',     name: 'Alone',     desc: 'No Menagerie and no Journey rewards.',          rules: [['noMenagerie', 1], ['noJourneyRewards', 1]] }
-    ]
+    ],
+    /* Hour VI, the Procession: the creatures cross the dial, one a swing, in the player's order. An 'eff' creature multiplies its mod `key` by 1 + amt
+       on the swing that crosses it, amt = add x strength x push, strength = 1 + MARCH_UP a level. 'lead' (Moth): push x (1 + strength) for the
+       next that acts. 'echo' (Owl): does again what the one before it did. text(amt) says it on a row. The rules are T.march's, in 08-tower */
+    MARCH_HOUR: 6,
+    MARCH_UP: 0.25,
+    MARCH_MAX: 5,             // levels of training a creature, for good: level n -> n+1 costs MARCH_COST x MARCH_GROWTH^n Chimes
+    MARCH_COST: 300,
+    MARCH_GROWTH: 2,
+    MARCH: [
+      { id: 'moth',   role: 'lead', key: null,      add: 1,   text: function (a) { return 'The next creature does ×' + times(a) + ' as much'; } },
+      { id: 'beetle', role: 'eff',  key: 'turn',    add: 2,   text: function (a) { return 'The wheels grow ×' + times(a); } },
+      { id: 'owl',    role: 'echo', key: null,      add: 1,   text: function () { return 'Repeats the creature before it'; } },
+      { id: 'fox',    role: 'eff',  key: 'sparks',  add: 2,   text: function (a) { return 'Sparks ×' + times(a); } },
+      { id: 'hare',   role: 'eff',  key: 'arc',     add: 0.5, text: function (a) { return 'The swing is ' + Math.round(100 * a) + '% wider'; } },
+      { id: 'whale',  role: 'eff',  key: 'strokes', add: 2,   text: function (a) { return 'Strokes ×' + times(a); } }
+    ],
+    /* Hour VII, the Ninth Gear: not one of BAL.GEARS, and no reset touches it. log10 of the Ticks level n -> n+1 costs = [0] + [1] n + [2] n^2.
+       It turns level x NINTH_SPEED x M.ninth times a second, away too, and all eight gears run (1 + turns)^NINTH_POW times as fast. */
+    NINTH_HOUR: 7,
+    NINTH_COST: [880, 11, 1],
+    NINTH_SPEED: 1 / 120,     // half a turn a minute a level: slow, so the first half hour is worth about 40 zeros on a climb and three hours 50 (PACING.md)
+    NINTH_POW: 1,
+    /* Hour VIII, Deeper Dreams (B.DREAMS[].deep) */
+    DEEP_HOUR: 8,
+    DEEP_COMP: 1.25,          // the deeper Fog: Complications this much stronger
+    DEEP_CHIMES: 2            // the deeper Waking: Strikes pay this many times the Chimes
   };
+  function times(a) { return String(Math.round((1 + a) * 100) / 100); }          // 'x5', 'x2.25'
   /* the Moonphase multiplier for the swing that follows `n` full swings (a narrow one counts as its width): 1 at the new moon, 1 + MOON_AMP * strength at the full */
   function compLvl(s, id) { return s && s.tower ? s.tower.comps[id].lvl : 0; }
   function moonMult(strength, n) {
@@ -434,7 +474,9 @@
     noGlobals: ['flag', 0], noChambers: ['flag', 0], noWarp: ['flag', 0], noJourneyRewards: ['flag', 0], noMenagerie: ['flag', 0],
     gearLimit: ['min', 8], trainGearLimit: ['min', 6], tickPow: ['nmul', 1], costPow: ['nmul', 1], speedRule: ['nmul', 1],
     /* the Clocktower: strokes per swing; arc: the width of a swing; owShare: the share (0..1) of Overwind that is always on; carry: the power of the last Awakening's Ticks the next starts with */
-    strokes: ['mul', 1], arc: ['nmul', 1], owShare: ['max', 0], carry: ['max', 0], noGolden: ['flag', 0]
+    strokes: ['mul', 1], arc: ['nmul', 1], owShare: ['max', 0], carry: ['max', 0], noGolden: ['flag', 0],
+    /* turn: how fast the tower's wheels grow; quarter: added to QUARTER_MULT; ninth: how fast the Ninth Gear turns */
+    turn: ['nmul', 1], quarter: ['add', 0], ninth: ['nmul', 1]
   };
 
   I.BAL = B;

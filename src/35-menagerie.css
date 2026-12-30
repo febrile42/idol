@@ -307,6 +307,15 @@
 .mg-dream.is-open .mg-moon-lit { fill: #8a84c8; }
 .mg-dream.is-active .mg-moon-lit { fill: #7fe3d2; filter: drop-shadow(0 0 4px rgba(127, 227, 210, 0.8)); }
 .mg-dream.is-done .mg-moon-lit { fill: #f3f0ff; filter: drop-shadow(0 0 5px rgba(205, 191, 255, 0.95)); }
+.mg-moon-deep { display: none; }
+.mg-moon-deep circle { fill: none; stroke: #f4d27a; stroke-width: 1.4; }
+.mg-moon-deep path { fill: #fff0bd; stroke: #0a0b1e; stroke-width: 1; }
+.mg-dream.is-deepdone .mg-moon-deep { display: block; }
+/* a deeper Dream: the first clear keeps its lit moon and a line of its own */
+.mg-dream.is-deep .mg-moon-lit { fill: #f3f0ff; }
+.mg-first[hidden] { display: none; }
+.mg-first dd { color: #a9a3cf; }
+.mg-first .ico { width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; color: #7fe3d2; }
 .mg-dmain { flex: 1 1 auto; min-width: 0; }
 .mg-dtop { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .mg-dname { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 600; line-height: 1.15; color: #ece7ff; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.8); }

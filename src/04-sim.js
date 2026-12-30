@@ -114,9 +114,10 @@
         if (d && d.eff) applyEffs(M, d.eff, 1, s);
       }
     }
-    /* 11. The Clocktower: the Pendulum's automation and the mounted Complications (nothing before Lucid) */
+    /* 11. The Clocktower: the Hours, the mounted Complications, the creature crossing the dial, the Ninth Gear and the deeper Dreams (nothing
+       before Lucid). It gets M as it stands, never I.mods: a gearLimit stops the Ninth Gear */
     if (s.lucid && I.tower) {
-      var tw = I.tower.effects(s);
+      var tw = I.tower.effects(s, M);
       for (k = 0; k < tw.length; k++) applyEffs(M, tw[k][0], tw[k][1], s);
     }
     if (M.noAuto) {

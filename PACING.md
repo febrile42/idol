@@ -1639,3 +1639,160 @@ from the new `tower` and `chimes` fields. Seed 1 run on to Lucid (40:20:23 on bo
 
 `node tools/bot.js --load lucid1.json --seed 1 --until hour4 --max-hours 6 --line --quiet --len short|medium|long [--comp none|fusee|...] [--aw 5]
 [--no-mind] [--lazy 300]`, about a minute each. The TOWER line has the results.
+
+## v0.5: the Clocktower, Hours V to VIII (2026-12-29)
+
+`tools/bot.js` plays past Hour IV with `decideLate`: five Peals of two minutes, both slots, upgrades and training (always the cheapest one), the
+Workshop, the Procession in one order for growth and another for the last stretch, then the deeper Dreams. Every habit has a switch (header of the
+file). Times are minutes from Lucid; runs start from the two Hour IV saves of `test-balance.js` (struck at 182.7 and 184.7). Up to Hour IV
+nothing moved: every number `balance.json` held before reproduces exactly.
+
+**The Workshop.** Up to Hour IV the bot buys no Workshop level by hand, and nothing in the game does it for the player. That was found late: with
+the levels bought, climbs are 70 to 100 zeros higher by Hour VIII. Everything below assumes a player who buys them from Hour IV on; one who does not is a row in the
+table. Hours I to IV were left as they are.
+
+### First numbers
+
+| | first set | now | why |
+|---|---|---|---|
+| Hour V, VI, VII, VIII (Strokes) | 3e15 / 5e18 / 1e23 / 3e27 | 5e13 / 5e15 / 1e21 / 2e24 | Hour V alone would have taken over 6 h |
+| Chimes V to VIII | 400 / 900 / 2000 / 4500 | the same | x3.0 with the five Peals: about 1.2K, 2.8K, 6.1K, 13.9K |
+| Training, first level | 200 | 300 | at 200 all six were at level 3 of 5 by Hour VIII |
+| Ninth Gear, cost | [792, 13, 5] | [880, 11, 1] | three levels at once, then level 5 out of reach of nearly every climb |
+| Ninth Gear, turns a second a level | 1 | 1/120 | it gave 54 zeros in its first quarter of an hour, then stood still |
+| Deeper goals d3 d2 d7 d5 d4 d6 d1 d8 | 330 385 610 434 610 845 530 330 | 545 447 723 513 657 995 624 508 | most fell in seconds |
+
+`MARCH` itself (x3, x3, x3, 50%) and the Ninth Gear's power 1 stay as specified.
+
+### The Hours
+
+| attentive | seed | V | VI | VII | VIII | longest wait for a purchase |
+|---|---|---|---|---|---|---|
+| target | | ~300 | ~420 | ~570 | ~750 | 20 |
+| Short | 1 / 2 | 296.9 / 298.9 | 421.0 / 422.0 | 575.1 / 576.1 | 759.3 / 760.3 | 16.0 / 16.0 |
+| Medium | 1 / 2 | 299.4 / 302.9 | 425.4 / 427.4 | 575.5 / 577.5 | 734.6 / 751.6 | 18.0 / 16.5 |
+| Long | 1 / 2 | 302.8 / 304.8 | 432.9 / 434.9 | 592.9 / 564.9 | 753.0 / 725.0 | 20.0 / 17.5 |
+
+**Long** is last until Hour VI and quicker than Short through the Ninth: 160 minutes against 184, on climbs about 15 zeros deeper, with the
+gear's seventh level an hour and a half sooner. Medium is as good there. No length leads by more than 5% at Hour VIII.
+
+**Chimes** come only at a Strike and are spent there. By Hour VIII the Complications in use are full and the creatures at level 2 or 3 of 5. All that is on sale costs
+60K; a player has earned about 24K, so something is always left to buy.
+
+| other players, seed 1, Short | V | VI | VII | VIII | longest wait |
+|---|---|---|---|---|---|
+| Buys no Workshop level | 321.9 | 482.0 | 702.2 | 964.4 | 23 |
+| Looks in every 5 min | 337.7 | 472.7 | 647.7 | 833.1 | 50 |
+| Looks in every 15 min | 437.7 | 587.7 | 767.8 | 963.0 | 150 |
+| Rings no Peal | 286.8 | 417.9 | 650.1 | 978.4 | 27 |
+| Never upgrades or trains | 298.9 | 451.0 | 767.3 | 1335.8 | 47 |
+| Careless: none of these, and the default order | 314.8 | 507.0 | 948.3 | not by 1622 | 71 |
+
+The five Peals cost 10 minutes at Hour IV and have paid for themselves by Hour VII.
+
+### The Procession
+
+All 720 orders were tried on a model of the swing alone (a throwaway script, not in the repo: one swing a minute at a fixed height, on the real
+`08-tower.js`; it followed the bot within 0.3 zeros). Then the good ones were played in the game:
+
+| order | VII | VIII | from VI to VIII |
+|---|---|---|---|
+| Default (Moth, Beetle, Owl, Fox, Hare, Whale), seed 1 / 2 | 619.2 / 620.2 | 895.4 / 896.4 | 474 / 474 |
+| Fox, Moth, Owl, Beetle, Hare, Whale all the time | 589.1 | 802.3 | 381 |
+| the same, then Hare, Moth, Owl, Whale, Beetle, Fox once the minute hand is past 0.56 | 575.1 | 759.3 | 338 |
+| that second order all the time | 725.2 | 1209.6 | 789 |
+
+- **A good order is 22% quicker than the default to Hour VII and 33% to Hour VIII**, 29% over both. The aim was 10 to 30%, so Hour VIII is a little over:
+  the Moth and the Owl multiply each other, and training makes both stronger. A higher price for training does not change that.
+- **The best order changes within an Hour**: changing it at the end is worth 8% of Hour VII and 14% of Hour VIII.
+- **The trap is not the default but the order for Strokes from the start**: 1.7 times the time of the default. The wheels grow through one another, so early
+  growth beats Strokes. A player who forgets to change the order back after a Strike pays for it.
+- **Every creature earns its place.** Without its effect (in the model, all at level 2; 108 minutes with all six): Fox 120, Hare 120, Whale 165, Owl 228,
+  Moth 312, Beetle 348.
+
+**One wide swing for the Beetle.** A crossing takes one full width, but the Beetle and the Whale used to work across the whole of a wide swing, and width compounds
+through five wheels. Switching the Pendulum to Long whenever the Beetle was next (`--wide beetle`) beat every even pace. Now what they add goes by the
+usual width of the player's swings (`march.wide`). Seed 1:
+
+| | before: VII | VIII | now: VII | VIII |
+|---|---|---|---|---|
+| Short / Medium / Long throughout | 575.1 / 575.5 / 592.9 | 759.3 / 734.6 / 753.0 | the same | the same |
+| Short, Long for the Beetle | 515.1 | 624.1 | 575.1 | 729.2 |
+| Short, Long for the Beetle and the Owl | | | 570.6 | 720.2 |
+| Short, Long for the Whale | 591.6 | 762.2 | 595.6 | 796.2 |
+
+Letting a creature work on one width only was tried first: it closed the trick too (811.8), but Medium then struck VIII at 851.7 and Long at 1008.1.
+
+### The six pairs of Complications
+
+| mounted from Hour V on | V | VI | VII | VIII | from Hour IV |
+|---|---|---|---|---|---|
+| Fusee + Tourbillon | 296.9 | 421.0 | 575.1 | 759.3 | 577 |
+| Fusee + Moonphase | 296.9 | 421.0 | 575.1 | 783.3 | 601 |
+| Fusee + Repeater | 296.9 | 429.0 | 595.1 | 791.3 | 609 |
+| Tourbillon + Moonphase | 300.9 | 441.0 | 613.1 | 815.3 | 633 |
+| Tourbillon + Repeater | 300.9 | 448.0 | 632.2 | 852.3 | 670 |
+| Repeater + Moonphase | 304.9 | 449.0 | 633.2 | 865.4 | 683 |
+
+The best pair is 4% ahead of the next, 10% ahead of the average of the other five and 16% ahead of the last. The three with the Fusee lead: its width
+counts in all five wheels. (The first one named sits in the only slot until Hour V.)
+
+**The swapper** who changes both slots two seconds before every swing (Tourbillon + Repeater for the climb, Fusee + Moonphase for the swing) strikes at 290.9 /
+403.0 / 567.1 / 775.3: ahead until Hour VII, 16 minutes behind the best fixed pair at the end, probably because the upgrades are spread over four. One who tries another
+pair every 10 minutes: 300.9 / 437.0 / 633.2 / 877.4.
+
+### The Ninth Gear
+
+It opens at level 1 and is at 3 within minutes, 5 after a quarter of an hour, 6 after half an hour and 7 after two hours and a half. Height of the climbs with
+it and without (`NINTH_POW` 0), seed 1, Short: 957 against 918 after half an hour, 977 against 927 at Hour VIII. **That is about 40 zeros in the first half
+hour, twice the 20 planned**, and 50 by Hour VIII, as planned. Turns count by their zeros, so a slower gear would only lower both. Without it Hour VIII comes at 795.3.
+
+A player who buys no Workshop level climbs 70 to 100 zeros lower and is still at level 1 when Hour VIII strikes: the second costs 1e892.
+
+### A save parked at Hour IV
+
+24 hours with the wheels still growing (`--set TOWER.HOURS_BUILT=4 --park`): 2.5e21 Strokes, 5e7 times the mark of Hour V. It strikes V at once for 4,825 Chimes (x4,
+where the overshoot uncapped would be x84), then needs 119 minutes for VI, against 124 for a player who came the usual way. Nothing is skipped.
+
+### Deeper Dreams
+
+Tourbillon + Repeater; One Hand and Waking by hand, the others on the automation plus the Workshop. Minutes for each from the Strike of Hour VIII:
+
+| | goal | in the Menagerie's order, seed 1 / 2 | acting every 5 s by hand, seed 1 / 2 | alone and first, seed 1 |
+|---|---|---|---|---|
+| One Hand | 1e545 | 3.7 / 5.0 | 8.8 / 13.7 | 3.7 |
+| Silence | 1e447 | 6.1 / 8.0 | 1.6 / 1.2 | 7.3 |
+| Stillness | 1e723 | 2.6 / 5.8 | 1.1 / 1.6 | 10.2 |
+| the Small | 1e513 | 2.9 / 6.4 | 2.3 / 1.8 | 10.7 |
+| Fog | 1e657 | 11.8 / 13.2 | 3.4 / 11.9 | 18.1 |
+| Lead | 1e995 | 23.2 / 15.3 | 14.5 / 15.3 | 26.6 |
+| Rust | 1e624 | 12.4 / 22.1 | 20.3 / 16.1 | 32.6 |
+| Waking | 1e508 | 21.3 / 3.8 | 27.5 / 20.4 | not in 3 h (1e472) |
+| all eight | | 84 / 80 | 80 / 82 | |
+
+- A climb gets within a few zeros of its limit in a minute and then creeps, so one zero can be ten minutes. The times are good to a factor of two or three;
+  `test-balance.js` holds them between one minute and one hour, not to 10%.
+- **Waking is out of reach until others are cleared**, Rust above all (4% more zeros). Every other Dream can be the first. No order gets stuck: a bot that leaves a
+  Dream after 30 minutes and comes back clears all eight in 83 minutes with One Hand next to last, 97 in a mixed order, 118 backwards. Dreams taken after Rust or Lead
+  can fall in half a minute.
+- **Two players do get stuck.** With Fusee + Moonphase left mounted, five of the eight were not cleared in 8 h (Fusee + Tourbillon: all in 60 minutes). One who never buys a Workshop level clears One Hand and none
+  of the others in 8 h. The prompt of a deeper Dream now says that Complications can be swapped inside and that Workshop levels count.
+
+### Misses and caveats
+
+- The Ninth Gear gives twice the planned zeros in its first half hour.
+- The default order is 33% behind to Hour VIII (aim: at most 30), and waits up to 25 minutes for a purchase.
+- Waking needs other deeper Dreams first.
+- Without the Workshop the Ninth Gear stays at level 1 all through its own Hour.
+- Players who skip the Workshop, upgrades or Peals wait 23 to 71 minutes for a purchase at worst.
+- One Hand and Waking were played by a bot that acts every second or every five. No person has played them.
+
+### In CI
+
+`test-balance.js` now takes two games on to Hour VIII and through the deeper Dreams: about 270 s on 5 cores here, the same numbers on Node 20 and 22. The 20
+minutes in CI stay. New rules: no wait over 20 minutes for a purchase past Hour IV, no deeper Dream under a minute or over an hour.
+
+### Commands
+
+`node tools/bot.js --load hour4.json --seed 1 --past 182.7 --until hour8 --max-hours 16 --line --quiet --len short [--comp fusee,repeater] [--march default]
+[--wide beetle] [--no-up] [--no-train] [--no-peal] [--no-workshop] [--swing-swap] [--curve 5]`, about two minutes each; the deeper Dreams: `--load hour8.json --until deep [--deep d3,d2]`.

@@ -351,7 +351,10 @@
     { sel: '.tw-top', topic: 'strokes', cls: 'gd-help-tower', label: 'What Strokes do', where: function (host, b) { host.appendChild(b); } },
     { sel: '.tw-pend', topic: 'pendulum', cls: 'gd-help-sec', label: 'How the Pendulum works', where: function (host, b) { host.appendChild(b); } },
     { sel: '.tw-comps', topic: 'complications', cls: 'gd-help-sec', label: 'How Complications work', where: function (host, b) { host.appendChild(b); } },
-    { sel: '.tw-peal', topic: 'peals', cls: 'gd-help-sec', label: 'How a Peal works', where: function (host, b) { host.appendChild(b); } }
+    { sel: '.tw-peal', topic: 'peals', cls: 'gd-help-sec', label: 'How a Peal works', where: function (host, b) { host.appendChild(b); } },
+    { sel: '.tw-march', topic: 'procession', cls: 'gd-help-sec', label: 'How the Procession works', where: function (host, b) { host.appendChild(b); } },
+    { sel: '.tw-ninth', topic: 'ninth', cls: 'gd-help-sec', label: 'How the Ninth Gear works', where: function (host, b) { host.appendChild(b); } },
+    { sel: '.tw-deep', topic: 'deeper', cls: 'gd-help-sec', label: 'How deeper Dreams work', where: function (host, b) { host.appendChild(b); } }
   ];
   var helpPending = false;
   /* the disc sits just after the title's last glyph (the 44 px target is 9 px wider than the disc on each side) */

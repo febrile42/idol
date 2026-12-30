@@ -8,18 +8,25 @@
      swings   swings ever made: each carries the train on by TURN teeth
      run      teeth the train has turned since the stage came up: the Idol drives every wheel that is installed (36b-tower counts them)
      climb    how far the Idol has climbed to the Awaken, 0..1
-   layout(w, h) -> { x, y, R, r, wheels: [{x, y}], idol: {x, y, r} };  hit(w, h, x, y, slots) -> { hour } | { slot } | { wheel } | { idol } | null (slots = how many are open)
-   No DOM and no game state. The gears are drawn once per size and blitted. */
+     walker   from Hour VI: the creature to cross at the coming swing, which stands at the rim (null: nobody). walkPart = how much of its crossing is done
+     crossed, crossT  who crossed last, and seconds since: it goes over the dial
+     ninth    { lvl, stopped } from Hour VII: the Ninth Gear behind the dial (null: no such gear)
+   layout(w, h) -> { x, y, R, r, wheels: [{x, y}], idol: {x, y, r} };  hit(w, h, x, y, slots, view) -> { hour } | { slot } | { wheel } | { idol } | null (slots = how many are open);
+   with the view given, also { walker } on the creature at the rim and { ninth } on the great wheel's edge
+   token(ctx, id, x, y, r, dens) and ninth(ctx, x, y, R, tip, turn, lit, dens) draw one creature and the great wheel for the Strike scene.
+   Paint takes no DOM and no game state. The gears are drawn once per size and blitted. */
 (function (I) {
   'use strict';
 
-  var PI = Math.PI, TAU = PI * 2, sin = Math.sin, cos = Math.cos, min = Math.min, max = Math.max;
+  var PI = Math.PI, TAU = PI * 2, sin = Math.sin, cos = Math.cos, min = Math.min, max = Math.max, abs = Math.abs;
   var N = 18, N_IDOL = 26;          // teeth
   var TURN = 3;                     // teeth the train leaps on each swing, over and above its steady turning
   var GROOVE = 0.902;               // the dial's progress groove, in R (22-dial ARC_R)
   var WELL = 0.485;                 // the winding gauge, round the open centre
   var TELL = 1.6;                   // seconds a wheel shows the level just bought
   var TIP = 14;                     // least hit radius beyond a gear's own, px
+  var N_NINTH = 54;                 // teeth, a multiple of SECT of the Ninth Gear
+  var CROSS = 2.3, STAY = 0.45;     // seconds a creature takes over the dial, and how long it waits for the pendulum to go first
 
   function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
   function ease(x) { x = clamp(x, 0, 1); return 1 - (1 - x) * (1 - x) * (1 - x); }
@@ -38,19 +45,26 @@
     for (k = 0; k < 5; k++) { a = top - k * step; L.ang.push(a); L.wheels.push({ x: x0 + cos(a) * D, y: y0 + sin(a) * D }); }
     a = top - 4 * step - last;
     L.idol = { x: x0 + cos(a) * Di, y: y0 + sin(a) * Di, r: ri };
+    /* the corner the wheels leave free: the creature next to cross, a little over the rim */
+    a = clamp(R * 0.19, 18, 27);
+    L.march = { x: min(x0 + (R + a * 0.72) * 0.72, w - a - 3), y: max(y0 - (R + a * 0.72) * 0.69, a + 3), r: a };
+    L.tip = clamp((w - x0 - 3) / R, 1.15, 1.32);                              // the Ninth Gear's teeth, in R: as large as the stage lets its edge show
     return (LAY = L);
   }
-  function hit(w, h, x, y, slots) {
+  function hit(w, h, x, y, slots, v) {
     var L = layout(w, h), best = null, bd = 1e9, k, d;
     for (k = 0; k < 5; k++) { d = Math.hypot(x - L.wheels[k].x, y - L.wheels[k].y); if (d < bd && d < max(L.r + 2, 22)) { bd = d; best = { wheel: k }; } }
     d = Math.hypot(x - L.idol.x, y - L.idol.y);
     if (d < bd && d < L.idol.r + TIP) return { idol: true };
     if (best) return best;
+    if (v && v.walker && Math.hypot(x - L.march.x, y - L.march.y) < L.march.r + 4) return { walker: true };
     var b = box(L);
     k = I.dial.hit(b, b, x - L.x + b / 2, y - L.y + b / 2);
     if (k >= 0) return { hour: k };
     k = slots ? I.dial.seatHit(b, b, x - L.x + b / 2, y - L.y + b / 2, slots) : -1;
-    return k >= 0 ? { slot: k } : null;
+    if (k >= 0) return { slot: k };
+    d = Math.hypot(x - L.x, y - L.y) / L.R;
+    return v && v.ninth && d > 1.02 && d < L.tip + 0.03 ? { ninth: true } : null;
   }
   function box(L) { return L.R * 2.06; }                                      // 22-dial keeps 3% for its soft edge
 
@@ -59,17 +73,27 @@
   function sprite(kind, r, dens) {
     var px = Math.round(r * dens * 2) / 2, key = kind + px, c = CACHE[key];
     if (c) return c;
-    if (count > 16) { CACHE = {}; count = 0; }
+    if (count > 24) { CACHE = {}; count = 0; }
     c = CACHE[key] = document.createElement('canvas'); count++;
     var n = Math.ceil(px * 1.2) * 2, g = c.getContext('2d');
     c.width = c.height = n; g.translate(n / 2, n / 2); g.scale(px, px);
-    (kind === 'glow' ? drawGlow : drawGear)(g, kind);
+    (kind === 'glow' ? drawGlow : kind.charAt(0) === '@' ? drawToken : drawGear)(g, kind);
     return c;
   }
   function drawGlow(g) {
     var q = g.createRadialGradient(0, 0, 0.55, 0, 0, 1.2);
     q.addColorStop(0, 'rgba(255,205,110,0)'); q.addColorStop(0.55, 'rgba(255,205,110,0.8)'); q.addColorStop(1, 'rgba(255,190,90,0)');
     g.fillStyle = q; g.fillRect(-1.2, -1.2, 2.4, 2.4);
+  }
+  /* a creature on its stand: a brass-rimmed disc of dark enamel */
+  function drawToken(g, kind) {
+    g.save(); g.shadowColor = 'rgba(0,0,0,0.8)'; g.shadowBlur = 5; g.shadowOffsetY = 2; g.beginPath(); g.arc(0, 0, 0.97, 0, TAU); g.fillStyle = '#3a2208'; g.fill(); g.restore();
+    var q = g.createLinearGradient(-0.8, -0.9, 0.8, 0.9);
+    q.addColorStop(0, '#fff0bd'); q.addColorStop(0.45, '#d9a441'); q.addColorStop(1, '#6b4516');
+    g.beginPath(); g.arc(0, 0, 0.97, 0, TAU); g.fillStyle = q; g.fill();
+    q = g.createRadialGradient(-0.2, -0.3, 0.05, 0, 0, 0.88); q.addColorStop(0, '#24505a'); q.addColorStop(0.7, '#0f2b33'); q.addColorStop(1, '#06141a');
+    g.beginPath(); g.arc(0, 0, 0.87, 0, TAU); g.fillStyle = q; g.fill();
+    I.dial.creature(g, kind.slice(1), 0, 0, 0.76);
   }
   function teeth(g, n) {
     var k, a, s = TAU / n, r1 = 0.86, r2 = 1.04;
@@ -126,6 +150,62 @@
     c.fillStyle = '#c8402a'; c.beginPath(); c.arc(0, -0.09, 0.085, 0, TAU); c.fill();                                                          // the Heart
     c.restore();
   }
+  /* the Ninth Gear, round 0,0. Only its edge shows past the dial, and all of it is alike, so SECT teeth of the edge are drawn once and blitted round:
+     as one path it cost half a frame. Dark old bronze, dimmer than the wheels that ride before it. turn = in teeth; lit 0..1 = how much it glows;
+     dim = it stands still under a rule; wheels = the tower wheels hide it round nine o'clock: that part is left out */
+  var SECT = 3, RIM = { key: '' };
+  function edgePath(g, r1, r2, n) {                                           // n teeth along the edge, the middle one on angle 0
+    var k, a, s = TAU / N_NINTH, h = (n - 1) / 2;
+    for (k = -h; k <= h; k++) {
+      a = k * s;
+      g.lineTo(cos(a - s * 0.3) * r1, sin(a - s * 0.3) * r1); g.lineTo(cos(a - s * 0.17) * r2, sin(a - s * 0.17) * r2);
+      g.lineTo(cos(a + s * 0.17) * r2, sin(a + s * 0.17) * r2); g.lineTo(cos(a + s * 0.3) * r1, sin(a + s * 0.3) * r1);
+    }
+  }
+  function sector(R, tip, dens) {
+    var key = R.toFixed(2) + '|' + tip.toFixed(3) + '|' + dens;
+    if (RIM.key === key) return RIM;
+    var h = SECT * PI / N_NINTH, r2 = R * tip, r1 = r2 - R * 0.058, x0 = R * 0.985 * cos(h) - 1, x1 = r2 + 2, y1 = Math.ceil(r2 * sin(h)) + 2, o = 0.7 / R, q;
+    var c = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = Math.ceil((x1 - x0) * dens); c.height = Math.ceil(y1 * 2 * dens);
+    g.setTransform(dens, 0, 0, dens, -x0 * dens, y1 * dens); g.lineJoin = 'round';
+    q = g.createRadialGradient(0, 0, R, 0, 0, r2); q.addColorStop(0, '#1b1108'); q.addColorStop(0.45, '#3a2712'); q.addColorStop(1, '#4a3217');
+    g.beginPath(); g.arc(0, 0, R * 0.985, h + o, -h - o, true);               // a hair wider than its share, so that no seam shows
+    g.lineTo(cos(h + o) * r1, -sin(h + o) * r1); edgePath(g, r1, r2, SECT); g.lineTo(cos(h + o) * r1, sin(h + o) * r1); g.closePath(); g.fillStyle = q; g.fill();
+    g.beginPath(); g.lineTo(cos(h) * r1, -sin(h) * r1); edgePath(g, r1, r2, SECT); g.lineTo(cos(h) * r1, sin(h) * r1);
+    g.lineCap = 'butt'; g.lineWidth = max(1.2, R * 0.012); g.strokeStyle = 'rgba(255,206,120,0.5)'; g.stroke();
+    g.beginPath(); g.arc(0, 0, r1 - R * 0.03, -h, h); g.lineWidth = max(1, R * 0.008); g.strokeStyle = 'rgba(255,206,120,0.2)'; g.stroke();
+    g.beginPath(); g.arc((R * 1.025 + r1) / 2, 0, R * 0.018, 0, TAU); g.fillStyle = '#a87a36'; g.fill();       // a bolt to every third tooth: by them the turning shows
+    return (RIM = { key: key, c: c, x: x0, y: -y1, w: c.width / dens, h: c.height / dens });
+  }
+  function ninthEdge(ctx, R, tip, turn, lit, dim, dens, wheels) {
+    var S = sector(R, tip, dens), s = TAU / N_NINTH, k, a;
+    ctx.save(); if (dim) ctx.globalAlpha *= 0.55;
+    for (k = 0; k < N_NINTH; k += SECT) {
+      a = ((turn + k) * s) % TAU;
+      if (wheels && a > 2.75 && a < 3.6) continue;
+      ctx.save(); ctx.rotate(a); ctx.drawImage(S.c, S.x, S.y, S.w, S.h); ctx.restore();
+    }
+    ctx.restore();
+    if (lit > 0.01) ninthGlow(ctx, R, tip, turn, lit);
+  }
+  function ninthGlow(ctx, R, tip, turn, lit) {
+    ctx.save(); ctx.rotate((turn % N_NINTH) * TAU / N_NINTH); ctx.beginPath(); edgePath(ctx, R * tip - R * 0.058, R * tip, N_NINTH); ctx.closePath();
+    ctx.globalAlpha *= lit; ctx.lineWidth = max(2, R * 0.02); ctx.strokeStyle = '#ffe7a6'; ctx.stroke(); ctx.restore();
+  }
+  /* on the stage it hangs behind everything and turns at a pace that rises with its level and never blurs */
+  var GREAT = { t: 0, turn: 0, lvl: null, told: -1e9 };
+  function great(ctx, L, o, calm, dens, t, wheels) {
+    var G = GREAT, lvl = +o.lvl || 0, k;
+    if (G.lvl == null || t < G.t) G.told = -1e9; else if (lvl > G.lvl) G.told = t;          // a level just taken: the edge lights up
+    if (!calm && !o.stopped && t > G.t) G.turn = (G.turn + min(t - G.t, 0.1) * (0.15 + 0.12 * Math.log(1 + lvl) / Math.LN2)) % N_NINTH;
+    G.t = t; G.lvl = lvl; k = 1 - (t - G.told) / TELL;
+    ctx.save(); ctx.translate(L.x, L.y);
+    ninthEdge(ctx, L.R, L.tip, G.turn, calm ? 0 : k, o.stopped, dens, wheels);
+    ctx.restore();
+  }
+  /* for the Strike scene, whose canvas grows and shakes: dens is given, not read from the transform */
+  function token(ctx, id, x, y, r, dens) { ctx.save(); ctx.translate(x, y); blit(ctx, sprite('@' + id, r, dens), 0, dens); ctx.restore(); }
   function blit(ctx, c, r, dens) { var n = c.width / dens; ctx.drawImage(c, -n / 2, -n / 2, n, n); }
 
   /* ------------------------------------------------------------------ paint */
@@ -145,6 +225,8 @@
     var calm = !!v.reducedMotion, sT = v.swingT >= 0 ? v.swingT : 1e9, b = box(L), k, o, a, c;
     var wind = clamp(+v.wind || 0, 0, 1), e = calm ? 1 : ease(sT / 0.9);
     var run = (((+v.swings || 0) % (N * N_IDOL)) - 1 + e) * TURN + (calm ? 0 : +v.run || 0);          // in teeth, the same for every gear of the train
+
+    if (v.ninth) great(ctx, L, v.ninth, calm, dens, +t || 0, !!v.wheels && v.wheels.every(function (x) { return x.lvl > 0; }));      // one not installed can be seen through
 
     /* the Idol first: it drives the train, faster the higher it climbs, and a ring round it fills to the Awaken */
     o = L.idol;
@@ -198,12 +280,34 @@
       ctx.lineCap = 'round'; ctx.lineWidth = max(1.5, L.R * 0.014); ctx.strokeStyle = 'rgba(160,250,235,0.75)'; ctx.stroke();
     }
     ctx.restore();
+    if (v.walker || v.crossed) procession(ctx, L, v, calm, dens, t);
   }
+  /* the Procession: the next creature waits at the rim. At a swing it goes over the dial, above the seats, and the one after it steps up */
+  function procession(ctx, L, v, calm, dens, t) {
+    var o = L.march, T = calm || !(v.crossT >= 0) ? 1e9 : v.crossT, k = (T - STAY) / CROSS, a, u, x, y;
+    if (v.crossed && k < 1) {
+      u = clamp(k, 0, 1); u = u * u * (3 - 2 * u); a = 1 - u;
+      x = a * a * o.x + 2 * a * u * (L.x + L.R * 0.1) + u * u * (L.x - L.R * 0.66);
+      y = a * a * o.y + 2 * a * u * (L.y - L.R * 0.24) + u * u * (L.y - L.R * 0.52) - abs(sin(u * PI * 4)) * L.R * 0.035;
+      ctx.save(); ctx.globalAlpha = clamp((1 - k) / 0.16, 0, 1); ctx.translate(x, y); ctx.rotate(sin(u * PI * 4) * 0.09);
+      ctx.scale(1 + 0.12 * sin(u * PI), 1 + 0.12 * sin(u * PI)); blit(ctx, sprite('@' + v.crossed, o.r, dens), 0, dens); ctx.restore();
+    }
+    u = v.crossed ? clamp((T - STAY - CROSS * 0.45) / 0.6, 0, 1) : 1;
+    if (!v.walker || u <= 0) return;
+    ctx.save(); ctx.globalAlpha = u; ctx.translate(o.x + (1 - ease(u)) * o.r * 0.8, o.y + (calm ? 0 : sin(t * 1.5) * o.r * 0.035));
+    blit(ctx, sprite('@' + v.walker, o.r, dens), 0, dens);
+    if (v.walkPart > 0.01) {                                                      // part of the way: narrow swings share one crossing
+      ctx.beginPath(); ctx.arc(0, 0, o.r * 0.92, -PI / 2, -PI / 2 + TAU * clamp(v.walkPart, 0, 1)); ctx.lineWidth = max(2, o.r * 0.12); ctx.strokeStyle = '#5fc9bb'; ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function label(ctx, text, size, col) {
     ctx.font = '700 ' + size.toFixed(1) + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = col; ctx.fillText(text, 0, size * 0.06);
   }
 
-  I.towerStage = { paint: paint, layout: layout, hit: hit, TELL: TELL,
+  I.towerStage = { paint: paint, layout: layout, hit: hit, TELL: TELL, token: token,
+    ninth: function (ctx, x, y, R, tip, turn, lit, dens) { ctx.save(); ctx.translate(x, y); ninthEdge(ctx, R, tip, turn, lit, false, dens); ctx.restore(); },
     hourAt: function (w, h, i) { var L = layout(w, h), b = box(L), p = I.dial.hourAt(b, b, i); return { x: L.x - b / 2 + p.x, y: L.y - b / 2 + p.y, r: p.r }; } };
 })(globalThis.IDOL = globalThis.IDOL || {});

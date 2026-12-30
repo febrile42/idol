@@ -173,6 +173,83 @@
     g.restore();
   }
 
+  /* ------------------------------------------------------------------ the six creatures of the Procession
+     The Menagerie's animals (35-menagerie) cut down to what reads at 40 px, in the same enamels. Each fits a circle of radius 10 and faces left,
+     the way it crosses the dial. */
+  function path(g, p) {                                            // [x, y, then quadratic (cx, cy, x, y) ...], closed
+    g.beginPath(); g.moveTo(p[0], p[1]);
+    for (var i = 2; i < p.length; i += 4) g.quadraticCurveTo(p[i], p[i + 1], p[i + 2], p[i + 3]);
+    g.closePath();
+  }
+  var EDGE = '#150b03', GOLD = '#f4cf72';
+  function enamel(g, fill) { g.fillStyle = fill; g.fill(); g.lineWidth = 0.55; g.strokeStyle = EDGE; g.stroke(); }
+  function gemEye(g, x, y, r, c) { dot0(g, x, y, r + 0.45, EDGE); dot0(g, x, y, r, c); }
+  function dot0(g, x, y, r, c) { disc(g, x, y, r); g.fillStyle = c; g.fill(); }
+  function wire(g, p, w, c) { g.lineWidth = w + 0.8; g.strokeStyle = EDGE; ln(g, p); g.lineWidth = w; g.strokeStyle = c || GOLD; ln(g, p); }
+  var CREATURE = {
+    moth: function (g) {
+      for (var k = -1; k < 2; k += 2) {
+        g.save(); g.scale(k, 1);
+        path(g, [0.6, 0.6, 5, -0.4, 6.8, 3, 7.6, 7.2, 4.4, 7.8, 1.6, 6.6, 0.6, 0.6]); enamel(g, linear(g, 0, 0, 5, 8, [0, '#7fe3d2', 0.5, '#3a8fc8', 1, '#4a3aa8']));
+        path(g, [0.6, 0.8, 2, -5.4, 7.6, -7.2, 10.4, -7, 9.4, -2.6, 7.4, 1.8, 0.6, 0.8]); enamel(g, linear(g, 0, 0, 9, -7, [0, '#e6dcff', 0.4, '#a98bff', 1, '#6a5be0']));
+        dot0(g, 6.7, -3.8, 1.5, GOLD); dot0(g, 6.7, -3.8, 0.8, '#c8402a'); dot0(g, 4.2, 4.7, 1.1, '#7ff3df');
+        g.beginPath(); g.moveTo(0.4, -4.6); g.quadraticCurveTo(1, -8.2, 3.6, -8.6); g.lineWidth = 0.7; g.strokeStyle = GOLD; g.stroke();
+        g.restore();
+      }
+      g.beginPath(); g.ellipse(0, 1, 1.35, 5.6, 0, 0, TAU); enamel(g, GOLD); dot0(g, 0, -4.4, 1.5, '#7fe3d2');
+    },
+    beetle: function (g) {
+      wire(g, [-3.4, 1.6, -5.4, 6.6], 0.9); wire(g, [0.6, 2, -0.4, 6.8], 0.9); wire(g, [4.4, 2, 6.8, 6.6], 0.9);
+      wire(g, [-7.4, -1, -8.6, -4.6, -6.6, -6.4], 0.9);
+      path(g, [-2.6, 1.8, -2.4, -6.6, 3.8, -6.4, 9.8, -5.6, 9.6, 0.6, 6, 4.4, 0.6, 3.8, -2, 3.4, -2.6, 1.8]); enamel(g, linear(g, -1, -6, 8, 4, [0, '#7fe3d2', 0.45, '#2f6fd0', 1, '#4a3aa8']));
+      g.beginPath(); g.moveTo(-2.2, 0.8); g.quadraticCurveTo(3, -2.4, 9.2, 0.4); g.lineWidth = 0.6; g.strokeStyle = GOLD; g.stroke();
+      g.beginPath(); g.ellipse(-4.2, -0.6, 2.7, 3, 0, 0, TAU); enamel(g, linear(g, -6, -4, -3, 3, [0, '#b4f7ea', 0.5, '#3fb8a6', 1, '#14695e']));
+      disc(g, -7.4, 0.6, 2); enamel(g, GOLD); gemEye(g, -7.8, 0.2, 0.6, '#3fe07a'); dot0(g, 4, -2.8, 1.1, GOLD);
+    },
+    owl: function (g) {
+      path(g, [-5, -6, -6.4, -9.2, -5.6, -9.9, -3, -8.6, 0, -8.2, 3, -8.6, 5.6, -9.9, 6.4, -9.2, 5, -6, 8.2, 2, 4.6, 7.4, 0, 10.4, -4.6, 7.4, -8.2, 2, -5, -6]);
+      enamel(g, linear(g, -6, -9, 6, 9, [0, '#5fd8c4', 0.5, '#2c9385', 1, '#0f4a44']));
+      g.beginPath(); g.ellipse(0, 3.4, 3.4, 4.6, 0, 0, TAU); enamel(g, '#ebe0c8');
+      g.lineWidth = 0.55; g.strokeStyle = '#9d8a63'; ln(g, [-2.4, 2.2, 0, 3.4, 2.4, 2.2]); ln(g, [-2.6, 4.6, 0, 5.8, 2.6, 4.6]);
+      for (var k = -1; k < 2; k += 2) { disc(g, k * 2.7, -4.2, 2.9); enamel(g, '#fff0bd'); dot0(g, k * 2.6, -4.2, 1.75, '#f0901e'); dot0(g, k * 2.5, -4.2, 0.95, EDGE); wire(g, [k * 1.6, 8.6, k * 1.6, 9.6], 0.9); }
+      path(g, [-0.9, -3, 0, -3.8, 0.9, -3, 0.5, -1.4, 0, -0.8, -0.5, -1.4, -0.9, -3]); enamel(g, GOLD);
+    },
+    fox: function (g) {
+      wire(g, [-1.6, 3, -2, 7.4], 1.2); wire(g, [4, 3, 4.8, 7.4], 1.2);
+      path(g, [3.6, 1.4, 7, 1.4, 6.6, -3, 6.2, -7.6, 9.2, -8.2, 11.4, -3, 8.6, 1.4, 6.6, 4.2, 3.6, 1.4]); enamel(g, linear(g, 8, -8, 6, 3, [0, '#fff3dc', 0.34, '#fbe2c0', 0.4, '#f07a52', 1, '#b83a20']));
+      path(g, [-4.6, -1.6, 0, -2.4, 4.4, -1, 7, 1.4, 5.4, 4, 1, 4.8, -2.8, 4.2, -5, 2, -4.6, -1.6]); enamel(g, linear(g, 0, -2, 0, 5, [0, '#ff9a70', 0.5, '#e2593b', 1, '#8f2a14']));
+      path(g, [-5, -4.4, -5, -8.4, -3.4, -9.4, -1.4, -7, -2, -4, -5, -4.4]); enamel(g, '#e2593b'); dot0(g, -3.5, -6.2, 0.7, '#7fe3d2');
+      path(g, [-10, -0.8, -7.6, -4.6, -4.6, -5.4, -1.4, -5.2, -1.4, -2.4, -2, 0.8, -5, 0.6, -7.6, 0.6, -10, -0.8]); enamel(g, linear(g, 0, -5, 0, 1, [0, '#ff9a70', 0.55, '#e2593b', 0.6, '#fff3dc', 1, '#ebd3b0']));
+      dot0(g, -9.7, -1, 0.7, EDGE); gemEye(g, -5.4, -3, 0.7, '#ffd36a'); dot0(g, 2.6, 1.4, 1.7, GOLD); dot0(g, 2.6, 1.4, 0.7, EDGE);
+    },
+    hare: function (g) {
+      path(g, [-3, -4, -3.8, -9.6, -1.8, -10, 0.6, -9, -0.4, -3.6, -3, -4]); enamel(g, '#f6ecd8');
+      path(g, [-5, -3.6, -7.2, -8.8, -5.4, -9.8, -3, -9, -2.6, -3.6, -5, -3.6]); enamel(g, '#f6ecd8'); g.lineWidth = 1; g.strokeStyle = '#e0707f'; ln(g, [-5, -8, -4, -4.6]);
+      dot0(g, 8.2, 4.8, 1.9, EDGE); dot0(g, 8.2, 4.8, 1.4, '#ffffff');
+      wire(g, [-3.2, 2, -3.6, 7.4], 1.2);
+      path(g, [-3.6, 1, -1, -2.6, 3, -2.2, 8.4, -1.4, 8.4, 4, 8, 8, 3, 7.8, -2.4, 8, -3.6, 1]); enamel(g, linear(g, 0, -2, 2, 8, [0, '#ffffff', 0.5, '#ebe0c8', 1, '#a8956a']));
+      disc(g, 4.4, 3.8, 2.7); enamel(g, GOLD); dot0(g, 4.4, 3.8, 1.5, '#a8344a'); dot0(g, 4.4, 3.8, 0.6, GOLD);
+      path(g, [-8.6, -0.6, -8, -4.6, -4.4, -4.8, -0.6, -4.6, -0.8, -1.2, -1.2, 2, -4.6, 1.8, -8, 1.8, -8.6, -0.6]); enamel(g, linear(g, 0, -5, 0, 2, [0, '#ffffff', 0.6, '#f0e6d0', 1, '#c4b28c']));
+      dot0(g, -7.5, 0, 1.1, '#e8909c'); gemEye(g, -4.8, -1.8, 0.85, '#ff4a5c');
+    },
+    whale: function (g) {
+      path(g, [6.4, -0.6, 6.6, -5.4, 9.4, -6.4, 9.6, -3, 7.8, -0.8, 10.4, 0.4, 9.8, 4, 7, 3.6, 6.4, -0.6]); enamel(g, linear(g, 0, -6, 0, 4, [0, '#7fe3d2', 1, '#1f7568']));
+      path(g, [7.4, -0.8, 3, -5, -3, -5, -9.8, -4.6, -10, 0.2, -9.4, 4.4, -3.4, 4.8, 3, 4.8, 7.4, -0.8]); enamel(g, linear(g, 0, -5, 0, 5, [0, '#8fb4ff', 0.3, '#3f6be0', 0.62, '#1c3796', 1, '#12246a']));
+      path(g, [-9.6, 1.4, -4, 2.6, 4.6, 1.4, 1, 4.6, -3.4, 4.5, -8.6, 4.2, -9.6, 1.4]); g.fillStyle = '#f0e2c0'; g.fill();
+      g.lineWidth = 0.55; g.strokeStyle = GOLD; [-4.4, -0.6, 3].forEach(function (x) { g.beginPath(); g.moveTo(x, -4.6 + Math.abs(x + 1) * 0.12); g.quadraticCurveTo(x + 1.2, -1.6, x + 0.5, 1.6); g.stroke(); });
+      path(g, [-3.4, 2.6, -1, 3, -0.6, 4.2, -0.6, 7, 0.8, 8, -3, 7.6, -3.4, 2.6]); enamel(g, '#2a55c4');
+      gemEye(g, -7.2, -0.6, 0.9, '#7ff0ff');
+    }
+  };
+  /* one creature in colour, radius r. false when there is no such creature */
+  function creature(g, id, x, y, r) {
+    if (!CREATURE[id]) return false;
+    g.save(); g.translate(x, y); g.scale(r / 10, r / 10); g.lineCap = 'round'; g.lineJoin = 'round';
+    CREATURE[id](g);
+    g.restore();
+    return true;
+  }
+
   /* ------------------------------------------------------------------ the face (static) */
   var MST = { far: 0, next: 1, lit: 2 };
   function medallion(g, i, x, y, st) {
@@ -593,7 +670,12 @@
     ctx.translate(L.x, L.y); ctx.scale(L.R / 100, L.R / 100);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     var ga = ctx.globalAlpha;
-    blit(ctx, face(S, lit, next, min(3, slots.length), !!view.quarterOpen));
+    /* the face at its own size and on whole device pixels: a plain copy, where a hair's shift would have every pixel of it filtered (12 times the
+       cost where canvas is drawn in software). Not for a caller that animates its scale: the face would jump */
+    p = face(S, lit, next, min(3, slots.length), !!view.quarterOpen);
+    if (m && !view.density && !m.b && !m.c && m.a === m.d) {
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, Math.round(m.a * L.x + m.e - S.px / 2), Math.round(m.d * L.y + m.f - S.px / 2)); ctx.drawImage(p, 0, 0); ctx.restore();
+    } else blit(ctx, p);
 
     /* the newest lit Hour breathes; the next one waits with a thin bright rim */
     if (!calm) {
@@ -664,5 +746,5 @@
   /* frames a second worth painting: 60 while something moves, 30 for the idle sway, 0 when still (repaint on change) */
   function rate(view) { return still(view) ? 0 : (num(view && view.swingT, 1e9) < DAMP * 3 ? 60 : 30); }
 
-  I.dial = { paint: paint, symbol: symbol, hourAt: hourAt, hit: hit, seatAt: seatAt, seatHit: seatHit, rate: rate, layout: layout, drop: function () { SETS.length = 0; } };
+  I.dial = { paint: paint, symbol: symbol, creature: creature, hourAt: hourAt, hit: hit, seatAt: seatAt, seatHit: seatHit, rate: rate, layout: layout, drop: function () { SETS.length = 0; } };
 })(globalThis.IDOL = globalThis.IDOL || {});

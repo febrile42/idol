@@ -785,6 +785,26 @@
     var V = voice(t, 4.2, { vol: o.vol, rev: 0.4 }), m = [74, 69, 71, 62], i;
     for (i = 0; i < 4; i++) towerBell(V, mtof(m[i]), t + i * 0.27, i === 3 ? 2.8 : 1.6, 0.06 + (i === 3 ? 0.02 : 0), 6);
   }, { hi: true });
+  /* a creature of the Procession comes to the end of its track: two soft steps and one small note of its own. It follows the swing's tock */
+  var MARCH_NOTE = { moth: 81, beetle: 69, owl: 66, fox: 74, hare: 78, whale: 57 };
+  def('march', 2, 2, 1.8, function (t, o) {
+    var V = voice(t, 1.8, { vol: o.vol, rev: 0.4 }), f = mtof(MARCH_NOTE[o.id] || 74);
+    clack(V, t + 0.5, 0.035, 0.8); clack(V, t + 0.78, 0.03, 0.7);
+    musicBox(V, f, t + 1.0, 0.04, 0.8);
+  });
+  /* the Ninth Gear takes a level: something very large moves on by one tooth */
+  def('ninth', 1, 3, 2.6, function (t, o) {
+    var V = voice(t, 2.6, { vol: o.vol, rev: 0.4 });
+    clack(V, t, 0.22, 0.45);
+    osc(V, 'sine', 73.4, t, 0.004, 1.1, 0.2, { f1: 49, glide: 0.5 });
+    towerBell(V, 110, t + 0.05, 2.2, 0.05, 5);
+  }, { hi: true });
+  /* a deeper Dream: the Dream's own sound (challengeStart, challengeDone) with the great bell far below it */
+  def('deep', 2, 3, 5, function (t, o) {
+    var V = voice(t, 5, { vol: o.vol, rev: 0.6 });
+    towerBell(V, o.done ? 146.83 : 110, t, o.done ? 4.4 : 3.2, o.done ? 0.09 : 0.06, 6);
+    osc(V, 'sine', 55, t, 0.02, 1.4, 0.1);
+  }, { hi: true });
   /* the hand falls home on XII */
   def('handset', 2, 3, 0.8, function (t, o) {
     var V = voice(t, 0.8, { vol: o.vol, rev: 0.25 });
@@ -1122,6 +1142,7 @@
     };
     on('buy', function (d) {
       if (NO_BUY_SOUND[d.k]) return;
+      if (d.k === 'ninth') { if (!d.auto) { play('ninth'); haptic('big'); } return; }      // it buys itself levels: those are silent
       var n = d.n === 'max' ? 100 : num(d.n);
       var man = manual();
       var name = !man ? 'buy' : n >= 100 ? 'max' : n >= 10 ? 'buy10' : 'buy';
@@ -1155,6 +1176,7 @@
     });
     on('vertebra', function (d) { play('vertebra', { n: d.n }); });
     on('challenge', function (d) {
+      if (d.deep && (d.type === 'done' || d.type === 'start')) play('deep', { done: d.type === 'done' });
       if (d.type === 'done') { play('challengeDone'); haptic('big'); }
       else if (d.type === 'start') play('challengeStart');
       else if (d.type === 'exit') play('challengeExit');
@@ -1167,6 +1189,7 @@
     on('buffEnd', function () { play('buffEnd'); });
     on('lucid', function () { play('lucid'); haptic('big'); });
     on('swing', function (d) { play(d.quarter ? 'quarter' : 'swing'); });   // no buzz: most swings are the Pendulum's. The Strike's bells are rung by the scene (21-fx)
+    on('march', function (d) { if (manual() || !quiet()) play('march', { id: d.id }); });      // the Pendulum's own crossings are only seen
     on('comp', function (d) { play('handset', { vol: d.id ? 0.7 : 0.4 }); });
     on('peal', function (d) {
       if (d.type === 'start') play('challengeStart');

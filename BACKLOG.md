@@ -4,13 +4,6 @@ Known and not fixed. All from the review of the Clocktower (v0.5.0), measured on
 
 ## Clocktower: rules
 
-- **The Pendulum can be on and never swing, with no reason shown** (`src/08-tower.js`: `handsText`, `T.pendTry`). `handsText` checks the Moth,
-  the Beetle and four switches. It misses a missing Fox (each Awaken takes the fitted auto-buyers), single global auto-buyers switched off, and a
-  slow timed Overhaul rule. The stall rule cannot help, as `pendTry` needs `canAwaken` first. In 30 minutes: defaults with all creatures 29 swings;
-  no Fox 0; all global auto-buyers off 0 (stuck at 1e204); only Bell and Ratchet off 0 (1e288); timed Overhaul at 300 s, one swing per 600 s;
-  Moth, Beetle and Fox only, 1 in 50 minutes.
-  *Fix:* name the Fox and any switched-off buyer; and when an Awakening is far past its length and still under the limit, say so and point to the
-  Workshop automation.
 - **One Complication slot can act as two** (`I.actions.compMount`, `plan`). The Tourbillon works during the climb, the Moonphase and the Fusee's width
   only at the Awaken, so swapping just before each swing and back collects both. Strokes a minute, 60 s swings, all worn in: Moonphase fixed 2965,
   Tourbillon fixed 2031, Tourbillon with Moonphase at the swing 3659, with the better of Moonphase or Fusee 3830 (x1.29 the best fixed one).
@@ -22,6 +15,12 @@ Known and not fixed. All from the review of the Clocktower (v0.5.0), measured on
   *Owner decision.* If brought forward from the Night Watch: credit swings in closed form from the last automatic run (`pend.run`, `lastE`), at a
   reduced rate if wanted, rather than adding steps.
 
+- **A wide swing timed for the growth creatures still gains a little** (`eased`, `src/08-tower.js`). From Hour VI to VIII, minutes: Short 338, Short with Long while
+  the Beetle is next 308, for the Beetle and the Owl 299, Medium throughout 309. From Lucid the best of it is 2% ahead of Medium. *Fix:* none needed unless it grows.
+- **The Ninth Gear stands at level 1 all through Hour VII for a player who buys no Workshop level**: their climbs reach 1e833 to 1e850, level 2 costs
+  1e892. The tab now says how high the last climb got and that Workshop levels raise it. *Fix, if wanted:* a lower `NINTH_COST[0]`, and then new
+  numbers for Hour VIII and the deeper goals.
+
 ## Clocktower: screen
 
 - **With no Sparks the text asks for what cannot be done** (`T.goal`, `updateTop`), at Lucid and after each of the first three Strikes: "Buy the
@@ -30,17 +29,10 @@ Known and not fixed. All from the review of the Clocktower (v0.5.0), measured on
   send the strip to the Menagerie when Awaken is ready.
 - **The tab is long for a small panel** (`src/36b-tower.js`, `.css`). At Hour III and 360x740 the panel is 210 px high and its content 2167: first wheel at
   643, Pendulum 1017, Complications 1329 (measured before the dial moved to the stage). *Fix:* the mounted Complication as a chip near the top that jumps down.
-- **Hour III arrives with nothing to look at** (`reveal`). It has no case for Hour III, so the panel stays at the dimmed Strike button with the new pips off
-  screen. *Fix:* make the pips glow, and show the quarter line before the first wheel is bought.
-- **Back during the Strike scene** changes the tab underneath to the Mechanism while the scene plays; the new section is never revealed, and the tab had no
-  dot with 182 Chimes to spend (`reveal`, `src/99-main.js`). *Fix:* Back skips the scene first; keep a pending reveal for the next time the tab shows.
-- **Hour IV promises "more Chimes", then the section says the bonus waits for Hour V**, and the strip reads "Hour IV has struck" for good with a full bar
-  (`src/02-balance.js`, `T.goal`). *Fix:* say in the Hour IV text that the bonus is kept for later Hours, and make the strip about the Peal: "Ring a Peal"
-  or the change with the lowest best.
+- **Back during the Strike scene** changes the tab underneath to the Mechanism while the scene plays, and the tab had no
+  dot with 182 Chimes to spend (`src/99-main.js`). The new section is now shown at the next visit to the tab. *Fix:* Back skips the scene first.
 - **The Guide list shows a locked group before Lucid** ("Further on / Opens as you play / 6 topics"), so the door is not the only change there
   (`src/38-guide-content.js`, `src/39-guide.js`). *Fix:* hide the tower topics until Lucid, or have the owner accept the group.
-- **"Next swing (300% wide)" wraps at 360 px**, so the two figure boxes do not line up, and "300% wide" needs the help page to make sense.
-  *Fix:* shorten it, for example "Next swing ×3".
 
 ## The ending: Enlightenment (the owner's idea, 2026-12-27; a future to-do, after the galaxy)
 

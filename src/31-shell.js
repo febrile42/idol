@@ -190,6 +190,8 @@
     }
   }
 
+  /* the Pendulum makes the Awakens: one that is ready is nothing for the player to do */
+  function selfAwaken(s) { return towerOpen(s) && I.tower.pendulum(s).on && !I.tower.resting(s); }
   /* Which purchases are affordable right now, per tab. A dot shows when a key appears that the player has not
      seen since last visiting the tab. */
   function affordKeys(s, tab) {
@@ -214,12 +216,18 @@
     } else if (tab === 'menagerie') {
       var cr = BAL.CREATURES || [];
       for (i = 0; i < cr.length; i++) can({ k: 'creature', id: cr[i].id }, 'cr:' + cr[i].id);
-      try { if (I.layers && I.layers.canAwaken(s)) out.awaken = 1; } catch (e3) { /* ignore */ }
+      try { if (I.layers && I.layers.canAwaken(s) && !selfAwaken(s)) out.awaken = 1; } catch (e3) { /* ignore */ }
+      /* a deeper Dream that can begin now (Hour VIII) */
+      var ds = BAL.DREAMS || [];
+      if (towerOpen(s) && I.tower.deepOpen(s)) for (i = 0; i < ds.length; i++) can({ k: 'dream', id: ds[i].id }, 'dd:' + ds[i].id);
     } else if (tab === 'tower') {
       var tb = BAL.TOWER || {}, cs = tb.COMPS || [];
       try {
         if (I.tower.hourAt(s)) for (i = 0; i < (tb.WHEELS || []).length; i++) can({ k: 'towerWheel', i: i, n: 1 }, 'tw:' + i);   // no Hour left to strike: nothing to point at
         if (I.tower.slotsOpen(s) > 0) for (i = 0; i < cs.length; i++) { can({ k: 'compBuy', id: cs[i].id }, 'co:' + cs[i].id); can({ k: 'compUp', id: cs[i].id }, 'cu:' + cs[i].id); }
+        if (I.tower.march(s).open) for (i = 0; i < tb.MARCH.length; i++) can({ k: 'marchUp', id: tb.MARCH[i].id }, 'mu:' + tb.MARCH[i].id);
+        var nn = I.tower.ninth(s);
+        if (nn.open && (!nn.on || I.mods(s).noAuto)) can({ k: 'ninth' }, 'ninth');            // it buys its own levels otherwise
       } catch (e5) { /* ignore */ }
       try { if (I.tower.canStrike(s)) out.strike = 1; } catch (e4) { /* ignore */ }
     }
@@ -755,7 +763,7 @@
   }
 
   var CURS = ['cogs', 'blueprints', 'sparks', 'chimes'];
-  var CUR_USE = { cogs: 'struck by Rewinds, spent in the Workshop', blueprints: 'drawn by Overhauls, spent on the body', sparks: 'struck by Awakening, spent in the Menagerie', chimes: 'struck with each Hour, spent on Complications' };
+  var CUR_USE = { cogs: 'struck by Rewinds, spent in the Workshop', blueprints: 'drawn by Overhauls, spent on the body', sparks: 'struck by Awakening, spent in the Menagerie', chimes: 'struck with each Hour, spent on Complications and the Procession' };
   var curNodes = {};
   function updateCurrencies(s, clock) {
     if (clock || curNodes.ticks) {                         // the clock has the big figure: Ticks take a chip, and what the tower never uses steps aside
@@ -860,6 +868,7 @@
     if (D.goalSub.hidden) D.goalSub.hidden = false;   // the line keeps its place when it has nothing to say: the header must not change height
     setCls(box, 'is-ready', g.ready);
     setCls(box, 'is-bp', g.kind === 'part');
+    setCls(box, 'is-tower', towerOpen(s));
     setCls(box, 'is-notch', g.notches);
     var tip = g.notches ? 'Log scale: each third ×10' : '';
     if (D.goalBarBox._tip !== tip) { D.goalBarBox._tip = tip; if (tip) D.goalBarBox.title = tip; else D.goalBarBox.removeAttribute('title'); }
@@ -897,8 +906,9 @@
     try { ch = I.challenge && I.challenge.active ? I.challenge.active(s) : null; } catch (e) { errOnce('challenge', e); }
     var box = D.chal;
     if (!ch || !ch.def) { setHidden(box, true); return; }
-    if (box._k !== ch.kind + ':' + ch.def.id) {
-      box._k = ch.kind + ':' + ch.def.id;
+    var key = ch.kind + ':' + ch.def.id + (ch.deep ? ':deep' : '');
+    if (box._k !== key) {
+      box._k = key;
       box.innerHTML =
         '<div class="chal-top"><span class="chal-kind"></span><span class="chal-name"></span><button type="button" class="chal-leave">Leave</button></div>' +
         '<div class="chal-rule"></div>' +
@@ -906,7 +916,7 @@
       box._kind = box.querySelector('.chal-kind'); box._name = box.querySelector('.chal-name');
       box._rule = box.querySelector('.chal-rule'); box._bar = box.querySelector('.progress > i');
       box._pct = box.querySelector('.chal-pct');
-      setText(box._kind, ch.kind === 'dream' ? 'Dream' : 'Journey');
+      setText(box._kind, ch.deep ? 'Deeper' : ch.kind === 'dream' ? 'Dream' : 'Journey');
       setText(box._name, ch.def.name || '');
       setText(box._rule, ch.def.rule || '');
       box.classList.toggle('is-dream', ch.kind === 'dream');
@@ -962,10 +972,10 @@
   }
 
   /* On the Clocktower tab the header reads the clock: Strokes a minute, and the swing to come. In a Dream, Journey or Peal nothing
-     swings and the Ticks are what counts, so it reads them as everywhere else. */
+     swings, past the last built Hour Strokes strike nothing, and the Ticks are what counts, so it reads them as everywhere else. */
   function clockHud(s) {
     var T = I.tower;
-    if (ui.tab !== 'tower' || !T || !T.open(s) || T.resting(s)) return false;
+    if (ui.tab !== 'tower' || !T || !T.open(s) || T.resting(s) || !T.hourAt(s)) return false;
     setHero(T.pace(s), s.settings && s.settings.reducedMotion);
     setText(D.heroL, 'Strokes a minute');
     var p = T.pendulum(s), q = T.quarter(s).next;
@@ -1123,6 +1133,11 @@
     on('challenge', function (e) {
       if (!e || e.type !== 'done') return;
       var defs = (e.kind === 'dream' ? BAL.DREAMS : BAL.JOURNEYS) || [], nm = e.id;
+      if (e.deep) {                                          // no Sparks of its own: what it gives the tower, and how many are left
+        var dd = I.challenge.find('dream', e.id), dc = I.tower.deepCount(curState());
+        ui.toast('Deeper ' + dd.name + ' cleared. ' + dd.deep.reward + '. ' + (dc.n < dc.of ? dc.n + ' of ' + dc.of + ' deeper Dreams done.' : 'That was the last of them.'), 'gold');
+        return;
+      }
       for (var i = 0; i < defs.length; i++) if (defs[i].id === e.id) nm = defs[i].name;
       var msg = (e.kind === 'dream' ? 'Dream' : 'Journey') + ' complete: ' + nm + (e.kind === 'dream' ? '.' : '');
       if (e.kind === 'dream') {

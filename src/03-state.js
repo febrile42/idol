@@ -125,6 +125,15 @@
     return { gears: gears, globals: globals };
   };
 
+  /* the Procession (Hour VI). order: the player's. This round: gone: who has crossed, part: how much of a full swing the crossing under way has had,
+     on: whose crossing that is (null when none has begun), last: who crossed last and what it did, push: what the Moth lends the next.
+     wide: how wide the swings usually are (0: none seen yet). lvl: training, for good */
+  I.newMarch = function () {
+    var lvl = {};
+    B.TOWER.MARCH.forEach(function (c) { lvl[c.id] = 0; });
+    return { order: B.TOWER.MARCH.map(function (c) { return c.id; }), gone: [], part: 0, on: null, last: null, push: 1, wide: 0, lvl: lvl };
+  };
+
   /* the Clocktower (08-tower.js), closed until Lucid */
   I.newTower = function () {
     var W = B.TOWER, comps = {}, best = {};
@@ -137,7 +146,9 @@
       pend: { on: false, len: W.LENGTHS[0].id, bestE: 0, bestT: 0, run: 0 },            // bestE, bestT: the climb's last full order and when (time.awaken); run: secs the last automatic swing took
       comps: comps, slots: W.SLOT_HOURS.map(function () { return null; }),
       lastE: 0,                                                                         // log10 Ticks of the last real Awakening
-      peal: { active: null, best: best }                                                // best: each change's best score
+      peal: { active: null, best: best },                                               // best: each change's best score
+      march: I.newMarch(),
+      ninth: { lvl: 0, turns: BN.ZERO, on: true }                                       // the Ninth Gear: no reset touches it. on: it buys its own levels
     };
   };
 
@@ -164,7 +175,7 @@
       warp: { on: false, factor: 2, best: 0 },          // best: highest warp factor the Lungs have sustained this Awakening (-1: not yet read, see 10-save migration)
       mind: {},
       journeys: { done: {}, active: null },
-      dreams: { done: {}, active: null, aw: 0, at: 0 },   // aw: Dreams cleared since the last real Awaken; at: parts built at the last clear
+      dreams: { done: {}, active: null, aw: 0, at: 0, deep: {}, deeper: false },   // aw: Dreams cleared since the last real Awaken; at: parts built at the last clear; deep: deeper Dreams cleared; deeper: the one underway is
       creatures: {},
       lucid: false,
       tower: I.newTower(),

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* idol — Clocktower test: every formula of CLOCKTOWER.md section 4, the API and actions of section 6, the state of section 5
+/* idol — Clocktower test: every formula of CLOCKTOWER.md sections 4 and 10, the API and actions of section 6, the state of section 5
    (round trip, old saves, hostile saves), and the owner decisions of section 1. Requires src 00..08 and 10. Exits non-zero on failure. */
 'use strict';
 const path = require('path');
@@ -14,7 +14,7 @@ function eq(a, b, msg) { ok(a === b, `${msg} (got ${JSON.stringify(a)}, want ${J
 function near(a, b, msg, rel) { a = BN.isBN(a) ? a.toNumber() : a; ok(Math.abs(a - b) <= (rel || 1e-9) * Math.max(1, Math.abs(b)), `${msg} (got ${a}, want ${b})`); }
 function section(n) { console.log('- ' + n); }
 let log = [];
-['swing', 'strike', 'comp', 'peal', 'reset', 'buy', 'golden'].forEach(e => I.on(e, d => log.push([e, d])));
+['swing', 'strike', 'comp', 'peal', 'reset', 'buy', 'golden', 'march', 'challenge', 'lucid'].forEach(e => I.on(e, d => log.push([e, d])));
 const evs = e => log.filter(x => x[0] === e).map(x => x[1]);
 
 /* a Lucid player with every creature; hour = Hours struck */
@@ -46,7 +46,7 @@ const plain = s => JSON.stringify(I.util.clone(s));
 /* ------------------------------------------------------------------ */
 section('manifest');
 {
-  eq(W.HOURS.length, 12, 'twelve Hours'); eq(W.HOURS_BUILT, 4, 'four built');
+  eq(W.HOURS.length, 12, 'twelve Hours'); eq(W.HOURS_BUILT, 8, 'eight built'); eq(W.HOURS.slice(0, 4).map(h => h.at + '/' + h.chimes).join(), '400000/10,8000000/25,800000000/60,700000000000/150', 'Hours I to IV as they were');
   W.HOURS.forEach((h, k) => {
     ok(h.n === k + 1 && h.roman && h.name && h.sym, 'Hour ' + (k + 1) + ' has a name and a symbol');
     ok(k < W.HOURS_BUILT ? h.at > (k ? W.HOURS[k - 1].at : 0) && h.chimes > 0 : h.at === null, 'Hour ' + h.roman + ': a target only when built');
@@ -95,7 +95,7 @@ section('closed before Lucid');
   const s = ready(lucid(0), 0); s.lucid = false; s.tower.wheels[0].lvl = 5; I.dirty(s);
   ok(!T.open(s), 'closed');
   const before = JSON.stringify(s.tower);
-  ['towerWheel', 'strike', 'compBuy', 'compUp', 'compMount', 'pendSet', 'pealStart', 'pealEnd'].forEach(k => {
+  ['towerWheel', 'strike', 'compBuy', 'compUp', 'compMount', 'pendSet', 'pealStart', 'pealEnd', 'marchMove', 'marchUp', 'ninth', 'ninthSet'].forEach(k => {
     const a = { k, i: 0, n: 1, id: 'fusee', on: true, changes: ['teeth', 'small'] };
     s.res.sparks = s.res.chimes = BN.from(1e9);
     ok(!I.can(s, a) && !I.act(s, a) && !!I.info(s, a).locked, k + ' refused before Lucid');
@@ -105,9 +105,10 @@ section('closed before Lucid');
   eq(evs('swing').length, 0, 'and says nothing');
   const g = L.nextGoal(s); ok(!g || g.to[0] !== 'tower', 'the goal strip never names the tower before Lucid');
   /* the same modifiers whether or not the tower holds anything */
-  const a = I.newState(0), b = I.newState(0); b.tower.hour = 4; own(b, 'tourbillon', 1); b.tower.slots[0] = 'tourbillon'; b.tower.peal.active = ['teeth', 'small'];
-  const ma = I.mods(a), mb = I.mods(b);
+  const a = I.newState(0), b = I.newState(0); b.tower.hour = 8; b.creatures.whale = a.creatures.whale = true; b.tower.march.lvl.whale = 5; b.tower.ninth = { lvl: 9, turns: BN.pow10(12), on: true }; B.DREAMS.forEach(d => { b.dreams.deep[d.id] = true; }); own(b, 'tourbillon', 1); b.tower.slots[0] = 'tourbillon'; b.tower.peal.active = ['teeth', 'small'];
+  I.dirty(a); I.dirty(b); const ma = I.mods(a), mb = I.mods(b);
   ok(Object.keys(B.MODS).every(k => String(ma[k]) === String(mb[k])), 'tower state folds nothing in before Lucid');
+  T.ninthTry(b); I.sim.advance(b, 2); ok(b.tower.ninth.turns.eq(BN.pow10(12)) && b.tower.ninth.lvl === 9, 'and the Ninth Gear stands still'); ok(I.challenge.open(b, 'dream') === I.challenge.open(a, 'dream'), 'no Dream opens again');
 }
 
 /* ------------------------------------------------------------------ */
@@ -225,8 +226,10 @@ section('an unbuilt Hour is never a target');
 {
   const s = lucid(W.HOURS_BUILT); s.tower.strokes = BN.pow10(500); s.tower.wheels[0].lvl = 3;
   eq(T.hourAt(s), null, 'no target'); ok(!T.canStrike(s) && !I.act(s, { k: 'strike' }) && T.chimeGain(s).isZero(), 'no Strike'); eq(T.progress(s), 0, 'no progress');
-  eq(T.hourDef(s).roman, 'V', 'the dial still knows its name'); ok(/still being built/.test(I.info(s, { k: 'strike' }).locked), 'and says so');
-  const g = L.nextGoal(s); ok(g && /still being built/.test(g.v) && !g.ready && g.need.isZero(), 'the goal strip offers no number');
+  eq(T.hourDef(s).roman, 'IX', 'the dial still knows its name'); ok(/still being built/.test(I.info(s, { k: 'strike' }).locked), 'and says so');
+  let g = L.nextGoal(s); ok(g && g.kind === 'deeper' && g.v === '0 of 8' && g.sub === 'Hour IX is still being built' && g.to.join() === 'menagerie,dreams' && !g.ready && g.need.isZero(), 'the strip says so and leads to the deeper Dreams');
+  B.DREAMS.forEach(d => { s.dreams.deep[d.id] = true; }); I.dirty(s);
+  g = L.nextGoal(s); ok(g.kind === 'built' && g.v === 'Dreams 8 of 8' && g.sub === 'Hour IX is still being built' && g.name === 'Hour VIII has struck' && !g.ready && g.need.isZero() && g.to.join() === 'tower', 'and offers no number once they are cleared');
 }
 
 /* ------------------------------------------------------------------ */
@@ -396,7 +399,7 @@ section('owner decision 1: no reset takes a creature');
 /* ------------------------------------------------------------------ */
 section('the goal strip');
 {
-  const s = lucid(0); const fin = g => ok(g && g.to[0] === 'tower' && g.frac >= 0 && g.frac <= 1 && g.ghost >= g.frac && typeof g.v === 'string' && !/NaN|undefined|null/.test(g.v + g.sub + g.name) && g.sub.length <= B.GOAL_SUB_MAX, 'a whole goal: ' + (g && g.name + ' | ' + g.v + ' | ' + g.sub));
+  const s = lucid(0); const fin = g => ok(g && g.frac >= 0 && g.frac <= 1 && g.ghost >= g.frac && typeof g.v === 'string' && !/NaN|undefined|null/.test(g.v + g.sub + g.name) && g.sub.length <= B.GOAL_SUB_MAX, 'a whole goal: ' + (g && g.name + ' | ' + g.v + ' | ' + g.sub));
   const at = (sp, st) => { const g = lucid(0); if (st) g.tower.wheels[0].lvl = 1; g.res.sparks = BN.from(sp); g.tower.strokes = BN.from(st); return L.nextGoal(g).to.join(); };
   eq([at(0, 0), at(1e6, 0), at(0, 1), at(0, W.HOURS[0].at)].join(' '), 'tower,wheel tower,wheel tower tower,strike', 'the strip leads to the wheel to buy, or the Strike that is ready');
   let g = L.nextGoal(s); fin(g); eq(g.kind, 'wheel', 'first the first wheel'); s.res.sparks = BN.from(1e5); ok(L.nextGoal(s).ready, 'ready when affordable');
@@ -429,6 +432,220 @@ section('saves');
   eq(bad({ hour: 2, peal: { active: ['teeth', 'small'], best: 1 } }).tower.peal.active, null, 'no Peal before Hour IV'); eq(bad({ hour: 0, pend: { on: true } }).tower.pend.on, false, 'no Pendulum before Hour I');
   h = bad({ hour: 4, peal: { active: ['teeth', 'small'], best: 1 } }, { dreams: { done: {}, active: 'd2' } }); ok(h.tower.peal.active === null && h.dreams.active === 'd2', 'a Dream and a Peal: the Dream stays');
   h = bad({ hour: 4, swings: 9 }, { lucid: false, res: { chimes: '5:5' } }); ok(h.tower.hour === 0 && h.res.chimes.isZero(), 'no tower history before Lucid');
+}
+
+/* ------------------------------------------------------------------ */
+section('the overshoot is capped');
+{
+  const s = lucid(4), h = W.HOURS[4], full = Math.pow(W.OVERSHOOT_MAX, 1 / W.OVERSHOOT_POW), pay = x => { s.tower.strokes = BN.from(h.at).mul(x); return T.chimeGain(s).toNumber(); };
+  eq(pay(0.99), 0, 'nothing under the mark'); ok(!T.chimeFull(s), 'and not full'); eq(pay(16), h.chimes * 2, 'x16 pays x2'); ok(!T.chimeFull(s), 'more to come');
+  eq(pay(full), h.chimes * 4, 'x256 pays x4'); ok(T.chimeFull(s), 'the most it pays'); eq(pay(1e40), h.chimes * 4, 'and never more'); ok(T.chimeFull(s), 'still full');
+  s.tower.peal.best.fog = Math.pow(1 / W.PEAL_SHARE, 1 / W.PEAL_POW); eq(pay(1e40), h.chimes * 8, 'Peals multiply past the cap'); ok(!T.chimeFull(lucid(W.HOURS_BUILT)), 'never full with no Hour to strike');
+}
+
+section('Hour V: a second slot');
+{
+  const s = own(own(lucid(4), 'fusee', 1), 'moonphase', 1); eq(T.slotsOpen(s), 1, 'one before it'); s.tower.strokes = BN.from(W.HOURS[4].at); ok(I.act(s, { k: 'strike' }), 'struck'); eq(T.slotsOpen(s), 2, 'two after');
+  ok(I.act(s, { k: 'compMount', id: 'fusee', slot: 0 }) && I.act(s, { k: 'compMount', id: 'moonphase', slot: 1 }), 'both mounted'); s.tower.moon = 4; I.dirty(s);
+  near(I.mods(s).arc, 1.15, 'the first works'); near(I.mods(s).strokes, 1 + W.MOON_AMP, 'and the second');
+}
+
+/* ------------------------------------------------------------------ */
+const who = s => T.march(s).next, row = (s, id) => T.march(s).list.find(x => x.id === id);
+const order = (s, ids) => { ids.forEach((id, k) => { if (s.tower.march.order[k] !== id) ok(I.act(s, { k: 'marchMove', id, to: k }), 'move ' + id); }); return s; };
+const swing = (s, secs) => { log = []; ok(I.act(ready(s, 0, secs), { k: 'awaken' }), 'swing'); return evs('march')[0] || null; };
+section('Hour VI: the Procession, one creature a swing');
+{
+  let s = lucid(5); ok(!T.march(s).open && who(s) === null, 'shut before Hour VI'); near(I.mods(s).turn, 1, 'and does nothing'); eq(swing(s), null, 'nobody crosses');
+  ok(!I.act(s, { k: 'marchMove', id: 'whale', to: 0 }) && /Hour VI/.test(I.info(s, { k: 'marchMove', id: 'whale', to: 0 }).locked) && !I.can(s, { k: 'marchUp', id: 'whale' }), 'no order, no training yet');
+  s = lucid(6); eq(T.march(s).list.map(x => x.id).join(), 'moth,beetle,owl,fox,hare,whale', 'the Menagerie\'s own order'); eq(T.march(s).list.map(x => x.id).join(), B.CREATURES.map(c => c.id).join(), 'really its own');
+  eq(T.march(s).list.map(x => x.text).join(' | '), 'The next creature does ×2 as much | The wheels grow ×5 | Repeats the Beetle: The wheels grow ×5 | Sparks ×3 | The swing is 50% wider | Strokes ×3', 'what each does, in words');
+  const seen = []; for (let k = 0; k < 6; k++) { const n = who(s), e = swing(s); eq(e.id, n, 'the one next is the one that crosses'); eq(e.next, who(s), 'and the event names the one after'); seen.push(e.id); }
+  eq(seen.join(), 'moth,beetle,owl,fox,hare,whale', 'one round, each once'); eq(who(s), 'moth', 'then it starts over'); eq(JSON.stringify([s.tower.march.gone, s.tower.march.last, s.tower.march.push]), '[[],null,1]', 'afresh');
+  /* the order of events: the swing, then who crossed */
+  const seq = []; const off = ['reset', 'swing', 'march'].map(e => I.on(e, () => seq.push(e))); swing(s); off.forEach(f => f()); eq(seq.join(), 'reset,swing,march', 'told after its swing');
+  /* creatures not owned are listed and skipped */
+  s = lucid(6); s.creatures = { beetle: true, whale: true }; I.dirty(s); eq(who(s), 'beetle', 'the first one owned'); eq(T.march(s).list.length, 6, 'all six listed'); ok(!row(s, 'moth').owned && row(s, 'moth').text && row(s, 'moth').nextText === null, 'the rest say what they would do');
+  eq([swing(s).id, swing(s).id, swing(s).id].join(), 'beetle,whale,beetle', 'two make a round of two');
+  s.creatures = {}; I.dirty(s); eq(who(s), null, 'nobody owned, nobody next'); eq(swing(s), null, 'and the swing goes on alone'); ok(T.march(s).list.every(x => !x.next && x.text), 'the rows still read');
+}
+section('the Procession: what each does to its swing, and only to its swing');
+{
+  const base = () => { const s = lucid(6); [5, 4, 3].forEach((l, k) => { s.tower.wheels[k].lvl = l; }); return s; };
+  const solo = id => { const s = base(); s.creatures = {}; const off = ready(I.util.clone(s), 40); s.creatures[id] = true; I.dirty(s); return [ready(s, 40), off]; };
+  const key = { beetle: 'turn', hare: 'arc', fox: 'sparks', whale: 'strokes' }, by = { beetle: 3, hare: 1.5, fox: 3, whale: 3 };
+  Object.keys(key).forEach(id => { const [s, off] = solo(id); const own1 = id === 'whale' ? 5 : 1, r = x => I.mods(x)[key[id]]; near(BN.from(r(s)).div(BN.from(r(off))).toNumber(), by[id], id + ' multiplies ' + key[id]);
+    if (id === 'whale') near(BN.from(I.mods(s).sparks).toNumber() / BN.from(I.mods(off).sparks).toNumber(), own1, 'the Whale\'s own Sparks, not its march'); });
+  { const [s, off] = solo('whale'); near(T.swingPreview(s).div(T.swingPreview(off)), 3, 'the preview has the Whale in it'); const p = T.swingPreview(s); swing2(s, 40); ok(evs('swing')[0].strokes.eq(p), 'and keeps its word'); }
+  { const [s, off] = solo('beetle'); near(T.wheelYield(s, 2).div(T.wheelYield(off, 2)), 3, 'the wheel rows too'); I.act(s, { k: 'awaken' }); near(s.tower.wheels[2].mult.sub(1), 3 * W.WHEELS[2].gain * 3, 'and the wheel really grew x3'); }
+  { const [s, off] = solo('fox'); near(L.sparkGain(s).div(L.sparkGain(off)), 3, 'the Fox: Sparks x3', 1e-3); const g = L.sparkGain(s), had = s.res.sparks; I.act(s, { k: 'awaken' }); ok(s.res.sparks.eq(had.add(g)), 'paid by the very Awaken it crosses'); }
+  function swing2(s, past) { log = []; I.act(ready(s, past), { k: 'awaken' }); }
+  /* Moth, then Owl, then Whale: x2, x2 again, on a Whale */
+  let s = order(base(), ['moth', 'whale']); eq(row(s, 'whale').text, 'Strokes ×5', 'after a Moth, twice as much: Strokes x5');
+  s = order(base(), ['moth', 'owl', 'whale']); eq([row(s, 'moth').amt, row(s, 'owl').amt, row(s, 'whale').amt].join(), '1,1,8', 'the Owl is that Moth again'); eq(row(s, 'owl').text, 'Repeats the Moth: The next creature does ×2 as much', 'and says so'); eq(row(s, 'whale').text, 'Strokes ×9', 'four times a Whale');
+  swing(s); eq(s.tower.march.push, 2, 'push x2'); near(I.mods(s).strokes, 1, 'waiting for the Owl: nothing on this swing'); swing(s); eq(s.tower.march.push, 4, 'x4'); near(I.mods(s).strokes, 9, 'the Whale has it now'); swing(s); eq(s.tower.march.push, 1, 'and used it up'); near(I.mods(s).strokes, 1, 'gone with it');
+  /* the Owl after an effect, and with nobody before it */
+  s = order(base(), ['whale', 'owl', 'beetle']); eq(row(s, 'owl').text, 'Repeats the Whale: Strokes ×3', 'the Whale again'); swing(s); near(I.mods(s).strokes, 3, 'in force'); swing(s); near(I.mods(s).turn, 3, 'then the Beetle at its usual strength');
+  s = order(base(), ['owl', 'moth', 'beetle']); eq(row(s, 'owl').amt, 0, 'an Owl first repeats nobody'); eq(row(s, 'owl').text, 'Nobody before it to repeat', 'and says so'); swing(s); swing(s); near(I.mods(s).turn, 5, 'a Moth after it still helps the Beetle');
+  s = order(base(), ['beetle', 'owl', 'fox', 'hare', 'whale', 'moth']); eq(row(s, 'moth').text, 'Nobody after it this round to help', 'a Moth last helps nobody'); for (let k = 0; k < 6; k++) swing(s); near(I.mods(s).turn, 3, 'the next round starts without its push');
+  /* the rows tell what a full round does: walk it and compare */
+  [['moth', 'hare', 'owl', 'fox', 'whale', 'beetle'], ['fox', 'owl', 'moth', 'whale', 'beetle', 'hare'], ['moth', 'owl', 'beetle', 'fox', 'hare', 'whale']].forEach((o, n) => {
+    s = order(base(), o); o.forEach((id, k) => { s.tower.march.lvl[id] = (k * 2 + n) % 6; }); I.dirty(s); const said = T.march(s).list.map(x => x.id + x.amt);
+    const did = o.map(id => { const w = row(s, id), k = w.next; swing(s); return k ? w.id + w.amt : 'not next'; }); eq(did.join(), said.join(), 'order ' + o); });
+}
+section('the Procession: a crossing takes one full width of swing');
+{
+  let s = lucid(6); eq(swing(s, 59.94).id, 'moth', 'a swing a step short of 60 s is a whole one'); eq(swing(s, 180).id, 'beetle', 'a wide one takes only one'); eq(s.tower.march.part, 0, 'and banks nothing');
+  const m0 = s.tower.moon, w0 = s.tower.wide; for (let k = 0; k < 3; k++) eq(swing(s, 15), null, 'a quarter of a swing: still crossing'); near(T.march(s).part, 0.75, 'three quarters over'); eq(who(s), 'owl', 'the same creature'); eq(swing(s, 15).id, 'owl', 'four taps make one crossing');
+  near(s.tower.moon - m0, 1, 'the moon turned by one whole swing, as ever'); eq(s.tower.swings, 6, 'the Bells count swings'); ok(s.tower.wide !== w0, 'and their widths');
+  /* before the Hare's own share */
+  s = order(lucid(6), ['hare', 'whale']); near(T.arc(ready(s, 0, 30)), 0.75, 'half a swing under the Hare is 0.75 wide'); eq(swing(s, 30), null, 'but carries it half way'); near(s.tower.march.part, 0.5, 'by its own width'); near(s.tower.moon, 0.75, 'the moon goes by the full one'); eq(swing(s, 30).id, 'hare', 'two halves');
+  s = order(lucid(6), ['hare', 'owl']); swing(s); eq(row(s, 'owl').text, 'Repeats the Hare: The swing is 50% wider', 'an Owl after a Hare'); eq(swing(s, 45), null, 'does not carry itself across either'); near(s.tower.march.part, 0.75, '45 s is three quarters');
+  s = own(lucid(6), 'fusee', 1); s.tower.slots[0] = 'fusee'; I.dirty(s); swing(s, 30); near(s.tower.march.part, 0.575, 'a Fusee does make it quicker');
+  eq(swing(lucid(6), 0), null, 'a swing with no width at all');
+}
+section('the Procession: a wide swing kept for one creature gains nothing on an even pace');
+{
+  /* no quarter in it: swing `secs` with `id` alone against the same swing with nobody, after `n` swings of `usual` seconds */
+  const gain = (id, secs, usual, n) => { const s = lucid(6); [5, 4, 3].forEach((l, k) => { s.tower.wheels[k].lvl = l; }); s.creatures = { [id]: true }; I.dirty(s); for (let k = 0; k < n; k++) swing(s, usual); s.tower.wheels.forEach(w => { w.mult = BN.ONE; }); s.tower.swings = 0; s.tower.wide = 0; ready(s, 0, secs);
+    const p = T.swingPreview(s), off = I.util.clone(s); off.creatures = {}; I.dirty(off); const q = T.swingPreview(off); log = []; I.act(s, { k: 'awaken' }); ok(evs('swing')[0].strokes.eq(p), 'the preview is what it pays'); I.act(off, { k: 'awaken' });
+    return { strokes: p.div(q).toNumber(), turn: s.tower.wheels[2].mult.sub(1).div(off.tower.wheels[2].mult.sub(1)).toNumber(), wide: s.tower.march.wide }; };
+  [60, 120, 180].forEach(x => { const w = gain('whale', x, x, 8), b = gain('beetle', x, x, 8); eq([w.strokes, b.turn].map(v => v.toFixed(9)).join(), '3.000000000,3.000000000', 'an even ' + x + ' s: the whole x3'); near(w.wide, x / 60, 'and that is the usual width'); });
+  const usual = 1 + 2 / 6, part = 1 + 2 * usual / 3, w = gain('whale', 180, 60, 8), b = gain('beetle', 180, 60, 8); near(w.strokes, part, '180 s among 60 s: the Whale by the usual width'); near(b.turn, part, 'the Beetle too'); near(w.wide, usual, 'which it moves by a sixth');
+  near(gain('whale', 60, 180, 8).strokes, 3, 'a narrow one among wide ones: x3, never more'); near(gain('whale', 180, 60, 0).strokes, 3, 'the very first swing has only its own'); ok(gain('whale', 180, 1, 90).strokes < 2, 'taps do not hide it');
+  /* what it was for: 8 minutes of growth a round with the Beetle's swing wide, against 6 minutes of even ones, by the minute */
+  const grow = wide => { const s = lucid(6); s.tower.wheels.forEach(x => { x.lvl = 10; }); let t = 0; for (let k = 0; k < 60; k++) { const x = wide && who(s) === 'beetle' ? 180 : 60; t += x; swing(s, x); } return s.tower.strokes.log10() / Math.log10(t); };
+  ok(grow(true) < grow(false) * 1.03, 'saving one wide swing for the Beetle is no better by more than a sliver: ' + grow(true) + ' ' + grow(false));
+}
+section('the Procession: the rows of a round under way');
+{
+  /* what the finding was: the Moth has crossed, then goes in front of the Whale. Its help is spent, and the Whale's row must not count it */
+  const s = lucid(6); swing(s); I.act(s, { k: 'marchMove', id: 'moth', to: 4 }); eq(s.tower.march.order.join(), 'beetle,owl,fox,hare,moth,whale', 'the Moth before the Whale'); eq(row(s, 'whale').text, 'Strokes ×3', 'no Moth for the Whale this round'); eq(row(s, 'whale').nextText, 'Strokes ×3.5', 'nor in the upgrade'); eq(row(s, 'owl').text, 'Repeats the Beetle: The wheels grow ×5', 'the Owl repeats what the Beetle is about to do with it'); ok(row(s, 'moth').gone && row(s, 'moth').text === 'The next creature does ×2 as much', 'one that has crossed says what a full round gives');
+  /* at any moment, with any order and training: each creature still to come does what its row said */
+  let seed = 7; const rnd = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; };
+  for (let r = 0; r < 40; r++) { const x = lucid(6), all = W.MARCH.map(d => d.id); all.forEach(id => { x.tower.march.lvl[id] = rnd(6); if (rnd(5) === 0) delete x.creatures[id]; }); I.dirty(x);
+    const mix = () => { for (let k = 0; k < 4; k++) I.act(x, { k: 'marchMove', id: all[rnd(6)], to: rnd(6) }); }; mix(); for (let k = rnd(5); k > 0; k--) swing(x); if (rnd(2)) swing(x, 30); mix();
+    const said = T.march(x).list.filter(o => o.owned && !o.gone), by = {}; said.forEach(o => { by[o.id] = o.amt + o.text; }); let wrong = 0, n = said.length; for (let k = 0; k < n; k++) { const o = T.march(x).list.find(q => q.next); if (by[o.id] !== o.amt + o.text) wrong++; swing(x); } eq(wrong, 0, 'round ' + r + ': the rows kept their word'); }
+}
+section('the Procession: any order at any moment, and nobody twice');
+{
+  const s = lucid(6), was = plain(s); ok(I.act(s, { k: 'marchMove', id: 'whale', to: 0 }) && I.costOf(s, { k: 'marchMove', id: 'whale', to: 0 }) === null, 'free'); eq(s.tower.march.order.join(), 'whale,moth,beetle,owl,fox,hare', 'to the front, the rest in order');
+  ok(!I.act(s, { k: 'marchMove', id: 'whale', to: 0 }), 'where it already is: nothing happens'); I.act(s, { k: 'marchMove', id: 'whale', to: 5 }); eq(plain(s), was, 'and back: exactly as it was');
+  [{ id: 'nope', to: 0 }, { id: 'moth', to: 6 }, { id: 'moth', to: -1 }, { id: 'moth', to: 1.5 }, { id: 'moth' }, { to: 1 }].forEach(a => ok(!I.act(s, Object.assign({ k: 'marchMove' }, a)) && !!I.info(s, Object.assign({ k: 'marchMove' }, a)).locked, 'refused: ' + JSON.stringify(a)));
+  /* a player who puts the Whale first before every swing: once a round is all it comes */
+  const seen = []; for (let k = 0; k < 18; k++) { I.act(s, { k: 'marchMove', id: 'whale', to: 0 }); seen.push(swing(s).id); I.act(s, { k: 'marchMove', id: 'whale', to: 5 }); }
+  for (let r = 0; r < 3; r++) eq(new Set(seen.slice(r * 6, r * 6 + 6)).size, 6, 'round ' + (r + 1) + ': six different creatures'); eq(seen.filter(x => x === 'whale').length, 3, 'three Whales in three rounds');
+  /* nor by leaving it half way: the crossing under way is finished first */
+  const h = lucid(6); I.act(h, { k: 'marchMove', id: 'whale', to: 0 }); swing(h, 54); I.act(h, { k: 'marchMove', id: 'moth', to: 0 }); eq(who(h), 'whale', 'the Whale is nine tenths over and stays next'); near(I.mods(h).strokes, 3, 'with its effect'); eq(swing(h, 6).id, 'whale', 'and crosses'); eq(who(h), 'moth', 'then the new order holds');
+  ok(row(h, 'whale').gone && !row(h, 'moth').gone, 'the rows show who has crossed');
+  /* one bought in the middle of a round joins it */
+  const b = lucid(6); b.creatures = { beetle: true, fox: true }; I.dirty(b); swing(b); b.creatures.whale = true; I.dirty(b); eq([swing(b).id, swing(b).id, swing(b).id].join(), 'fox,whale,beetle', 'a new creature joins the round');
+}
+section('the Procession: training');
+{
+  let s = lucid(6); const up = id => I.act(s, { k: 'marchUp', id }); eq(I.costOf(s, { k: 'marchUp', id: 'whale' }).amt.toNumber(), W.MARCH_COST, 'the first level'); ok(!up('whale'), 'not without the Chimes'); s.res.chimes = BN.from(1e6);
+  eq(row(s, 'whale').nextText, 'Strokes ×3.5', 'one level more, before the purchase'); log = []; ok(up('whale'), 'trained'); eq(evs('buy')[0].k, 'marchUp', 'told'); eq(s.res.chimes.toNumber(), 1e6 - W.MARCH_COST, 'paid'); eq(row(s, 'whale').text, 'Strokes ×3.5', '25% more of what it does');
+  while (up('whale')); eq(s.tower.march.lvl.whale, W.MARCH_MAX, 'five levels'); eq(1e6 - s.res.chimes.toNumber(), W.MARCH_COST * (Math.pow(W.MARCH_GROWTH, W.MARCH_MAX) - 1) / (W.MARCH_GROWTH - 1), 'the sum of its prices'); const r = row(s, 'whale'); ok(r.max && r.cost === null && r.nextText === null && I.info(s, { k: 'marchUp', id: 'whale' }).max, 'then no more'); near(r.amt, 2 * 2.25, 'x2.25 at the top');
+  up('moth'); eq(row(s, 'beetle').text, 'The wheels grow ×5.5', 'a trained Moth lends 1 + 1.25'); up('owl'); eq(row(s, 'owl').text, 'Repeats the Beetle: The wheels grow ×6.63', 'a trained Owl adds to what it repeats');
+  ok(!up('nope') && !!I.info(s, { k: 'marchUp', id: 'nope' }).locked, 'nonsense refused'); delete s.creatures.hare; I.dirty(s); ok(!up('hare') && I.info(s, { k: 'marchUp', id: 'hare' }).locked === 'Not owned yet', 'nor one not owned'); s.creatures.hare = true;
+  I.act(s, { k: 'marchMove', id: 'fox', to: 0 }); swing(s); swing(s, 20); const lv = JSON.stringify(s.tower.march.lvl), o = s.tower.march.order.join(); ok(s.tower.march.gone.length === 1 && s.tower.march.part > 0, 'half way through a round');
+  const wide = s.tower.march.wide; ok(wide > 0 && wide < 1, 'the 20 s swing pulled it down');
+  s.tower.strokes = BN.from(W.HOURS[6].at); ok(I.act(s, { k: 'strike' }), 'Strike'); const m = s.tower.march; eq(JSON.stringify(m.lvl) + m.order.join(), lv + o, 'a Strike keeps the order and the levels'); eq(JSON.stringify([m.gone, m.part, m.on, m.last, m.push]), '[[],0,null,null,1]', 'and starts a new round'); eq(m.wide, wide, 'and how wide the swings usually are');
+}
+
+/* ------------------------------------------------------------------ */
+section('Hour VII: the Ninth Gear');
+{
+  let s = lucid(6); ok(!T.ninth(s).open && !I.can(s, { k: 'ninth' }) && !I.act(s, { k: 'ninthSet', on: false }) && I.costOf(s, { k: 'ninth' }) === null, 'shut before Hour VII'); const sp0 = I.mods(s).speed; I.sim.advance(s, 10); ok(s.tower.ninth.turns.isZero(), 'and still');
+  s = lucid(6); s.tower.strokes = BN.from(W.HOURS[6].at); I.act(s, { k: 'strike' }); let n = T.ninth(s); eq(n.lvl, 1, 'level 1 comes with the Hour'); near(n.x, 1, 'it has made no turn yet'); near(n.rate, W.NINTH_SPEED, 'and turns'); ok(I.mods(s).speed.div(sp0).toNumber() === 1, 'no speed yet');
+  eq(B.GEARS.length, 8, 'the Idol still has eight gears'); eq(s.trains.main.length, 8, 'and no row for a ninth');
+  I.sim.advance(s, 99); near(s.tower.ninth.turns, 99 * W.NINTH_SPEED, 'it counts every turn', 1e-6); n = T.ninth(s); near(n.x, Math.pow(1 + 99 * W.NINTH_SPEED, W.NINTH_POW), 'and drives the eight', 1e-6);
+  I.dirty(s); const still = I.util.clone(s); still.tower.hour = 6; I.dirty(still); near(I.sim.speed(s, 'main', 7).add(1).div(I.sim.speed(still, 'main', 7).add(1)), 1, 'a gear not owned stays still'); near(I.mods(s).speed.div(I.mods(still).speed), n.x.toNumber(), 'speed x that');
+  /* buying */
+  s.tower.ninth.on = false; const c = l => W.NINTH_COST[0] + W.NINTH_COST[1] * l + W.NINTH_COST[2] * l * l; near(n.cost.log10(), c(1), 'the price of level 2'); s.res.ticks = n.cost.div(2); ok(!n.can && !I.act(s, { k: 'ninth' }), 'not without the Ticks');
+  s.res.ticks = n.cost.mul(3); log = []; ok(T.ninth(s).can && I.act(s, { k: 'ninth' }), 'by hand'); eq(JSON.stringify(evs('buy')), '[{"k":"ninth","n":1}]', 'told'); near(s.res.ticks.div(n.cost), 2, 'Ticks held pay for it'); near(T.ninth(s).rate, 2 * W.NINTH_SPEED, 'twice as fast'); near(T.ninth(s).cost.log10(), c(2), 'the next costs more'); ok(c(3) - c(2) > c(2) - c(1), 'by a growing step');
+  /* by itself */
+  s.res.ticks = BN.pow10(c(4) + 1); T.ninthTry(s); eq(s.tower.ninth.lvl, 2, 'switched off: it waits'); ok(I.act(s, { k: 'ninthSet', on: true }), 'switched on'); log = []; T.ninthTry(s); eq(s.tower.ninth.lvl, 5, 'every level the Ticks reach'); ok(evs('buy').length === 3 && evs('buy').every(e => e.auto === true), 'marked auto');
+  s.res.ticks = BN.pow10(c(6)); s.tower.peal.active = ['hand', 'fog']; I.dirty(s); T.ninthTry(s); eq(s.tower.ninth.lvl, 5, 'no automation under One Hand'); ok(I.act(s, { k: 'ninth' }), 'but by hand'); ok(!I.act(s, { k: 'ninthSet' }), 'nonsense refused');
+  /* Small: it stands still */
+  s.tower.peal.active = ['small', 'fog']; I.dirty(s); n = T.ninth(s); const t0 = s.tower.ninth.turns; ok(n.stopped && n.rate === 0 && n.x.eq(1), 'four gears turn: it does not'); I.sim.advance(s, 5); ok(s.tower.ninth.turns.eq(t0), 'nor count'); const small = I.mods(s).speed; s.tower.hour = 6; I.dirty(s); ok(I.mods(s).speed.eq(small), 'nor drive'); s.tower.hour = 7; s.tower.peal.active = null; I.dirty(s); ok(!T.ninth(s).stopped, 'then it goes on');
+  /* nothing resets it */
+  s = lucid(7); s.tower.ninth = { lvl: 4, turns: BN.from(5000), on: false }; const same = m => { ok(s.tower.ninth.lvl === 4 && s.tower.ninth.turns.gte(5000) && s.tower.ninth.on === false, 'the Ninth Gear outlives ' + m); };
+  I.act(ready(s, 0), { k: 'awaken' }); same('an Awaken'); L.reset(s, 'rewind'); L.reset(s, 'overhaul'); same('a Rewind and an Overhaul'); s.tower.strokes = BN.from(W.HOURS[7].at); ok(I.act(s, { k: 'strike' }), 'Strike VIII'); same('a Strike');
+  ok(I.act(s, { k: 'dream', id: 'd5' }), 'a deeper Dream'); same('its start'); I.act(s, { k: 'leave' }); same('and its end'); ok(I.act(s, { k: 'pealStart', changes: ['small', 'alone'] }) && I.act(s, { k: 'pealEnd' }), 'a Peal'); same('a Peal'); s = I.save.importString(I.save.exportString(s)); same('a save code');
+  /* away: exact, however coarse the steps */
+  s = lucid(7); s.tower.ninth.lvl = 3; s.time.lastSeen = 1; I.save.offline(s, 1 + 3600e3 * 2); near(s.tower.ninth.turns, 3 * W.NINTH_SPEED * 7200, 'two hours away: every turn', 1e-6);
+}
+section('the Ninth Gear buys itself first, and the Pendulum still swings');
+{
+  const s = lucid(7); s.tower.ninth.lvl = 1; I.act(s, { k: 'pendSet', on: true }); ready(s, 700, 61); s.res.ticks = BN.pow10(W.NINTH_COST[0] + W.NINTH_COST[1] + W.NINTH_COST[2] + 0.01); s.tot.ticksRewind = s.tot.ticksOverhaul = s.res.ticks; const n = s.tower.swingsTotal; I.sim.advance(s, 1);
+  ok(s.tower.ninth.lvl >= 2, 'bought before a Rewind, an Overhaul or a swing took the Ticks'); ok(s.tower.swingsTotal > n, 'and it swung');
+}
+
+/* ------------------------------------------------------------------ */
+section('Hour VIII: a deeper Dream, start to clear');
+{
+  let s = lucid(7); ok(!T.deepOpen(s) && I.info(s, { k: 'dream', id: 'd4' }).max && !I.act(s, { k: 'dream', id: 'd4' }), 'a cleared Dream stays shut before Hour VIII'); s.dreams.deep.d4 = true; I.dirty(s); near(T.strength(s, 'fusee'), W.WEAR_MIN, 'no reward either'); s.dreams.deep = {};
+  s = lucid(8); ok(B.DREAMS.every(d => I.can(s, { k: 'dream', id: d.id }) && I.info(s, { k: 'dream', id: d.id }).deep && d.deep.goalE > d.goalE && d.deep.reward), 'then all eight open, each with a farther goal'); eq(I.challenge.open(s, 'dream'), 8, 'counted');
+  B.DREAMS.forEach(d => d.deep.eff.forEach(e => ok(!!B.MODS[e[0]], d.id + ' mod ' + e[0])));
+  s.dreams.aw = 3; s.dreams.at = 2; s.res.sparks = BN.from(50); s.tower.ninth.lvl = 1; ready(s, 100); const twin = I.util.clone(s), strip = x => JSON.stringify(Object.assign(I.util.clone(x), { dreams: 0, tower: Object.assign(I.util.clone(x.tower)) })); log = [];
+  ok(I.act(s, { k: 'dream', id: 'd4' }), 'the deeper Fog starts'); L.reset(twin, 'awaken', { noGain: true }); twin.dreams.active = null; eq(strip(s), strip(twin), 'its entry wipes what a Dream\'s does, no more'); eq(JSON.stringify(evs('challenge')), '[{"type":"start","kind":"dream","id":"d4","deep":true}]', 'told');
+  let a = I.challenge.active(s); const d4 = B.DREAMS.find(d => d.id === 'd4'); ok(a.deep === true && a.goalE === d4.deep.goalE && a.reward === d4.deep.reward && a.def === d4, 'active: the deeper goal and reward'); ok(I.mods(s).noWorkshop && I.mods(s).noChambers, 'under the same rule'); eq(I.info(s, { k: 'dream', id: 'd4' }).locked, 'Underway', 'underway'); ok(!I.can(s, { k: 'dream', id: 'd3' }), 'one at a time');
+  let g = L.nextGoal(s); ok(g.kind === 'dream' && g.name === d4.name && g.to.join() === 'menagerie,dreams' && Math.abs(g.need.log10() - d4.deep.goalE) < 1e-9 && g.sub.length <= B.GOAL_SUB_MAX, 'the strip follows it: ' + g.v + ' | ' + g.sub);
+  s.built = 7; s.res.ticks = BN.pow10(400); I.dirty(s); ok(!I.can(s, { k: 'awaken' }) && !I.act(s, { k: 'awaken' }) && /Dream/.test(I.info(s, { k: 'awaken' }).locked), 'no Awaken inside: it would wipe the climb'); eq(evs('swing').length, 0, 'so no swing');
+  s.tot.ticksAwaken = BN.pow10(d4.goalE + 1); I.sim.step(s, 0.05); ok(s.dreams.active === 'd4', 'the first goal is not enough'); near(I.challenge.progress(s), (d4.goalE + 1) / d4.deep.goalE, 'progress goes by the deeper one', 1e-3);
+  ok(I.act(s, { k: 'leave' }) && s.dreams.active === null && s.dreams.deeper === false && !s.dreams.deep.d4 && s.dreams.done.d4, 'left: nothing won, nothing lost'); eq(JSON.stringify(evs('challenge').pop()), '{"type":"exit","kind":"dream","id":"d4","deep":true}', 'told');
+  s.dreams.aw = 3; s.dreams.at = 2; I.act(s, { k: 'dream', id: 'd4' }); const sparks = I.mods(s).sparks; s.dreams.at = 2; log = []; own(s, 'moonphase', 1); near(T.strength(s, 'moonphase'), 1, 'strength before');
+  s.tot.ticksAwaken = BN.pow10(d4.deep.goalE + 0.01); I.sim.step(s, 0.05); ok(s.dreams.active === null && s.dreams.deeper === false && s.dreams.deep.d4 === true, 'cleared'); eq(JSON.stringify(evs('challenge')), '[{"type":"done","kind":"dream","id":"d4","deep":true}]', 'told once'); eq(evs('lucid').length, 0, 'Lucid is not told again');
+  eq([s.dreams.aw, s.dreams.at, Object.keys(s.dreams.done).length].join(), '3,2,8', 'the first clears and their marks are left alone'); ok(I.mods(s).sparks.eq(sparks), 'and no second Sparks x2'); near(T.strength(s, 'moonphase'), 1.25, 'Fog: Complications 25% stronger');
+  ok(I.info(s, { k: 'dream', id: 'd4' }).max && !I.can(s, { k: 'dream', id: 'd4' }), 'done for good'); eq(I.challenge.open(s, 'dream'), 7, 'seven left'); eq(L.nextGoal(s).v, '1 of 8', 'the strip counts it');
+  const b = I.save.importString(I.save.exportString(s)); eq(JSON.stringify(b.dreams), JSON.stringify(s.dreams), 'saved'); I.act(ready(s, 0), { k: 'awaken' }); ok(s.dreams.deep.d4, 'no Awaken takes it');
+}
+section('the deeper rewards');
+{
+  const get = id => { const a = lucid(8), b = lucid(8); [a, b].forEach(s => { s.creatures = {}; s.tower.ninth.lvl = 2; [5, 4, 3].forEach((l, k) => { s.tower.wheels[k].lvl = l; }); IDS.forEach(c => own(s, c, 1)); ready(s, 20); }); b.dreams.deep[id] = true; I.dirty(b); return [a, b]; };
+  let [a, b] = get('d3'); near(T.arc(b) / T.arc(a), 1.15, 'One Hand: 15% wider');
+  [a, b] = get('d2'); near(T.quarterMult(b), 8, 'Silence: x8'); [a, b].forEach(s => { s.tower.swings = 3; s.tower.wide = 3; }); near(T.swingPreview(b).div(T.swingPreview(a)), 8 / 5, 'at the quarter'); eq(L.nextGoal(b).kind, 'deeper', '(no Hour left)');
+  [a, b] = get('d7'); near(T.wheelYield(b, 2).div(T.wheelYield(a, 2)), 2, 'Stillness: wheels grow x2');
+  [a, b] = get('d5'); near(T.ninth(b).rate / T.ninth(a).rate, 3, 'Small: the Ninth Gear x3');
+  [a, b] = get('d6'); near(I.mods(b).sparks.div(I.mods(a).sparks), 5, 'Lead: Sparks x5');
+  [a, b] = get('d1'); near(I.mods(b).tickPow / I.mods(a).tickPow, 1.04, 'Rust: 4% more zeros');
+  [a, b] = get('d8'); [a, b].forEach(s => { s.tower.hour = 8; }); const built = W.HOURS_BUILT, h9 = W.HOURS[8], old = [h9.at, h9.chimes]; W.HOURS_BUILT = 9; h9.at = 1e30; h9.chimes = 10; [a, b].forEach(s => { s.tower.strokes = BN.from(1e30); }); near(T.chimeGain(b).div(T.chimeGain(a)), 2, 'Waking: twice the Chimes'); W.HOURS_BUILT = built; [h9.at, h9.chimes] = old;
+  /* Fog and the Tourbillon: it cannot be on more than always, so the Overwind it keeps up is 25% stronger, and a real one never weaker */
+  [a, b] = get('d4'); [a, b].forEach(s => { s.tower.slots[0] = 'tourbillon'; I.dirty(s); }); eq(I.mods(b).owShare, 1, 'always, not more'); near(I.mods(b).owPow / I.mods(a).owPow, 1.25, 'Overwind 25% stronger'); const sp = I.sim.speed(b, 'main', 0); b.overwind.active = 5; ok(I.sim.speed(b, 'main', 0).gte(sp), 'a real Overwind is no weaker'); ok(/50%/.test(T.comp('tourbillon').descAt(1, 2)) && /88%/.test(T.comp('tourbillon').descAt(1.25, 2)), 'and its text follows');
+}
+
+section('Release B in the save');
+{
+  const s = lucid(8); Object.assign(s.tower.march, { order: ['whale', 'moth', 'owl', 'beetle', 'hare', 'fox'], gone: ['whale', 'moth'], part: 0.4, on: 'owl', last: { id: 'moth', role: 'lead', amt: 1.25 }, push: 2.25 }); s.tower.march.lvl.moth = 1; s.tower.ninth = { lvl: 7, turns: BN.from('3e12'), on: false }; s.dreams.deep = { d3: true }; s.dreams.active = 'd2'; s.dreams.deeper = true;
+  const b = I.save.importString(I.save.exportString(s)); eq(JSON.stringify([b.tower, b.dreams]), JSON.stringify([s.tower, s.dreams]), 'round trip');
+  /* saves from before it: v0.4.9 has no tower at all, the first Clocktower build no march, ninth or deeper Dreams */
+  const old = (hour, f) => { const o = JSON.parse(I.save.serialize(lucid(hour))); delete o.tower.march; delete o.tower.ninth; delete o.dreams.deep; delete o.dreams.deeper; if (f) f(o); return I.save.parse(JSON.stringify(o)); };
+  let o = old(4); eq(JSON.stringify([o.tower.march, o.tower.ninth, o.dreams.deep, o.dreams.deeper]), JSON.stringify([I.newMarch(), { lvl: 0, turns: BN.ZERO, on: true }, {}, false]), 'an Hour IV save gets the defaults'); eq(o.tower.hour, 4, 'and its Hours'); o.tower.strokes = BN.pow10(40); I.dirty(o); near(T.chimeGain(o), W.HOURS[4].chimes * 4, 'parked for hours: paid at the cap'); I.sim.advance(o, 5); ok(L.nextGoal(o), 'and it plays');
+  o = old(0, x => { delete x.tower; }); eq(JSON.stringify(o.tower), JSON.stringify(I.newTower()), 'v0.4.9'); eq(old(7).tower.ninth.lvl, 1, 'Hour VII always has level 1');
+  { const w = lucid(6); w.tower.march.wide = 1.5; eq(I.save.parse(I.save.serialize(w)).tower.march.wide, 1.5, 'the usual width is kept'); delete w.tower.march.wide; eq(I.save.parse(I.save.serialize(w)).tower.march.wide, 0, 'a save without it');
+    [['x', 0], [-1, 0], [1e9, W.ARC_MAX], [null, 0]].forEach(x => { w.tower.march.wide = x[0]; eq(I.save.parse(I.save.serialize(w)).tower.march.wide, x[1], 'wide ' + x[0]); }); }
+  /* hostile */
+  const bad = (t, d, hour, more) => { const j = JSON.parse(I.save.serialize(lucid(hour === undefined ? 8 : hour))); Object.assign(j.tower, t); Object.assign(j.dreams, d); return I.save.parse(JSON.stringify(Object.assign(j, more))); }, M = (m, more) => bad({ march: m }, {}, 8, more).tower.march, usual = I.newMarch().order.join();
+  [null, 'x', [], ['moth'], ['moth', 'moth', 'owl', 'fox', 'hare', 'whale'], ['moth', 'beetle', 'owl', 'fox', 'hare', 'constructor'], [1, 2, 3, 4, 5, 6], ['moth', 'beetle', 'owl', 'fox', 'hare', 'whale', 'whale']].forEach(x => eq(M({ order: x }).order.join(), usual, 'order ' + JSON.stringify(x)));
+  eq(M({ gone: ['moth', 'moth', 'x', 5, null, 'fox'] }).gone.join(), 'moth,fox', 'gone: known, once each'); eq(M({ gone: usual.split(',') }).gone.length, 0, 'all gone is a new round'); eq(M({ gone: ['moth', 'hare'] }, { creatures: { moth: true, fox: true } }).gone.join(), 'moth', 'only creatures owned');
+  [{ last: 5 }, { last: { id: 'evil', role: 'eff', amt: 1 } }, { last: { id: 'whale', role: 'lead', amt: 1 } }, { last: { id: 'whale', role: 'eff', amt: 'x' } }, { last: { id: 'whale', role: 'eff', amt: -1 } }, { last: { id: 'fox', role: 'eff', amt: 2 } }, { last: { id: '__proto__', role: 'eff', amt: 2 } }].forEach(x => eq(M(Object.assign({ gone: ['whale'] }, x)).last, null, 'last ' + JSON.stringify(x.last)));
+  eq(M({ gone: ['whale'], last: { id: 'whale', role: 'eff', amt: 2 }, push: 1e9 }).push, 1, 'a push only a Moth can leave'); ok(M({ gone: ['moth'], last: { id: 'moth', role: 'lead', amt: 1e300 }, push: 1e300 }).push <= 1e3, 'and finite');
+  let m = M({ part: 1e9, on: 'whale', lvl: { moth: 99, owl: -1, whale: 'x', evil: 3, fox: 2.9 } }); ok(m.part < 1 && m.on === 'whale', 'part'); eq(JSON.stringify(m.lvl), '{"moth":5,"beetle":0,"owl":0,"fox":2,"hare":0,"whale":0}', 'levels'); m = M({ part: 0.5, on: 'nobody' }); ok(m.part === 0 && m.on === null, 'nobody half way');
+  eq(JSON.stringify(bad({ march: { order: ['whale', 'moth', 'owl', 'beetle', 'hare', 'fox'], gone: ['moth'], lvl: { moth: 5 } } }, {}, 5).tower.march), JSON.stringify(I.newMarch()), 'no Procession before Hour VI');
+  const N = (n, h) => bad({ ninth: n }, {}, h).tower.ninth; let n = N({ lvl: -5, turns: 'NaN', on: 'x' }); ok(n.lvl === 1 && n.turns.isZero() && n.on === true, 'Ninth Gear: nonsense'); n = N({ lvl: 1e99, turns: { m: 1, e: 1e400 } }); ok(n.lvl <= 1e4 && n.turns.isZero(), 'and too much of it'); eq(N({ lvl: 9, turns: '5:5' }, 6).lvl, 0, 'none before Hour VII'); [null, 7, 'x', []].forEach(x => eq(N(x).lvl, 1, 'ninth: ' + JSON.stringify(x)));
+  const D = (d, h) => bad({}, d, h).dreams; eq(JSON.stringify(D({ deep: { d3: true, dz: true, constructor: true, d2: 0 } }).deep), '{"d3":true}', 'deep: known ones'); eq(JSON.stringify(D({ deep: { d3: true, d2: true }, done: { d2: true } }).deep), '{"d2":true}', 'only after the first clear'); eq(JSON.stringify(D({ deep: { d3: true } }, 7).deep), '{}', 'none before Hour VIII'); [null, 5, 'x', []].forEach(x => eq(JSON.stringify(D({ deep: x }).deep), '{}', 'deep: ' + JSON.stringify(x)));
+  const act = (d, h) => { const x = D(d, h); return x.active + '/' + x.deeper; }; eq(act({ active: 'd3', deeper: true }), 'd3/true', 'a deeper Dream underway'); eq(act({ active: 'd3', deeper: true }, 7), 'null/false', 'not before Hour VIII'); eq(act({ active: 'd3', deeper: true, deep: { d3: true } }), 'null/false', 'not twice'); eq(act({ active: null, deeper: true }), 'null/false', 'none underway'); eq(act({ active: 'd3', deeper: true, done: {} }), 'd3/false', 'never cleared once: it is the first Dream'); eq(act({ active: 'd3', deeper: 'yes' }), 'd3/false', 'a boolean');
+  const pre = I.save.parse(JSON.stringify(Object.assign(JSON.parse(I.save.serialize(s)), { lucid: false }))); eq(JSON.stringify([pre.tower, pre.dreams.deep, pre.dreams.deeper]), JSON.stringify([I.newTower(), {}, false]), 'nothing of it before Lucid');
+}
+
+section('a Pendulum that cannot swing says why');
+{
+  const s = lucid(1), H = () => T.pendulum(s).hands; I.act(s, { k: 'pendSet', on: true }); eq(H(), null, 'nothing missing');
+  ['fox', 'moth', 'beetle'].forEach(id => { delete s.creatures[id]; ok(new RegExp(id, 'i').test(H()), 'no ' + id + ': ' + H()); }); ['fox', 'moth', 'beetle'].forEach(id => { s.creatures[id] = true; });
+  s.auto.gearOn[2] = false; eq(H(), 'The Third Wheel auto-buyer is off', 'a gear\'s'); s.auto.gearOn[2] = true; s.auto.globalOn.bell = false; eq(H(), 'The Bell Cam auto-buyer is off', 'a global\'s'); s.auto.globalOn.oil = false; eq(H(), '2 auto-buyers are off in the Workshop', 'several'); s.auto.globalOn.bell = s.auto.globalOn.oil = true;
+  const late = W.PEND_LATE * W.LENGTHS[0].secs; s.built = 0; s.time.awaken = late - 1; eq(H(), null, 'a slow climb is given time'); s.time.awaken = late + 61; ok(/Still under the limit after 5 min/.test(H()) && /Workshop/.test(H()), 'then it says so: ' + H());
+  s.dreams.active = 'd3'; eq(H(), null, 'not inside a Dream'); s.dreams.active = null; ready(s, 0, late + 60); eq(H(), null, 'nor once it is over the limit'); s.built = 0; s.tower.pend.on = false; eq(H(), null, 'nor while switched off');
 }
 
 section('skip build scenes: the switch outlives every reset');

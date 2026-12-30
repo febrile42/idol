@@ -52,7 +52,7 @@ const V = (o) => Object.assign({ hour: 0, built: 4, progress: 0, quarterPos: 0, 
     await p.context().close();
   }
   if (run('strike')) {
-    for (const [hour, times, q] of [[1, [0.9, 1.7, 2.05, 2.6, 3.6, 5.2], ''], [4, [2.3, 3.4, 4.95, 5.4, 7.5], ''], [12, [3, 6.3, 8.5], ''], [4, [2.4, 5.2, 7.5], '?rm=1']]) {
+    for (const [hour, times, q] of [[1, [0.9, 1.7, 2.05, 2.6, 3.6, 5.2], ''], [4, [2.3, 3.4, 4.95, 5.4, 7.5], ''], [5, [6.2, 7.6, 9], ''], [6, [7.2, 8.4, 9.6], ''], [7, [7, 9], ''], [8, [7, 9], ''], [12, [3, 6.3, 8.5], ''], [4, [2.4, 5.2, 7.5], '?rm=1'], [6, [9], '?rm=1'], [7, [9], '?rm=1']]) {
       const p = await mk(360, 760, 2, q);
       await p.evaluate((h) => { H.done = false; H.I.fx.strike(h, H.I.BN.from(150)).then(() => { H.done = true; }); }, hour);
       let at = 0;
@@ -85,13 +85,13 @@ const V = (o) => Object.assign({ hour: 0, built: 4, progress: 0, quarterPos: 0, 
     // each tower sound rendered offline: peak, loudness and length, beside the sounds they replace or follow
     const p = await mk(360, 420, 1);
     console.log('audio', JSON.stringify(await p.evaluate(async () => {
-      const out = {}, list = [['swing'], ['quarter'], ['handset'], ['toll', { n: 1 }], ['toll', { last: true }], ['awaken'], ['lucid'], ['buy']];
+      const out = {}, list = [['swing'], ['quarter'], ['handset'], ['toll', { n: 1 }], ['toll', { last: true }], ['awaken'], ['lucid'], ['buy'], ['march', { id: 'whale' }], ['march', { id: 'moth' }], ['ninth'], ['deep'], ['deep', { done: true }]];
       for (const [n, o] of list) {
         const c = new OfflineAudioContext(2, 48000 * 10, 48000); H.I.audio._attach(c);
         const ok = H.I.audio.play(n, o), b = await c.startRendering(), d = b.getChannelData(0);
         let pk = 0, end = 0, best = 0, acc = 0;
         for (let i = 0; i < d.length; i++) { const a = Math.abs(d[i]); if (a > pk) pk = a; if (a > 0.002) end = i; acc += d[i] * d[i]; if (i % 4800 === 4799) { best = Math.max(best, Math.sqrt(acc / 4800)); acc = 0; } }
-        out[n + (o && o.last ? ' last' : '')] = { ok, peak: +pk.toFixed(3), rms: +best.toFixed(3), secs: +(end / 48000).toFixed(1) };
+        out[n + (o && o.last ? ' last' : '') + (o && o.done ? ' done' : '') + (o && o.id ? ' ' + o.id : '')] = { ok, peak: +pk.toFixed(3), rms: +best.toFixed(3), secs: +(end / 48000).toFixed(1) };
       }
       return out;
     }), null, 1));

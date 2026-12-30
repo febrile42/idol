@@ -12,7 +12,7 @@ Live: https://idol.joshgister.com
   DOM, and `39-guide.js` / `39-guide.css` draw the list, the topic sheets and the "?" buttons. `tools/test-guide.js` checks
   the Guide's statements against the game.
 - The Clocktower (the layer after Lucid) is `08-tower.js` (DOM-free logic, `I.tower`), `22-dial.js` (the dial painter),
-  `23-towerstage.js` (the clock on the stage) and `36b-tower.js` / `36b-tower.css` (its tab). `CLOCKTOWER.md` is its design contract; Hours I to IV are built.
+  `23-towerstage.js` (the clock on the stage) and `36b-tower.js` / `36b-tower.css` (its tab). `CLOCKTOWER.md` is its design contract; Hours I to VIII are built.
 - `dist/idol.html` — the built game, committed. CI fails if it is stale.
 - `CONTRACT.md` — state shape, formulas, module APIs. `PACING.md` — measured milestone times.
 - `EVENTS.md` — the play statistics the live site sends to Umami (`src/97-analytics.js`), and how to read them.

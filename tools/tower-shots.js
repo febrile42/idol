@@ -1,5 +1,5 @@
 /* Clocktower tab. `node tools/tower-shots.js flow` plays it by touch: open, buy, strike, mount, ring, close.
-   Otherwise: screenshots of every Hour state at 360x740 and 390x844, plus layout checks (dev only, never shipped).
+   Otherwise: screenshots of every Hour state at 360x740, 390x844 and 1280x800 (one device px a css px), plus layout checks (dev only, never shipped).
    node build.js && node tools/tower-shots.js [scenario ...]   ->  tools/shots/tower/<scenario>-<width>.png
    Checks per shot: no horizontal overflow, every control at least 44 px tall (hit area included), tab labels not clipped,
    no em dash on screen, no console errors. Exits 1 on any failure. */
@@ -7,7 +7,7 @@
 const path = require('path'), fs = require('fs');
 const { loadPW, open } = require('./integ-lib');
 const OUT = path.join(__dirname, 'shots', 'tower');
-const SIZES = [[360, 740], [390, 844]];
+const SIZES = [[360, 740], [390, 844], [1280, 800]];
 
 /* one state per scenario: { hour, ...changes }, applied to a fresh game in the page */
 const SCEN = {
@@ -25,6 +25,13 @@ const SCEN = {
   ups:      { hour: 4, comp: 'tourbillon', own: ['fusee', 'repeater', 'moonphase'], wear: 1, lvl: { tourbillon: 1, fusee: 5, repeater: 1 }, scroll: '.tw-comps' },
   peal:     { hour: 4, comp: 'fusee', wear: 1, best: 620, peal: ['hand', 'fog', 'rust'], scroll: '.tw-peal' },
   big:      { hour: 3, wheels: [18, 11, 6, 3, 1], strokes: 0.6, swings: 3, huge: true },
+  hour5:    { hour: 5, wheels: [16, 10, 6, 3], strokes: 0.3, comp: 'fusee', comp2: 'repeater', own: ['tourbillon', 'moonphase'], wear: 1, swings: 1, pend: 'long' },
+  hour5one: { hour: 5, wheels: [9, 4], strokes: 0.1, comp: 'moonphase', own: ['tourbillon'], wear: 1 },
+  hour6:    { hour: 6, wheels: [18, 11, 6, 3, 1], strokes: 0.4, comp: 'tourbillon', comp2: 'moonphase', wear: 1, swings: 2, march: ['moth'], pend: 'short' },
+  hour6mid: { hour: 6, wheels: [18, 11, 6, 3, 1], strokes: 0.4, comp: 'tourbillon', comp2: 'repeater', wear: 1, march: ['moth', 'beetle', 'owl', 'fox', 'hare'], part: 0.4 },
+  cross:    { hour: 6, wheels: [18, 11, 6, 3, 1], strokes: 0.4, comp: 'tourbillon', comp2: 'repeater', wear: 1, swing: true },
+  hour7:    { hour: 7, wheels: [20, 13, 8, 5, 2], strokes: 0.5, comp: 'tourbillon', comp2: 'repeater', wear: 1, march: ['moth', 'beetle', 'owl'], ninth: 4, pend: 'long' },
+  hour8:    { hour: 8, comp: 'moonphase', comp2: 'fusee', wear: 1, march: ['moth', 'beetle', 'owl', 'fox'], ninth: 9, pend: 'long' },
   seats:    { hour: 2, wheels: [12, 7], strokes: 0.3 },
   door:     { tab: 'menagerie', lucid: false, dreams: 5, scroll: '.mg-door' },
   dooropen: { tab: 'menagerie', scroll: '.mg-door' },
@@ -50,6 +57,10 @@ function seed(o) {
     if (t.hour) { s.tot.chimes = BN.from(200); s.res.chimes = BN.from(o.huge ? 12345678 : 37); }
     (o.own || []).concat(o.comp || []).forEach(id => { t.comps[id] = { own: true, wear: o.wear || 0, lvl: (o.lvl || {})[id] || 0 }; });
     if (o.comp) t.slots[0] = o.comp;
+    if (o.comp2) { t.comps[o.comp2] = { own: true, wear: o.wear || 0, lvl: 0 }; t.slots[1] = o.comp2; }
+    if (o.march) t.march.gone = o.march;
+    if (o.part) { t.march.part = o.part; t.march.on = t.march.order[o.march.length]; }
+    if (t.hour >= T.NINTH_HOUR) { t.ninth.lvl = o.ninth || 1; t.ninth.turns = BN.from(4321); }
     if (o.pend) { t.pend.on = true; t.pend.len = o.pend; }
     if (o.best) T.CHANGES.forEach((c, k) => { t.peal.best[c.id] = k % 4 === 3 ? 0 : o.best * (1 - k / 12); });
     if (o.peal) t.peal.active = o.peal;
@@ -57,6 +68,7 @@ function seed(o) {
   I.dirty(s);
   I.ui.update(s);
   I.ui.go(o.tab || 'tower');
+  if (o.swing) { s.time.awaken = 90; I.act(s, { k: 'awaken' }); }       // the shot falls about when the creature is over the dial
 }
 function check() {
   const bad = [], p = document.querySelector('.panel:not([hidden])');
@@ -105,9 +117,9 @@ await p.goBack();await p.waitForTimeout(300);ok('Back returns to Mechanism',awai
 await tap('.tab[aria-label="Clocktower"]');await p.waitForTimeout(300);await ev(()=>document.querySelector('.panel:not([hidden])').scrollTop=0);
 ok('dot cleared',await ev(()=>!document.querySelector('[aria-label="Clocktower"].tab').classList.contains('has-dot')));
 const lv=()=>ev(()=>IDOL.S.tower.wheels.map(w=>w.lvl).join());const l0=await lv();await tap('.tw-list .buy');ok('wheel buys',(await lv())!==l0,await lv());
-await ev(()=>{const c=document.getElementById('tower'),h=IDOL.towerStage.hourAt(c.clientWidth,c.clientHeight,6),r=c.getBoundingClientRect();window.__tap=[r.left+h.x,r.top+h.y]});
+await ev(()=>{const c=document.getElementById('tower'),h=IDOL.towerStage.hourAt(c.clientWidth,c.clientHeight,8),r=c.getBoundingClientRect();window.__tap=[r.left+h.x,r.top+h.y]});
 {const t=await ev(()=>__tap);await g.touch('touchStart',t[0],t[1]);await p.waitForTimeout(40);await g.touch('touchEnd');await p.waitForTimeout(300);}
-ok('dial names an Hour',await ev(()=>/Hour VII\. .*Still being built/.test(document.getElementById('toasts').innerText)),await ev(()=>document.getElementById('toasts').innerText));
+ok('dial names an Hour',await ev(()=>/Hour IX\. .*Still being built/.test(document.getElementById('toasts').innerText)),await ev(()=>document.getElementById('toasts').innerText));
 await tap('.tw-names-btn');ok('twelve names',await ev(()=>[...document.querySelectorAll('.tw-names li')].filter(n=>n.offsetWidth&&n.scrollWidth<=n.clientWidth).length)===12);await p.screenshot({path:OUT+'/f-names.png'});await tap('.tw-names-btn');
 {const build=()=>ev(async()=>{const s=IDOL.S,b=s.built;s.built=1;delete s.seen['cine:'+IDOL.BAL.PARTS[1].id];s.res.blueprints=IDOL.BN.pow10(60);IDOL.dirty(s);const ok=IDOL.act(s,{k:'build'});await new Promise(r=>setTimeout(r,400));const c=IDOL.fx.cinematicActive();s.built=b;IDOL.dirty(s);return [!!ok,c]});
 ok('no switch on the Clocktower',!(await g.visible('.tw-skip')));await tap('.tab[aria-label="Automaton"]');await p.waitForTimeout(500);await ev(()=>document.querySelector('.am-skip').scrollIntoView({block:'center'}));await p.waitForTimeout(300);await p.screenshot({path:OUT+'/f-skip.png'});
@@ -159,7 +171,7 @@ return bad;
   const b = await loadPW().chromium.launch();
   let fail = 0;
   for (const name of names) for (const [w, h] of SIZES) {
-    const o = SCEN[name], g = await open(b, { vp: { width: w, height: h }, wait: 400 });
+    const o = SCEN[name], g = await open(b, { vp: { width: w, height: h }, dsf: 1, desktop: w > 1000, wait: 400 });
     await g.p.evaluate(seed, o);
     if (o.pick) await g.p.evaluate(n => { [...document.querySelectorAll('.tw-change')].slice(0, n).forEach(x => x.click()); }, o.pick);
     await g.p.waitForTimeout(+process.env.SETTLE || 500);           // SETTLE=8000: past the seeded state's own toasts and sparks

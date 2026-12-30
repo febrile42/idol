@@ -98,7 +98,7 @@ All resource values are BN. Plain JSON-able apart from BN (serialised via `toJSO
   warp: { on: false, factor: 2, best: 0 },          // best: the fastest warp the Lungs have sustained this Awakening (-1: read silently on the next live step); every Awaken-tier reset zeroes it
   mind: { /* id: true */ },
   journeys: { done: {}, active: null },
-  dreams:   { done: {}, active: null, aw: 0 },     // aw: Dreams cleared since the last REAL Awaken (a Dream's entry or exit keeps it)
+  dreams:   { done: {}, active: null, aw: 0, deep: {}, deeper: false },     // deep: cleared a second time (Hour VIII); deeper: the one underway is the deeper one; aw: Dreams cleared since the last REAL Awaken (a Dream's entry or exit keeps it)
   creatures: { /* id: true */ },
   lucid: false,
   tower: { hour: 0,                                 // Hours struck, 0..BAL.TOWER.HOURS_BUILT
@@ -108,7 +108,9 @@ All resource values are BN. Plain JSON-able apart from BN (serialised via `toJSO
            pend: { on: false, len: 'short', bestE: 0, bestT: 0, run: 0 },   // bestE/bestT: last full order climbed and time.awaken then (stall clock); run: secs the last automatic swing took
            comps: { tourbillon|fusee|repeater|moonphase: { own: false, wear: 0 } }, slots: [null, null, null],
            lastE: 0,                                // log10 Ticks of the last real Awakening
-           peal: { active: null /* | [changeId] */, best: { <changeId>: 0 } } },   // best: one record a change; a single number (older saves) is shared out
+           peal: { active: null /* | [changeId] */, best: { <changeId>: 0 } },     // best: one record a change; a single number (older saves) is shared out
+           march: { order: [6 ids], gone: [], part: 0, on: null, last: null, push: 1, wide: 0, lvl: { <id>: 0 } },   // Hour VI; wide: how wide the swings usually are, 0 before the first
+           ninth: { lvl: 0, turns: BN, on: true } },   // Hour VII; no reset touches it; on: buys its own levels
   counts: { rewinds: 0, overhauls: 0, awakens: 0, golden: 0, overwinds: 0, tempers: 0 },
   auto: { gearOn: [true x8], globalOn: { bell: true, ratchet: true, oil: true, esc: true },   // the player's per-item switches; never reset
           gears: {on: true, t: 0}, globals: {on: true, t: 0}, temper: {on: true}, trains: {on: true, t: 0}, parts: {on: true},
@@ -159,7 +161,8 @@ Fold order (each `eff` is `[key, fn(n, s)]`, each `rules` entry is `[key, value]
    `milesMomentum` (Legs built): `speed x (1 + log10(1 + Miles))^MILES_SPEED_POW`. `gripSpeed` / `gripBulk` and the four Reach thresholds are unchanged.
 10. `BAL.BUFFS` listed in `s.buffs` with `t > 0` and an `eff`.
 11. The Clocktower, once Lucid (`I.tower.effects(s)`): `tickPow x (1 + TOWER.HOUR_POW * Hours struck)`, `TOWER.PEND_EFF` from Hour I, then each mounted Complication's `eff` with n = its
-   strength (0.6..1). A Peal's changes are `rules` and fold in step 1 beside the Dream's; `keepMods` (05) leaves them out like a Dream's,
+   strength (0.6 to 1, more with upgrades and the deeper Fog), the creature next to cross (its mod x `1 + amt`), the Ninth Gear's `speed`, and the `deep.eff` of each deeper Dream
+   cleared. `T.swing` and its preview then ease the Beetle and the Whale on a swing wider than usual (`eased`, 08). A Peal's changes are `rules` and fold in step 1 beside the Dream's; `keepMods` (05) leaves them out like a Dream's,
    so no Peal can wipe what the Menagerie keeps.
 Finally, when `M.noAuto`, every `auto*` flag is forced to 0.
 
@@ -284,6 +287,8 @@ Each module registers handlers: `I.actions[k] = fn(s, a)`, `I.costs[k]`, `I.cans
 | `compUp` | `id` | tower | one level of an owned Complication, for Chimes, up to `COMP_UP_MAX`; kept for good (`tower.comps[id].lvl`) |
 | `compBuy` / `compMount` | `id` / `id, slot?` | tower | buy a Complication for good / mount it (free). `id: null` empties the slot; no slot: the first empty one; a mounted one moves and the one in its new slot takes the old |
 | `pendSet` | `on?, len?` | tower | the Pendulum. Switching it on also switches `auto.rewind` and `auto.overhaul` on |
+| `marchMove` / `marchUp` | `id, to` (0..5) / `id` | tower | a creature's place in the Procession, free / one level of its training, for Chimes |
+| `ninth` / `ninthSet` | / `on` | tower | one level of the Ninth Gear, for Ticks held / whether it buys them itself |
 | `pealStart` / `pealEnd` | `changes: [id]` / | tower | start a Peal / ring out (both wipe like a Dream's entry and exit) |
 
 `I.econ.pct(s, a)` (core) -> Number: the fraction by which **Ticks per second** (`rate('main')`) rises the
@@ -474,7 +479,7 @@ Steam and time warp (06):
   `frac = clamp(1 + (log10 rate - log10 drain) / log10 WARP_DRAIN_GROWTH)`), null at x10 or without Lungs. `I.body.reachStage(s)` -> 0..4.
   `addRes('steam')` clamps to the tank too (plus the step's pending burn) and adds only what fit to `tot.steam`.
 
-Endgame API (07): `I.challenge.active(s)` -> `{kind:'journey'|'dream', def}`|null;
+Endgame API (07): `I.challenge.active(s)` -> `{kind:'journey'|'dream', def, deep, goalE, reward}`|null (the goal of what is running is `goalE`, never `def.goalE`: a deeper Dream has its own);
 `I.challenge.unlocked(s, kind, id)`; `I.challenge.open(s, kind)` -> how many of that kind could be started right now; `I.challenge.progress(s)` -> 0..1 (log scale to goal).
 **Dream tiers**: `BAL.DREAMS` is in menu order (d3 One Hand, d2 Silence, d7 Stillness, d5 Small, d4 Fog, d6 Lead, d1 Rust, d8 Waking) and each has `needDone` (0, 0, 2, 2, 2, 2, 6, 6). After the
 `awakens >= 1` check ("Awaken once first"), `I.challenge.reason`/`I.info(dream).locked` is "Requires N Dreams cleared" while fewer than `needDone` Dreams are done. Locks apply only at the start:
@@ -534,15 +539,15 @@ the template merge: arrays keep length 8, unknown ids are dropped, non-booleans 
   Lungs' `warpNotch` sends no `toast`.
 - `T.pendulum(s).hands`: what a hands-off climb still lacks, as text, or null. `T.pealSize(ids)`: 0 when the list is not a valid Peal.
   `T.pealRaises(s)`: ids whose record the live score beats. `T.pealBonus(s, live)`: `live` counts the Peal as if rung out now.
-- `nextGoal` once Lucid is `T.goal(s)`, `to: ['tower']`, or `['tower', 'wheel' | 'strike']` when there is something to act on (the panel's `go` scrolls to it), kind `'wheel'` | `'strike'` | `'peal'` | `'built'` (the next Hour is not built: no number).
+- `nextGoal` once Lucid is `T.goal(s)`, `to: ['tower']`, or `['tower', 'wheel' | 'strike']` when there is something to act on (the panel's `go` scrolls to it), kind `'wheel'` | `'strike'` | `'peal'` | `'dream'` (inside one) | `'deeper'` (how many are cleared; to the Menagerie's Dreams) | `'built'` (the next Hour is not built: no number).
 - Offline swings run through the ordinary 1200 coarse steps and are far rarer than live ones; Hour IX (Release B) is meant to change that.
 
 ## 7. Events (`I.emit`) — audio, fx and UI subscribe; logic never calls them directly
 
 `buy {k, t?, i?, id?, n}` · `pawl` · `gearUnlock {t, i}` (gear `i` of train `t` went from locked to unlocked by a purchase; never when an already-open gear is re-bought) · `warpNotch {factor, held, on, cur, msg}` (the Lungs sustain a faster warp than this Awakening has seen; logic also sends `msg` as a `toast`) · `temper {i, tier, star}` (`tier` is the metal 1..MAX_TEMPER, `star` the rank, 0 until Star-Iron is full) ·
 `heartRev {n, payout}` (once per step in which the Heart completed >= 1 whole revolution; n = count as
-Number, payout = BN per rev) · `overwind {on}` · `reset {tier, gain, auto?}` (`auto: true` when auto-Rewind, auto-Overhaul or the Pendulum made it) · `swing {strokes, quarter, n}` · `strike {hour, chimes}` (`hour` = the Hour struck, 1-based) · `comp {id, slot}` · `peal {type:'start'|'end', score, raised, bonus?}` · `build {part}` ·
-`vertebra {n}` · `challenge {type:'start'|'done'|'exit', kind, id}` · `golden {type, buff?}` ·
+Number, payout = BN per rev) · `overwind {on}` · `reset {tier, gain, auto?}` (`auto: true` when auto-Rewind, auto-Overhaul or the Pendulum made it) · `swing {strokes, quarter, n}` · `strike {hour, chimes}` (`hour` = the Hour struck, 1-based) · `march {id, next}` (after `swing`: who has crossed) · `comp {id, slot}` · `peal {type:'start'|'end', score, raised, bonus?}` · `build {part}` ·
+`vertebra {n}` · `challenge {type:'start'|'done'|'exit', kind, id, deep?}` · `golden {type, buff?}` ·
 `buffEnd {id}` · `lucid` · `unlock {what}` (first time a layer/tab becomes available:
 `'rewind' 'overhaul' 'awaken' 'workshop' 'automaton' 'menagerie'`) · `toast {msg, kind?}` ·
 `saved` · `loaded {fresh}` (once at boot: the state exists, time away not yet credited) · `ui {type}` (pure UI clicks: `'tab' 'tap' 'deny' 'open' 'close'`).

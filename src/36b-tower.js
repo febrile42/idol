@@ -1,6 +1,6 @@
 /* idol — Clocktower tab. Lane: screen. CLOCKTOWER.md section 7.
-   The clock itself is on the stage (#tower, painted by 23-towerstage.js) while this tab is open. Below it: Strike, the tower wheels, the Pendulum, Complications, Change Ringing. A section appears when its
-   Hour is struck. Reads the engine only through I.tower and BAL.TOWER; I.towerStage.paint draws the stage.
+   The clock itself is on the stage (#tower, painted by 23-towerstage.js) while this tab is open. Below it: Strike, the deeper Dreams' line, the tower wheels, the Pendulum, Complications, the
+   Procession, the Ninth Gear, Change Ringing. A section appears when its Hour is struck. Reads the engine only through I.tower and BAL.TOWER; I.towerStage.paint draws the stage.
    Registers I.ui.panels.tower = { mount, update, onShow, onHide }. Nothing here touches the DOM until mount(). */
 (function (I) {
   'use strict';
@@ -51,12 +51,15 @@
   function shake(b) { b.classList.remove('is-deny'); void b.offsetWidth; b.classList.add('is-deny'); }
   function hours() { return T.HOURS || []; }
   function builtHours() { return T.HOURS_BUILT || hours().length; }
+  function creature(id) { var c = B.CREATURES || [], i; for (i = 0; i < c.length; i++) if (c[i].id === id) return c[i]; return { name: id }; }
+  function does(x) { return x.replace(': The ', ': the '); }              // 'Repeats the Beetle: the wheels grow x3'
+  function nth(n) { return n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'); }
   function compDef(id) { var c = T.COMPS || [], i; for (i = 0; i < c.length; i++) if (c[i].id === id) return c[i]; return null; }
 
   /* ----------------------------------------------------------------- the stage: one canvas, one loop, only while shown.
      It lies over the gear canvas, which 99-main does not draw while I.view.train is 'tower'. */
   var P = null;
-  var dial = { cv: null, ctx: null, w: 0, h: 0, dpr: 1, raf: 0, last: 0, t: 0, shown: false, swingAt: -1e9, from: null, moonFrom: null, windFrom: 1, chimeAt: -1e9, view: null, sig: '', reduced: false };
+  var dial = { cv: null, ctx: null, w: 0, h: 0, dpr: 1, raf: 0, last: 0, t: 0, shown: false, swingAt: -1e9, from: null, moonFrom: null, windFrom: 1, chimeAt: -1e9, view: null, sig: '', reduced: false, crossed: null, crossAt: -1e9 };
 
   function dialView(s) {
     var q = I.tower.quarter(s);
@@ -79,6 +82,11 @@
     v.wind = away ? 0 : Math.min(1, s.time.awaken / (pd.on ? pd.secs + 0.01 : T.ARC_SECS * T.ARC_MAX));
     v.steps = pd.on || away ? 0 : T.ARC_MAX;
     v.swings = s.tower.swingsTotal;
+    /* the Procession: who crosses at the coming swing (null: closed, nobody owned, or nothing swings now), and how much of the crossing is done.
+       crossed and crossT (paintDial): who crossed last, and seconds since. The Ninth Gear: null before Hour VII */
+    var mc = away ? null : I.tower.march(s), nn = I.tower.ninth(s);
+    v.walker = mc && mc.open ? mc.next : null; v.walkPart = mc ? mc.part : 0;
+    v.ninth = nn.open ? { lvl: nn.lvl, rate: nn.rate, stopped: nn.stopped } : null;
     v.climb = Math.max(0, Math.min(1, s.tot.ticksAwaken.l1p() / B.CAP_E));
     v.wheels = v.wheels || T.WHEELS.map(function () { return {}; });
     for (i = 0; i < v.wheels.length; i++) {
@@ -105,10 +113,11 @@
     v.reducedMotion = dial.reduced;
     v.progressFrom = dial.from; v.moonFrom = dial.moonFrom; v.windFrom = dial.windFrom;
     v.chimeT = nowSec() - dial.chimeAt;
+    v.crossed = dial.crossed; v.crossT = nowSec() - dial.crossAt;
     v.wheels.forEach(function (w) { w.told = w.toldAt ? nowSec() - w.toldAt : 1e9; });
     if (dial.reduced) {                                                 // reduced motion: a still picture, redrawn when it changes
-      v.swingT = 1e9;
-      var sig = [v.hour, v.progress.toFixed(3), v.next.toFixed(3), v.wind.toFixed(2), v.climb.toFixed(2), v.quarterPos, v.quarterOpen, v.moon.phase, v.spare, v.slots.map(function (c) { return c ? c.id + c.wear.toFixed(2) + c.still : 'x'; }), dial.w, dial.h].concat(v.wheels.map(function (w) { return w.lvl + (w.open ? 'o' : '') + (w.can ? 'c' : '') + (w.told < I.towerStage.TELL ? 't' : ''); })).join('|');
+      v.swingT = v.crossT = 1e9;
+      var sig = [v.hour, v.progress.toFixed(3), v.next.toFixed(3), v.wind.toFixed(2), v.climb.toFixed(2), v.quarterPos, v.quarterOpen, v.moon.phase, v.spare, v.walker, v.walkPart.toFixed(2), v.ninth ? v.ninth.lvl + (v.ninth.stopped ? 's' : '') : '', v.slots.map(function (c) { return c ? c.id + c.wear.toFixed(2) + c.still : 'x'; }), dial.w, dial.h].concat(v.wheels.map(function (w) { return w.lvl + (w.open ? 'o' : '') + (w.can ? 'c' : '') + (w.told < I.towerStage.TELL ? 't' : ''); })).join('|');
       if (sig === dial.sig) return;
       dial.sig = sig;
     }
@@ -136,12 +145,13 @@
   function run() { if (dial.raf || !dial.shown || doc.hidden) return; dial.last = 0; dial.raf = requestAnimationFrame(frame); }
   function halt() { if (dial.raf) cancelAnimationFrame(dial.raf); dial.raf = 0; }
 
-  /* a tap: a wheel is bought, a Complication's seat leads to its slot below, an engraved Hour says its name, the Idol leads back to its gears */
+  /* a tap: a wheel is bought, a Complication's seat, the creature at the rim and the Ninth Gear lead to their sections below, an engraved Hour says its name, the Idol leads back to its gears */
   function onStageTap(e) {
-    var s = I.S, hit = s && dial.w && I.towerStage ? I.towerStage.hit(dial.w, dial.h, e.offsetX, e.offsetY, I.tower.slotsOpen(s)) : null;
+    var s = I.S, hit = s && dial.w && I.towerStage ? I.towerStage.hit(dial.w, dial.h, e.offsetX, e.offsetY, I.tower.slotsOpen(s), dial.view) : null;
     if (!hit) return;
     if (hit.idol) { emitUi('tap'); haptic('tap'); ui.go('mech'); return; }
-    if (hit.slot != null) { emitUi('tap'); haptic('tap'); P.slotSel = hit.slot; update(s); show(P.compSec); return; }
+    if (hit.slot != null) { emitUi('tap'); haptic('tap'); show(P.compSec); return; }
+    if (hit.walker || hit.ninth) { emitUi('tap'); haptic('tap'); show(hit.walker ? P.marchSec : P.ninthSec); return; }
     if (hit.wheel != null) {
       var a = { k: 'towerWheel', i: hit.wheel, n: s.buyMode }, d = T.WHEELS[hit.wheel], c;
       if (!I.tower.hourAt(s)) { toast(d.name + '. There is no Hour to strike yet.'); return; }
@@ -171,9 +181,13 @@
     var c = el('section', 'card tw-top');
     c.innerHTML =
       '<div class="tw-cap"><div class="tw-kick"></div><h2 class="tw-h"></h2><p class="tw-sub"></p></div>' +
-      '<p class="tw-pow" hidden></p><p class="tw-line" hidden></p>';
+      '<p class="tw-pow" hidden></p>' +
+      '<p class="tw-cue tw-bells" hidden><span class="tw-pips" aria-hidden="true"></span><span></span></p>' +
+      '<p class="tw-cue tw-walk" hidden></p><p class="tw-line" hidden></p>';
     var q = function (x) { return c.querySelector(x); };
     P.kick = q('.tw-kick'); P.h = q('.tw-h'); P.sub = q('.tw-sub'); P.line = q('.tw-line'); P.pow = q('.tw-pow');
+    P.bells = q('.tw-bells'); P.bellT = P.bells.lastChild; P.walk = q('.tw-walk'); P.pips = [];
+    for (var k = 0; k < T.QUARTER_EVERY; k++) P.pips.push(P.bells.firstChild.appendChild(el('i')));
     /* the swing itself, while the Pendulum does not make it: no trip to the Menagerie between swings */
     P.swing = c.appendChild(btn('btn tw-swing', null, function () { if (ui.askAwaken) ui.askAwaken(); }));
     var sw = P.swing.appendChild(el('span', 'tw-swing-top'));
@@ -190,6 +204,7 @@
     P.strikeG.innerHTML = ui.icon('chimes') + '<b class="num"></b>';
     P.strikeN = P.strikeG.lastChild;
     c.insertBefore(P.strike, P.swing);
+    c.insertBefore(P.full = el('p', 'tw-desc tw-full'), P.swing);         // whether waiting still raises the pay
     /* every Hour by name: the dial has room only for the symbols. Folded, so it costs one line */
     P.namesBtn = c.appendChild(btn('tw-names-btn', 'The twelve Hours', function () { P.namesOpen = !P.namesOpen; emitUi('tap'); haptic('tap'); update(I.S); }));
     P.namesBox = c.appendChild(el('ol', 'tw-names'));
@@ -207,11 +222,27 @@
     }
     var h = I.tower.hourDef(s), n = el('div', 'tw-ask');
     n.appendChild(el('p', 'tw-ask-big', 'You will strike ' + whole(I.tower.chimeGain(s)) + ' Chimes.'));
+    n.appendChild(el('p', '', payText(s)));
     n.appendChild(el('p', '', h.desc));
-    n.appendChild(el('p', '', 'Your Ticks rise to ' + powText(s.tower.hour + 1) + ' for good: ' + pct() + ' more zeros for every Hour struck.'));
-    n.appendChild(el('p', '', 'The Sparks you hold, the tower wheels and the strokes reset.'));
-    n.appendChild(el('p', 'tw-ask-keep', 'Kept: every creature, Dreams, Journeys, the body, this Awakening and your Complications.'));
+    n.appendChild(el('p', '', 'Your Ticks rise to the power ' + trim1(I.tower.hourPow(s.tower.hour + 1)) + ' for good: ' + pct() + ' more zeros for every Hour struck.'));
+    n.appendChild(el('p', '', 'The Sparks you hold, the tower wheels and the Strokes reset.' + (s.tower.hour >= T.MARCH_HOUR ? ' The Procession starts a new round.' : '')));
+    n.appendChild(el('p', 'tw-ask-keep', 'Kept: every creature, Dreams, Journeys, the body, this Awakening' + (s.tower.hour >= T.MARCH_HOUR ? ', the creatures\' order and training' : '') + (s.tower.hour >= T.NINTH_HOUR ? ', the Ninth Gear' : '') + ' and your Complications.'));
     ui.modal({ title: 'Strike Hour ' + h.roman + '?', node: n, buttons: [{ label: 'Cancel', kind: 'ghost' }, { label: 'Strike', kind: 'primary', onTap: function () { act({ k: 'strike' }); } }] });
+  }
+
+  function payText(s) {
+    return I.tower.chimeFull(s) ? 'This Hour pays its most now. More Strokes add no more Chimes.' : 'More Strokes raise the pay, up to ' + whole(maxPay(s)) + ' Chimes.';
+  }
+  /* what the Hour pays at its mark, and at most */
+  function basePay(s) { return I.tower.hourDef(s).chimes * I.tower.pealBonus(s) * (I.tower.deepOpen(s) && s.dreams.deep.d8 ? T.DEEP_CHIMES : 1); }
+  function maxPay(s) { return Math.floor(basePay(s) * T.OVERSHOOT_MAX + 1e-6); }
+
+  /* Hour VIII pays in the Menagerie: this line leads there while a deeper Dream is left */
+  function buildDeep() {
+    var sec = section('tw-deep', 'Deeper Dreams'), c = sec.appendChild(el('div', 'card'));
+    c.appendChild(P.deepT = el('p', 'tw-desc'));
+    P.deepGo = c.appendChild(btn('btn tw-deep-go', 'Go to the Dreams', function () { ui.go('menagerie', 'dreams'); }));
+    return sec;
   }
 
   function buildWheels() {
@@ -260,12 +291,11 @@
   function buildComps() {
     var sec = section('tw-comps', 'Complications');
     sec.appendChild(P.slotRow = el('div', 'tw-slots'));
-    P.slots = (T.SLOT_HOURS || [0]).map(function (h, i) {
-      var b = P.slotRow.appendChild(btn('tw-slot', null, function () { P.slotSel = i; emitUi('tap'); update(I.S); }));
+    P.slots = (T.SLOT_HOURS || [0]).map(function () {
+      var b = P.slotRow.appendChild(el('div', 'tw-slot'));
       b.innerHTML = '<span class="tw-slot-k"></span><b></b>';
       return { b: b, k: b.firstChild, n: b.lastChild };
     });
-    P.slotSel = 0;
     var list = sec.appendChild(el('div', 'tw-list'));
     P.comps = (T.COMPS || []).map(function (def) {
       var c = list.appendChild(el('article', 'card tw-comp'));
@@ -275,6 +305,13 @@
       o.desc = t.appendChild(el('p', 'tw-desc', def.desc));
       if (def.drawback) o.back = t.appendChild(el('p', 'tw-desc tw-back', def.drawback));
       o.mount = row.appendChild(btn('btn tw-mount', 'Mount', function () { onMount(def.id); }));
+      /* with two slots or more, one button a slot: it says where the Complication is and what a tap would do */
+      o.puts = c.appendChild(el('div', 'tw-puts'));
+      o.put = P.slots.map(function (x, i) {
+        var b = o.puts.appendChild(btn('tw-put', null, function () { act({ k: 'compMount', id: I.S.tower.slots[i] === def.id ? null : def.id, slot: i }); }));
+        b.innerHTML = '<b></b><small></small>';
+        return { b: b, t: b.firstChild, s: b.lastChild };
+      });
       o.wear = c.appendChild(el('div', 'tw-wear'));
       o.wear.innerHTML = '<div class="progress"><i></i></div><span class="num"></span>';
       o.bar = o.wear.querySelector('i'); o.pct = o.wear.querySelector('span');
@@ -292,20 +329,79 @@
     var l = s.tower.comps[def.id].lvl, last = l >= T.COMP_UP_MAX, a = I.tower.strength(s, def.id), b = I.tower.strength(s, def.id, l + 1);
     function arrow(x, y) { return last ? x : x + ' → ' + y; }
     function eff(key) { var f; def.eff.forEach(function (e) { if (e[0] === key) f = e[1]; }); return arrow('×' + fmt(f(a, s)), '×' + fmt(f(b, s))); }
-    if (def.id === 'tourbillon') return 'Overwind ' + arrow('+' + owMore(l), '+' + owMore(l + 1)) + ', Golden Cogs ' + arrow(goldShare(l), goldShare(l + 1));
+    if (def.id === 'tourbillon') return 'Overwind ' + arrow('+' + owMore(l, a), '+' + owMore(l + 1, b)) + ', Golden Cogs ' + arrow(goldShare(l), goldShare(l + 1));
     if (def.id === 'fusee') return 'Swings ' + eff('arc') + ' as wide';
     if (def.id === 'repeater') return 'Blueprints ' + eff('blueprints') + ', Sparks ' + eff('sparks');
     return 'Full moon: Strokes ' + arrow('×' + fmt(1 + T.MOON_AMP * a), '×' + fmt(1 + T.MOON_AMP * b));
   }
-  function owMore(l) { return Math.round(T.COMP_UP_OW * l * 100) + '%'; }
+  function owMore(l, n) { return Math.round(((1 + T.COMP_UP_OW * l) * Math.max(1, n) - 1) * 100) + '%'; }
   function goldShare(l) { return Math.round(T.COMP_UP_GOLD * l * 100) + '%'; }
-  /* one tap to swap with one slot open, two with more: a free slot is used first, else the slot last chosen */
-  function onMount(id) {
-    var s = I.S, sl = s.tower.slots, open = I.tower.slotsOpen(s), at = sl.indexOf(id), i;
-    if (at >= 0) { act({ k: 'compMount', id: null, slot: at }); return; }
-    var to = Math.min(P.slotSel, open - 1);
-    if (sl[to]) for (i = 0; i < open; i++) if (!sl[i]) { to = i; break; }
-    act({ k: 'compMount', id: id, slot: to });
+  /* one slot open: Mount puts it there in place of whatever was, Remove empties it */
+  function onMount(id) { act({ k: 'compMount', id: I.S.tower.slots[0] === id ? null : id, slot: 0 }); }
+
+  /* Hour VI: six rows in marching order. A row is built once and only ever moved, so a button keeps its focus and a held Train keeps going */
+  function buildMarch() {
+    var sec = section('tw-march', 'The Procession');
+    sec.appendChild(el('p', 'tw-note', 'Each swing carries the next creature across the dial, and what it does counts for that swing only. When all have crossed, the first comes again. The order is free to change. What the Beetle and the Whale add goes by how wide your swings usually are.'));
+    P.marchPart = sec.appendChild(el('p', 'tw-note tw-part'));
+    P.marchList = sec.appendChild(el('ol', 'tw-list tw-walkers'));
+    P.marchList.setAttribute('role', 'list');                            // Safari drops the role of a list without markers
+    P.marchSay = sec.appendChild(el('p', 'sr-only'));
+    P.marchSay.setAttribute('aria-live', 'polite');
+    P.rows = {};
+    T.MARCH.forEach(function (def) {
+      var li = P.marchList.appendChild(el('li', 'card tw-walker')), o = P.rows[def.id] = { li: li, id: def.id, nm: creature(def.id).name };
+      var top = li.appendChild(el('div', 'tw-row')), cv = o.cv = top.appendChild(el('canvas', 'tw-fig-cv'));
+      cv.setAttribute('aria-hidden', 'true');
+      var g = top.appendChild(el('div', 'grow'));
+      o.place = g.appendChild(el('span', 'tw-place')); g.appendChild(el('b', 'tw-name', o.nm));
+      o.mv = [-1, 1].map(function (d) {
+        var b = top.appendChild(btn('btn ghost tw-move', null, function () { onMove(o, d); }));
+        b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="' + (d < 0 ? 'M5 15l7-7 7 7' : 'M5 9l7 7 7-7') + '"/></svg>';
+        return b;
+      });
+      o.text = li.appendChild(el('p', 'tw-does'));
+      o.up = li.appendChild(ui.buyButton({ action: { k: 'marchUp', id: def.id }, showPct: false,
+        title: function (s) { var l = s.tower.march.lvl[def.id]; return l < T.MARCH_MAX ? 'Train to Lv ' + (l + 1) : 'Fully trained'; },
+        desc: function () { return o.upText; } }));
+    });
+    return sec;
+  }
+  function onMove(o, d) {
+    var s = I.S, from = s.tower.march.order.indexOf(o.id), to = from + d;
+    if (to < 0 || to >= T.MARCH.length) { emitUi('deny'); haptic('tap'); return; }
+    if (!act({ k: 'marchMove', id: o.id, to: to })) return;
+    o.mv[d < 0 ? 0 : 1].focus({ preventScroll: true });                  // moving the row in the page drops the focus
+    P.marchSay.textContent = o.nm + ' is now ' + nth(to + 1) + ' of ' + T.MARCH.length + '. ' + o.text.textContent;
+  }
+  /* the creature's own art, once: a still thumbnail */
+  function drawFig(o, own) {
+    if (o.own === own || !I.menagerie || !I.menagerie.draw) return;
+    var w = 80, h = 45, d = Math.min(3, window.devicePixelRatio || 1);
+    o.own = own; o.cv.width = Math.round(w * d); o.cv.height = Math.round(h * d);
+    try { I.menagerie.draw(o.id, o.cv.getContext('2d'), w, h, 1.1, { dpr: d, owned: own }); } catch (e) { errOnce('fig', e); }
+  }
+
+  /* Hour VII */
+  function buildNinth() {
+    var sec = section('tw-ninth', 'The Ninth Gear'), c = sec.appendChild(el('div', 'card'));
+    c.appendChild(P.nX = el('p', 'tw-big'));
+    c.appendChild(P.nWhy = el('p', 'tw-desc'));
+    var f = c.appendChild(el('div', 'tw-figs tw-figs3'));
+    P.nFig = ['Level', 'Turns made', 'A minute'].map(function (k) { var d = f.appendChild(el('div', 'tw-fig')); d.appendChild(el('span', '', k)); return d.appendChild(el('b', 'num')); });
+    var row = c.appendChild(el('div', 'tw-row tw-ninth-auto')), g = row.appendChild(el('div', 'grow'));
+    g.appendChild(el('b', 'tw-name', 'Buy levels by itself'));
+    g.appendChild(P.nAuto = el('p', 'tw-desc'));
+    P.nOn = row.appendChild(btn('toggle', null, function () { act({ k: 'ninthSet', on: !I.S.tower.ninth.on }); }));
+    P.nOn.setAttribute('aria-label', 'The Ninth Gear buys levels by itself');
+    P.nFar = c.appendChild(el('p', 'tw-desc'));
+    P.nBuy = c.appendChild(ui.buyButton({ action: { k: 'ninth' }, showPct: false,
+      title: function (s) { return 'Level ' + (s.tower.ninth.lvl + 1); },
+      desc: function (s) {
+        var n = I.tower.ninth(s), one = n.lvl ? n.rate / n.lvl : 0;
+        return n.stopped ? 'It stands still for now, but the level is kept' : 'Turns a minute: ' + fmt(n.rate * 60) + ' → ' + fmt(one * (n.lvl + 1) * 60);
+      } }));
+    return sec;
   }
 
   function buildPeal() {
@@ -359,7 +455,7 @@
 
   function updateTop(s) {
     var tw = I.tower, hour = s.tower.hour, at = tw.hourAt(s), h = hours()[hour], last = hours()[hour - 1];
-    setHidden(P.pow, !hour); if (hour) setText(P.pow, powText(hour) + ' from ' + hour + (hour === 1 ? ' Hour' : ' Hours') + ' struck');
+    setHidden(P.pow, !hour); setHidden(P.bells, true); setHidden(P.walk, true); setHidden(P.full, true); if (hour) setText(P.pow, powText(hour) + ' from ' + hour + (hour === 1 ? ' Hour' : ' Hours') + ' struck');
     setHidden(P.strike, !at || !tw.canStrike(s)); setHidden(P.toStrike, !at || tw.canStrike(s));
     var byHand = !!at && !tw.pendulum(s).on && !tw.resting(s);
     setHidden(P.swing, !byHand);
@@ -374,12 +470,20 @@
       setText(P.kick, 'Hour ' + h.roman); setText(P.h, h.name); setText(P.sub, 'Unlocks: ' + h.desc.charAt(0).toLowerCase() + h.desc.slice(1));
       if (s.tower.wheels[0].lvl === 0) line = can(s, { k: 'towerWheel', i: 0, n: 1 }) ? 'Buy the ' + T.WHEELS[0].name + ' below, then Awaken to swing the clock.' : 'Awaken for Sparks, then buy the ' + T.WHEELS[0].name + ' below. It makes each Awaken swing the clock.';
       else if (hour === 0) line = mindLine(s) || 'Each Awaken is one swing of the clock, and each swing adds Strokes.';
-      else if (q.open) line = q.next ? 'The next swing is a quarter: ×' + T.QUARTER_MULT + '.' : (T.QUARTER_EVERY - 1 - q.pos) + (T.QUARTER_EVERY - 1 - q.pos === 1 ? ' swing' : ' swings') + ' before the next quarter.';
       else if (hour < T.PEND_HOUR) line = mindLine(s);
+      if (q.open) {
+        setHidden(P.bells, false);
+        P.pips.forEach(function (n, i) { setCls(n, 'is-on', i <= q.pos); setCls(n, 'is-bell', i === T.QUARTER_EVERY - 1); });
+        var to = T.QUARTER_EVERY - 1 - q.pos;
+        setText(P.bellT, q.next ? 'The next swing rings the Quarter Bells and counts ×' + trim1(tw.quarterMult(s)) + '.' : 'Quarter Bells: ' + to + (to === 1 ? ' swing' : ' swings') + ' first, then one that counts ×' + trim1(tw.quarterMult(s)) + '.');
+      }
+      var mc = tw.resting(s) ? null : tw.march(s), nx = mc && mc.open && mc.next ? mc.list.filter(function (x) { return x.next; })[0] : null;
+      setHidden(P.walk, !nx); if (nx) setText(P.walk, 'Next to cross: the ' + nx.name + '. ' + does(nx.text) + '.');
+      setHidden(P.full, !ready); if (ready) setText(P.full, payText(s));
       setText(P.line, line); setHidden(P.line, !line);
       setCls(P.strike, 'is-disabled', !ready); setAttr(P.strike, 'aria-disabled', ready ? 'false' : 'true'); setCls(P.strike, 'afford', ready);
       setText(P.strikeT, 'Strike Hour ' + h.roman);
-      var pay = whole(ready ? tw.chimeGain(s) : Math.floor(h.chimes * tw.pealBonus(s)));
+      var pay = whole(ready ? tw.chimeGain(s) : Math.floor(basePay(s) + 1e-6));
       setText(P.goalHave, fmt(s.tower.strokes) + ' / ' + fmt(at)); setText(P.goalFor, 'Strokes to strike Hour ' + h.roman);
       setText(P.goalPay, pay); setText(P.goalRule, 'Chimes, this unlock and ' + powText(hour + 1));
       setText(P.strikeN, '+' + pay); setAttr(P.strike, 'aria-label', 'Strike Hour ' + h.roman + ' for ' + pay + ' Chimes');
@@ -388,14 +492,25 @@
       setText(P.sub, h ? 'Hour ' + h.roman + ' onward is still being built. Everything you unlocked keeps working.' : 'Everything you unlocked keeps working.');
       setHidden(P.line, true);
     }
+    var dp = tw.deepOpen(s) ? tw.deepCount(s) : null;
+    setHidden(P.deepSec, !dp);
+    if (dp) {
+      setText(P.deepT, dp.n < dp.of ? dp.n + ' of ' + dp.of + ' cleared. Every Dream is open again in the Menagerie, with a farther goal and one more reward for the tower.' : 'All ' + dp.of + ' cleared. Their rewards work in the tower for good.');
+      setCls(P.deepGo, 'primary', dp.n < dp.of && !tw.resting(s)); setText(P.deepGo, dp.n < dp.of ? 'Go to the Dreams' : 'See the Dreams');
+    }
     setHidden(P.namesBox, !P.namesOpen); setAttr(P.namesBtn, 'aria-expanded', P.namesOpen ? 'true' : 'false'); setCls(P.namesBtn, 'is-open', P.namesOpen);
     P.names.forEach(function (li, i) { setCls(li, 'is-lit', i < hour); setCls(li, 'is-next', !!at && i === hour); });
     setAttr(dial.cv, 'aria-label', hour + ' of 12 Hours struck' + (at ? ', the hand is ' + Math.floor(tw.progress(s) * 100) + '% of the way to Hour ' + h.roman : ''));
   }
 
+  /* a Beetle on its way across is already in the gains below, and leaves them again after its swing */
+  function turnNote(s) {
+    var m = I.tower.resting(s) ? null : I.tower.march(s), x = m && m.open && m.next ? m.list.filter(function (o) { return o.next; })[0] : null;
+    return x && (x.id === 'beetle' || (x.id === 'owl' && s.tower.march.last && s.tower.march.last.id === 'beetle')) ? ' The ' + x.name + ' crosses at the next swing: the wheels grow ×' + trim1(1 + x.amt) + ' for that one, counted below.' : '';
+  }
   function updateWheels(s) {
     var at = I.tower.hourAt(s), i, shut = false;
-    setText(P.wheelNote, at ? 'Paid in Sparks. Each swing makes every wheel stronger, and higher levels grow faster. Gains are for a ×1 swing.' : 'There is no Hour to strike yet, so the wheels can rest.');
+    setText(P.wheelNote, at ? 'Paid in Sparks. Each swing makes every wheel stronger, and higher levels grow faster. Gains are for a ×1 swing.' + turnNote(s) : 'There is no Hour to strike yet, so the wheels can rest.');
     setHidden(P.mode, !at);
     for (i = 0; i < P.wheels.length; i++) {
       var lock = !!I.tower.wheelLocked(s, i), show = (!lock || !shut) && (at || s.tower.wheels[i].lvl > 0);   // the first locked wheel shows what opens it, the ones past it stay out of sight
@@ -438,23 +553,75 @@
       setHidden(o.b, i >= n);
       if (i >= n) return;
       var d = sl[i] && compDef(sl[i]);
-      setText(o.k, n > 1 ? 'Slot ' + (i + 1) : 'Mounted'); setText(o.n, d ? d.name : 'Empty slot');
-      setCls(o.b, 'is-full', !!d); setCls(o.b, 'is-on', n > 1 && P.slotSel === i);
+      setText(o.k, n > 1 ? 'Slot ' + (i + 1) : 'Mounted'); setText(o.n, d ? d.name : 'Empty');
+      setCls(o.b, 'is-full', !!d);
     });
     P.comps.forEach(function (o) {
       var st = s.tower.comps[o.def.id], own = !!(st && st.own), on = sl.indexOf(o.def.id) >= 0;
-      setHidden(o.buy, own); setHidden(o.mount, !own); setHidden(o.wear, !own); setHidden(o.up, !own);
+      setHidden(o.buy, own); setHidden(o.mount, !own || n > 1); setHidden(o.puts, !own || n < 2); setHidden(o.wear, !own); setHidden(o.up, !own);
       setCls(o.c, 'is-on', on);
       if (!own) { o.buy.update(s); return; }
       o.up.update(s);
       setText(o.name, o.def.name + (st.lvl ? ' · Lv ' + st.lvl : ''));
-      setText(o.desc, st.lvl && o.def.descAt ? o.def.descAt(1 + o.def.up * st.lvl, st.lvl) : o.def.desc);
+      var full = I.tower.strengthFull(s, o.def.id);
+      setText(o.desc, (st.lvl || full > 1) && o.def.descAt ? o.def.descAt(full, st.lvl) : o.def.desc);
       if (o.def.id === 'tourbillon') setText(o.back, st.lvl ? 'Golden Cogs come at ' + goldShare(st.lvl) + ' of the usual rate.' : o.def.drawback);
       setText(o.mount, on ? 'Remove' : 'Mount'); setCls(o.mount, 'ghost', on);
+      if (n > 1) o.put.forEach(function (b, i) {
+        setHidden(b.b, i >= n);
+        if (i >= n) return;
+        var here = sl[i] === o.def.id, was = sl[i] && !here ? compDef(sl[i]).name : '';
+        setCls(b.b, 'is-on', here); setAttr(b.b, 'aria-pressed', here ? 'true' : 'false');
+        setText(b.t, (here ? 'In slot ' : 'Put in slot ') + (i + 1));
+        setText(b.s, here ? 'Tap to remove' : was ? (on ? 'Trades with ' : 'Replaces ') + was : on ? 'Moves here' : 'Empty now');
+        setAttr(b.b, 'aria-label', o.def.name + ': ' + b.t._t + '. ' + b.s._t);
+      });
       var str = I.tower.strength(s, o.def.id);
       setVar(o.bar, '--p', (Math.round((st.wear || 0) * 1000) / 10) + '%');
       setText(o.pct, Math.floor(str * 100 + 1e-6) + '% strength' + (st.wear >= 1 ? '' : on ? ', wearing in' : ''));
     });
+  }
+
+  function updateMarch(s) {
+    var m = I.tower.march(s), rest = I.tower.resting(s), n = m.list.length;
+    setHidden(P.marchSec, !m.open);
+    if (!m.open) return;
+    var part = rest ? 'Nothing swings during a Dream, Journey or Peal, so nobody crosses.' :
+      m.next && m.part > 0 ? 'The ' + creature(m.next).name + ' is ' + Math.min(99, Math.floor(m.part * 100)) + '% of the way across. A crossing takes one full width of swing, so short swings share it.' : '';
+    setText(P.marchPart, part); setHidden(P.marchPart, !part);
+    var key = m.list.map(function (x) { return x.id; }).join();
+    if (P.marchKey !== key) { P.marchKey = key; m.list.forEach(function (x) { P.marchList.appendChild(P.rows[x.id].li); }); }
+    m.list.forEach(function (x, i) {
+      var o = P.rows[x.id], next = x.next && !rest;
+      drawFig(o, x.owned);
+      setCls(o.li, 'is-next', next); setCls(o.li, 'is-gone', x.gone && !next); setCls(o.li, 'is-out', !x.owned);
+      setText(o.place, nth(i + 1) + (next ? ' · next up' : x.gone ? ' · crossed' : ''));
+      setText(o.text, x.owned ? does(x.text) : 'Skipped until you wake it in the Menagerie. ' + x.text + '.');
+      o.mv.forEach(function (b, k) {
+        var end = k ? i === n - 1 : i === 0;
+        setCls(b, 'is-disabled', end); setAttr(b, 'aria-disabled', end ? 'true' : 'false');
+        setAttr(b, 'aria-label', 'Move the ' + x.name + (k ? ' later' : ' earlier') + ', now ' + nth(i + 1) + ' of ' + n);
+      });
+      setHidden(o.up, !x.owned);
+      o.upText = x.max ? 'It does all it can' : x.nextText === x.text ? 'Changes nothing while it stands here' : 'At Lv ' + (x.lvl + 1) + ': ' + does(x.nextText || '');
+      if (x.owned) o.up.update(s);
+    });
+  }
+
+  function updateNinth(s) {
+    var n = I.tower.ninth(s);
+    setHidden(P.ninthSec, !n.open);
+    if (!n.open) return;
+    var M = I.mods(s), felt = n.x.gte(1.01), hold = n.on && M.noAuto;
+    setText(P.nX, n.stopped ? 'Standing still' : felt ? 'All eight gears run ×' + fmt(n.x) + ' as fast' : 'It has just begun to turn');
+    setText(P.nWhy, n.stopped ? 'It does not turn while a rule holds some of the eight gears still. Its turns are kept.' :
+      'Every turn it makes speeds up all eight gears for good. No Awaken, Strike, Dream or Peal takes its level or its turns.');
+    setText(P.nFig[0], String(n.lvl)); setText(P.nFig[1], fmt(n.turns)); setText(P.nFig[2], n.stopped ? '0' : fmt(n.rate * 60));
+    setAttr(P.nOn, 'aria-pressed', n.on ? 'true' : 'false');
+    setText(P.nAuto, hold ? 'Held back by the rule against automation. You can buy by hand.' : n.on ? 'On. It takes level ' + (n.lvl + 1) + ' as soon as you hold ' + fmt(n.cost) + ' Ticks.' : 'Off. You buy each level by hand.');
+    var far = s.tower.lastE < n.cost.log10();                            // else a player short of Workshop levels waits on a price no climb of theirs reaches
+    setText(P.nFar, 'Your last climb reached ' + fmt(BN.pow10(s.tower.lastE)) + ' Ticks, not enough for level ' + (n.lvl + 1) + '. Workshop levels make climbs reach higher.'); setHidden(P.nFar, !far || hold);
+    P.nBuy.update(s);
   }
 
   function updatePeal(s) {
@@ -476,15 +643,15 @@
     if (on) {
       setText(P.pealText, 'Score: ' + k + ' changes × the zeros in your Ticks.');
       setText(P.pealA.l, 'Score now'); setText(P.pealA.b, whole(sc));
-      setText(P.pealB.l, up.length ? 'Would set' : 'Bonus stays'); setText(P.pealB.b, 'Chimes ×' + trim1(tw.pealBonus(s, true)));
+      setText(P.pealB.l, up.length ? 'Would set' : 'Bonus stays'); setText(P.pealB.b, tw.pealBonus(s, true) > 1 ? 'Chimes ×' + trim1(tw.pealBonus(s, true)) : 'None yet');
       setText(P.pealBtn, 'Ring out');
       setText(P.pealWhy, up.length ? 'Ring out to keep ' + (up.length === 1 ? 'the new best.' : up.length + ' new bests.') : 'No new best yet.');
       setCls(P.pealBtn, 'is-disabled', false); setAttr(P.pealBtn, 'aria-disabled', 'false');
     } else {
       var min = T.PEAL_MIN || 2, ok = k >= min && can(s, { k: 'pealStart', changes: chosen() });
-      setText(P.pealText, 'Choose at least ' + min + '. Score: changes chosen × the zeros in your Ticks. Each change keeps its own best score, and every best raises the Chimes of later Strikes' + (tw.hourAt(s) ? '.' : ', from Hour V on.'));
+      setText(P.pealText, 'Choose at least ' + min + '. Score: changes chosen × the zeros in your Ticks. Each change keeps its own best score, and every best raises the Chimes of later Strikes' + (tw.hourAt(s) ? '.' : tw.hourDef(s) ? ', once Hour ' + tw.hourDef(s).roman + ' is built.' : '.'));
       setText(P.pealA.l, 'Chosen'); setText(P.pealA.b, k + (k === 1 ? ' change' : ' changes'));
-      setText(P.pealB.l, 'Bonus'); setText(P.pealB.b, 'Chimes ×' + trim1(tw.pealBonus(s)));
+      setText(P.pealB.l, 'Bonus'); setText(P.pealB.b, tw.pealBonus(s) > 1 ? 'Chimes ×' + trim1(tw.pealBonus(s)) : 'None yet');
       setText(P.pealBtn, 'Ring the Peal');
       setText(P.pealWhy, k < min ? 'Choose at least ' + min + '.' : ok ? '' : why(s, { k: 'pealStart', changes: chosen() }));
       setCls(P.pealBtn, 'is-disabled', !ok); setAttr(P.pealBtn, 'aria-disabled', ok ? 'false' : 'true');
@@ -500,6 +667,8 @@
       updateWheels(s);
       updatePendulum(s);
       updateComps(s);
+      updateMarch(s);
+      updateNinth(s);
       updatePeal(s);
     } catch (e) { errOnce('update', e); }
   }
@@ -508,15 +677,22 @@
     n.classList.remove('is-new'); void n.offsetWidth; n.classList.add('is-new');
     n.scrollIntoView({ block: 'start', behavior: dial.reduced ? 'auto' : 'smooth' });
   }
-  /* the section a Strike has just opened: once the Strike's scene is over, bring it into view and let it glow */
-  function reveal(hour) {
-    var n = hour === T.PEND_HOUR ? P.pendSec : hour === (T.SLOT_HOURS || [])[0] ? P.compSec : hour === T.PEAL_HOUR ? P.pealSec : null;
-    if (!n || !dial.shown) return;
-    setTimeout(function wait() {
-      if (doc.body.classList.contains('has-modal') || (I.fx && I.fx.cinematicActive && I.fx.cinematicActive())) { setTimeout(wait, 300); return; }
-      if (!dial.shown) return;
-      show(n);
-    }, 600);
+  /* What a Strike has just opened: once its scene is over, bring it into view and let it glow. If the tab is left before that, it waits for the
+     next visit */
+  function opened(hour) {
+    return hour === T.PEND_HOUR ? P.pendSec : (T.SLOT_HOURS || []).indexOf(hour) >= 0 ? P.compSec : hour === T.QUARTER_HOUR ? P.bells : hour === T.PEAL_HOUR ? P.pealSec :
+      hour === T.MARCH_HOUR ? P.marchSec : hour === T.NINTH_HOUR ? P.ninthSec : hour === T.DEEP_HOUR ? P.deepSec : null;
+  }
+  function reveal(hour) { P.fresh = hour; showFresh(600); }
+  function showFresh(ms) {
+    clearTimeout(P.freshT);
+    P.freshT = setTimeout(function wait() {
+      if (P.fresh == null || !dial.shown) return;
+      if (doc.body.classList.contains('has-modal') || (I.fx && I.fx.cinematicActive && I.fx.cinematicActive())) { P.freshT = setTimeout(wait, 300); return; }
+      var n = opened(P.fresh);
+      P.fresh = null;
+      if (n && !n.hidden) show(n);
+    }, ms);
   }
 
   function mount(root) {
@@ -525,9 +701,12 @@
     initStage();
     var wrap = root.appendChild(el('div', 'tw'));
     wrap.appendChild(buildTop());
+    wrap.appendChild(P.deepSec = buildDeep());
     wrap.appendChild(P.wheelSec = buildWheels());
     wrap.appendChild(P.pendSec = buildPendulum());
     wrap.appendChild(P.compSec = buildComps());
+    wrap.appendChild(P.marchSec = buildMarch());
+    wrap.appendChild(P.ninthSec = buildNinth());
     wrap.appendChild(P.pealSec = buildPeal());
     doc.addEventListener('visibilitychange', function () { if (doc.hidden) halt(); else run(); });
   }
@@ -542,6 +721,7 @@
       update(I.S);
       reveal(I.S.tower.hour);
     });
+    I.on('march', function (e) { dial.crossed = e.id; dial.crossAt = nowSec(); });      // after `swing`, in the same step
     I.on('peal', function (e) {
       if (e.type !== 'end') return;
       toast('The Peal scored ' + whole(e.score) + (e.raised ? '. New best for ' + e.raised + (e.raised === 1 ? ' change.' : ' changes.') : '. No new best.'), 'gold');
@@ -558,6 +738,7 @@
       dial.cv.hidden = false;
       if (I.S) update(I.S);
       sizeDial(); run();
+      if (P.fresh != null) showFresh(300);
     },
     /* from the goal strip: bring what it named into view */
     go: function (sub) {

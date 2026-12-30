@@ -163,6 +163,17 @@ Rule for all: the scale below becomes automatic and visible inside the new one, 
 
 ## 10. Release B: Hours V to VIII (binding)
 
+**As built, where it differs (awaiting the owner's word).** The numbers marked (p) below are where the pacing pass began; those in force are in
+`02-balance.js`, and `PACING.md` "v0.5" says why.
+1. **The Beetle and the Whale go by the usual width of a swing** (`march.wide`: the average over about a round of swings). As first written, a player who
+   switched the Pendulum to Long whenever the Beetle was next struck VIII in 203 minutes from VI, against 338 on Short: the same trick 8a item 7 closed for the
+   Bells and the moon. At any even pace nothing changes, so Short, Medium and Long keep their times. (Counting only one width of a wide swing also closed it,
+   but made Long a third slower to VIII.)
+2. **The rows of the Procession say what the rest of this round will do**, not a full round: a Moth that has crossed no longer counts for whoever is moved
+   behind it. Only those who have crossed show a full round's figure.
+3. **Whoever is part of the way over finishes first** (`march.on`), whatever the order says.
+4. **Awaken is locked inside any Dream once Lucid**, as in a Peal: it would wipe the climb.
+
 Each Hour gives the player something new to decide, and pays on the Hour they are climbing now, not on one still to come. Numbers marked
 (p) are starting points for the pacing pass; everything else is fixed.
 
@@ -204,7 +215,7 @@ The creatures the player owns cross the dial, one a swing, in an order the playe
 - State `tower.march = { order: [6 ids], gone: [], part: 0, last: null | { id, role, amt }, push: 1, lvl: { <id>: 0 } }`. A Strike keeps order and levels and
   starts a new round (`gone`, `part`, `last`, `push` reset).
 - API `T.march(s)` -> `{ open, next: id|null, part, list: [{ id, name, owned, gone, next, lvl, amt, text, nextText, cost: BN|null, max }] }`, where the
-  `amt`/`text` of each are what it would do in a full round in the present order (the one next to cross: what it does now); `nextText` one level up. Actions `marchMove {id, to}` (0-based place among six),
+  `amt`/`text` of each are what it will do in the rest of this round as the order stands (one that has crossed: in a full round); `nextText` one level up. Actions `marchMove {id, to}` (0-based place among six),
   `marchUp {id}`, both with costs/cans/infos. Event `march {id, next}` at a crossing (id: who crossed).
 
 ### Hour VII. The Ninth Gear

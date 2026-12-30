@@ -217,6 +217,18 @@ S.tower2 = (() => {
 })();
 S.tower3 = (() => { const s = copy(S.tower2); strikeOnce(s); give(s, 'sparks', 1e9); act(s, { k: 'towerWheel', i: 0, n: 2 }); return s; })();
 S.tower4 = (() => { const s = copy(S.tower3); strikeOnce(s); return s; })();
+S.tower5 = (() => { const s = copy(S.tower4); strikeOnce(s); act(s, { k: 'compMount', id: 'tourbillon', slot: 1 }); return s; })();
+S.tower6 = (() => {
+  const s = copy(S.tower5);
+  strikeOnce(s);
+  B.CREATURES.forEach(c => { if (!s.creatures[c.id]) { give(s, 'sparks', c.cost); act(s, { k: 'creature', id: c.id }); } });
+  give(s, 'chimes', 1e5);
+  act(s, { k: 'marchUp', id: 'whale' });
+  act(s, { k: 'marchMove', id: 'fox', to: 0 });
+  return s;
+})();
+S.tower7 = (() => { const s = copy(S.tower6); strikeOnce(s); run(s, 30); return s; })();
+S.tower8 = (() => { const s = copy(S.tower7); strikeOnce(s); run(s, 5); return s; })();
 C.tourbillon = (() => { const s = copy(S.tower2); act(s, { k: 'compMount', id: 'tourbillon', slot: 0 }); run(s, 5); return s; })();
 C.ringing = (() => {
   const s = copy(S.tower4);
@@ -226,8 +238,32 @@ C.ringing = (() => {
   run(s, 10);
   return s;
 })();
-const TOWER_IDS = ['strokes', 'swings', 'strike', 'pendulum', 'complications', 'bells', 'peals'];
-const LADDER = ['fresh', 'pawl', 'mid', 'rewound', 'parts', 'awoken', 'lucid', 'tower1', 'tower2', 'tower3', 'tower4'];
+/* a deeper Dream underway (the one that stops the Ninth Gear, and one that does not), and every deeper Dream cleared */
+function deepState(id) { const s = copy(S.tower8); act(s, { k: 'dream', id }); buildTo(s, 2); buyTo(s, 0, 12); run(s, 5); return s; }
+C.deepsmall = deepState(byRule(B.DREAMS, 'gearLimit')[0].id);
+C.deephand = deepState(byRule(B.DREAMS, 'noAuto')[0].id);
+C.deepall = (() => { const s = copy(S.tower8); B.DREAMS.forEach(d => { s.dreams.deep[d.id] = true; }); I.dirty(s); run(s, 5); return s; })();
+/* what real players bring: every part, creature, Journey and Mind, and everything the tower sells. The longest texts there are */
+C.rich = (() => {
+  const s = copy(S.tower8);
+  buildTo(s, B.PARTS.length);
+  B.JOURNEYS.forEach(j => { s.journeys.done[j.id] = true; });
+  B.MIND.forEach(m => { s.mind[m.id] = true; });
+  B.WORKSHOP.forEach(d => { s.workshop[d.id] = d.max; });
+  give(s, 'grip', 1e9); give(s, 'reach', 1e30); give(s, 'chimes', 1e6);
+  s.counts.golden = 3;
+  TB.COMPS.forEach(c => { quiet(() => I.act(s, { k: 'compBuy', id: c.id })); act(s, { k: 'compUp', id: c.id }); });
+  s.trains.main[0].temper = B.MAX_TEMPER; s.trains.main[0].star = 1;
+  I.dirty(s);
+  return s;
+})();
+['noAuto', 'noChambers', 'costPow', 'tickPow', 'noMenagerie', 'gearLimit'].forEach(key => {
+  const s = copy(C.rich), d = byRule(B.DREAMS, key)[0];
+  act(s, { k: 'dream', id: d.id }); buildTo(s, B.PARTS.length); give(s, 'reach', 1e30); I.dirty(s);
+  C['rich-' + key] = s;
+});
+const TOWER_IDS = ['strokes', 'swings', 'strike', 'pendulum', 'complications', 'bells', 'peals', 'procession', 'ninth', 'deeper'];
+const LADDER = ['fresh', 'pawl', 'mid', 'rewound', 'parts', 'awoken', 'lucid', 'tower1', 'tower2', 'tower3', 'tower4', 'tower5', 'tower6', 'tower7', 'tower8'];
 const ALL = Object.assign({}, S, C);
 
 /* ---------------------------------------------------------------- rendering */
@@ -304,7 +340,7 @@ section('ids, groups, size');
 {
   const ids = GD.topics.map(t => t.id);
   eq(new Set(ids).size, ids.length, 'topic ids are unique');
-  ok(ids.length >= 12 && ids.length <= 25, '12 to 25 topics (' + ids.length + ')');
+  ok(ids.length >= 12 && ids.length <= 28, '12 to 28 topics (' + ids.length + ')');
   const gids = GD.groups;
   ok(gids.every(g => typeof g === 'string' && g.length > 2), 'groups are display titles');
   ok(GD.topics.every(t => gids.indexOf(t.group) >= 0), 'every topic is in a known group');
@@ -337,6 +373,10 @@ section('unlock gating');
   EXPECT.tower2 = EXPECT.tower1.concat(['complications']);
   EXPECT.tower3 = EXPECT.tower2.concat(['bells']);
   EXPECT.tower4 = EXPECT.tower3.concat(['peals']);
+  EXPECT.tower5 = EXPECT.tower4;                       // the second slot has no topic of its own
+  EXPECT.tower6 = EXPECT.tower5.concat(['procession']);
+  EXPECT.tower7 = EXPECT.tower6.concat(['ninth']);
+  EXPECT.tower8 = EXPECT.tower7.concat(['deeper']);
   LADDER.forEach(k => eq(JSON.stringify(openIn(k)), JSON.stringify(EXPECT[k].slice().sort()), k + ': open topics'));
   for (let n = 1; n < LADDER.length; n++) {
     const a = openIn(LADDER[n - 1]), b = openIn(LADDER[n]);
@@ -379,7 +419,7 @@ section('unlock gating');
   const W = x => new RegExp('\\b' + x);
   const EARLY = [/(?<!Golden )\bCogs?\b/, W('Workshop'), W('Masterwork'), W('Overhaul'), W('Blueprint'), W('Steam'), W(B.PARTS[1].name), W('Journey'), W('Reach'), W('Grip'), W('Miles')];
   const LATE = [W('Spark'), W('Dream'), W('Lucid'), W('Awaken'), W('Menagerie'), W('Moth'), W('Beetle'), W('Owl'), W('Fox'), W('Hare'), W('Whale'), W('Vertebra'), W('Thought'), W('Mind'), W('star rank')];
-  const HOURWORDS = [W('Pendulum'), W('Complication'), W('Bells\\b'), W('Peal')];
+  const HOURWORDS = [W('Pendulum'), W('Complication'), W('Bells\\b'), W('Peal'), /\byou have \d+ slots/i, /\b(Procession|cross(es|ing)?\b)(?! the screen)/, W('Ninth'), W('[Dd]eeper Dream')];
   /* "Bell Cams" is the Movement, not the Hour */
   HOURWORDS[2] = /\bBells\b(?! Cam)/;
   const FORBID = {
@@ -388,7 +428,8 @@ section('unlock gating');
     parts: LATE.concat([W('Clocktower')]),
     /* the tower's words, each held back until its Hour */
     awoken: [W('Chime'), W('Stroke'), W('swing')].concat(HOURWORDS),
-    lucid: HOURWORDS, tower1: HOURWORDS.slice(1), tower2: HOURWORDS.slice(2), tower3: HOURWORDS.slice(3), tower4: []
+    lucid: HOURWORDS, tower1: HOURWORDS.slice(1), tower2: HOURWORDS.slice(2), tower3: HOURWORDS.slice(3), tower4: HOURWORDS.slice(4),
+    tower5: HOURWORDS.slice(5), tower6: HOURWORDS.slice(6), tower7: HOURWORDS.slice(7), tower8: []
   };
   LADDER.forEach(k => GD.topics.forEach(t => {
     if (!R[k][t.id].unlocked) return;
@@ -746,9 +787,10 @@ section('the Clocktower');
     ok(c.tot.sparks.eq(s.tot.sparks) && c.built === s.built && c.res.ticks.eq(s.res.ticks), 'a Strike keeps the Sparks ever struck, the body and the run');
   }
   /* after the last built Hour: said plainly, nothing offered as a target */
-  ok(tx('tower4', 'strike').indexOf('Hour ' + TB.HOURS[TB.HOURS_BUILT].roman + ' onward is still being built.') >= 0, 'the Strike topic says what is not built');
-  eq(rowOf(R.tower4, 'strike', 'This Hour'), 'Hour ' + TB.HOURS[TB.HOURS_BUILT].roman + ' onward is still being built.', 'no unbuilt target');
-  ok(rowOf(R.tower4, 'strike', 'Minute hand') === undefined && rowOf(R.tower4, 'strike', 'A Strike now pays') === undefined, 'no progress toward an unbuilt Hour');
+  eq(S.tower8.tower.hour, TB.HOURS_BUILT, 'the last rung of the ladder is the last built Hour');
+  ok(tx('tower8', 'strike').indexOf('Hour ' + TB.HOURS[TB.HOURS_BUILT].roman + ' onward is still being built.') >= 0, 'the Strike topic says what is not built');
+  eq(rowOf(R.tower8, 'strike', 'This Hour'), 'Hour ' + TB.HOURS[TB.HOURS_BUILT].roman + ' onward is still being built.', 'no unbuilt target');
+  ok(rowOf(R.tower8, 'strike', 'Minute hand') === undefined && rowOf(R.tower8, 'strike', 'A Strike now pays') === undefined, 'no progress toward an unbuilt Hour');
   Object.keys(ALL).forEach(k => TB.HOURS.slice(TB.HOURS_BUILT).forEach(h => ok(R[k].strike.body.every(b => blockTexts(b).join(' ').indexOf(h.name) < 0), k + ': unbuilt Hour ' + h.roman + ' is not named')));
   /* Pendulum */
   eq(rowOf(R.tower1, 'pendulum', 'Switch'), 'on', 'Pendulum switch row');
@@ -801,6 +843,97 @@ section('the Clocktower');
     const best = 500, want = TB.PEAL_SHARE * Math.pow(best, TB.PEAL_POW);
     ok(Math.abs(T.pealShare(best) - want) < 1e-9, 'a best adds PEAL_SHARE × best ^ PEAL_POW, as stated');
   }
+  /* what a Strike pays stops growing: the text gives the cap, the row says when it is reached */
+  {
+    const s = copy(S.tower4);
+    ok(tx('tower4', 'strike').indexOf('never count for more than ' + X(TB.OVERSHOOT_MAX)) >= 0, 'the overshoot cap is stated');
+    s.tower.strokes = BN.from(T.hourAt(s)).mul(1e30); I.dirty(s);
+    const pay = T.chimeGain(s), row = rowOf(render(s), 'strike', 'A Strike now pays');
+    s.tower.strokes = s.tower.strokes.mul(1e30); I.dirty(s);
+    ok(T.chimeFull(s) && T.chimeGain(s).eq(pay) && /more Strokes add nothing/.test(row), 'past the cap more Strokes pay no more: ' + row);
+    ok(!/add nothing/.test(rowOf(R.tower1, 'strike', 'A Strike now pays')), 'and the row does not say so before');
+  }
+  /* Hour V: two slots */
+  eq(rowOf(R.tower5, 'complications', 'Slots'), 'Moonphase, Tourbillon', 'both slots listed');
+  ok(tx('tower5', 'complications').indexOf('You have ' + T.slotsOpen(S.tower5) + ' slots') >= 0, 'the slot count is I.tower.slotsOpen');
+  /* Hour VI: every row is the game's own, and what the text says about crossing is what a swing does */
+  {
+    const s = S.tower6, m = T.march(s), next = m.list.find(c => c.next);
+    ok(rowOf(R.tower6, 'procession', 'Next to cross').indexOf(next.name) === 0 && next.id === 'fox', 'next row is I.tower.march: ' + next.name);
+    m.list.forEach(c => {
+      const row = rowOf(R.tower6, 'procession', c.name);
+      ok(row.indexOf(c.text) >= 0 && row.indexOf(c.nextText) >= 0 && row.indexOf(FI(c.cost)) >= 0, 'row of the ' + c.name + ': ' + row);
+    });
+    TB.MARCH.forEach(d => { if (d.add && d.role !== 'echo') ok(tx('tower6', 'procession').indexOf(d.text(d.add)) >= 0, 'untrained ' + d.id + ' stated'); });
+    const c = copy(s), crossed = [];
+    const swing = secs => { c.time.awaken = secs; I.dirty(c); const e = quiet(() => T.swing(c)); if (e.march) crossed.push(e.march.id); };
+    swing(TB.ARC_SECS / 4);
+    ok(crossed.length === 0 && /% of the way over/.test(rowOf(render(c), 'procession', 'Next to cross')), 'a quick Awaken carries a creature only part of the way');
+    act(c, { k: 'marchMove', id: 'whale', to: 0 });
+    for (let k = 0; k < B.CREATURES.length; k++) swing(TB.ARC_SECS * TB.ARC_MAX);
+    eq(crossed[0], 'fox', 'the one part of the way over goes first, whatever the new order');
+    eq(new Set(crossed).size, B.CREATURES.length, 'one creature a wide swing, each once a round');
+    ok(c.tower.march.gone.length === 0, 'then a new round begins');
+    const u = copy(s), lvl = u.tower.march.lvl.whale;
+    act(u, { k: 'marchMove', id: 'whale', to: 0 });                       // first in the order: nobody lends it anything
+    const whale = T.march(u).list[0];
+    ok(lvl > 0 && whale.id === 'whale' && Math.abs(whale.amt - TB.MARCH.find(d => d.id === 'whale').add * (1 + TB.MARCH_UP * lvl)) < 1e-9, 'a level adds its share of the untrained part');
+    const order = JSON.stringify(u.tower.march.order);
+    strikeOnce(u);
+    ok(JSON.stringify(u.tower.march.order) === order && u.tower.march.lvl.whale === lvl, 'a Strike keeps the order and the training');
+  }
+  /* the Strike list no longer repeats what an upgrade can change; the Bells read the live figure */
+  eq(rowOf(R.deepall, 'bells', 'The next swing').indexOf(X(T.quarterMult(C.deepall))) >= 0 && T.quarterMult(C.deepall) > TB.QUARTER_MULT, true, 'the Bells after the deeper Dream of Silence');
+  ok(tx('deepall', 'bells').indexOf('counts ' + X(T.quarterMult(C.deepall))) >= 0, 'and in the text');
+  /* Hour VII */
+  ['tower7', 'tower8', 'deepsmall', 'deephand', 'deepall'].forEach(k => {
+    const s = ALL[k], n = T.ninth(s);
+    eq(rowOf(R[k], 'ninth', 'Level'), FI(n.lvl), k + ': Ninth level row');
+    eq(rowOf(R[k], 'ninth', 'Turns made'), F(n.turns), k + ': turns row');
+    eq(rowOf(R[k], 'ninth', 'All ' + B.GEARS.length + ' gears run'), X(n.x) + ' as fast', k + ': the drive row');
+    eq(rowOf(R[k], 'gains', 'The Ninth Gear\'s part of that'), X(n.x), k + ': the same figure in the gains topic');
+    ok(rowOf(R[k], 'ninth', 'Next level').indexOf(F(n.cost) + ' Ticks') === 0, k + ': price row');
+    const want = n.turns.add(1).pow(TB.NINTH_POW);
+    ok(n.stopped ? n.x.eq(1) : Math.abs(n.x.log10() - want.log10()) < 1e-9, k + ': the rule as stated');
+  });
+  ok(rowOf(R.deepsmall, 'ninth', 'Turns a minute').indexOf('none: ') === 0 && tx('deepsmall', 'away').indexOf('Ninth Gear keeps') < 0 && tx('tower7', 'away').indexOf('Ninth Gear keeps') >= 0, 'the Ninth Gear stands still where fewer gears turn');
+  ok(rowOf(R.deephand, 'ninth', 'Buys its own levels').indexOf('held by') >= 0, 'no automation holds its buying');
+  {
+    const s = copy(S.tower7), n0 = T.ninth(s), secs = 100;
+    s.tower.ninth.on = false; run(s, secs);
+    ok(Math.abs(T.ninth(s).turns.sub(n0.turns).toNumber() / (TB.NINTH_SPEED * n0.lvl * secs) - 1) < 1e-6, 'it turns NINTH_SPEED times a second a level');
+    const at = T.ninth(s); quiet(() => L.reset(s, 'awaken', { noGain: true })); strikeOnce(s);
+    ok(T.ninth(s).turns.eq(at.turns) && T.ninth(s).lvl === at.lvl, 'neither an Awaken nor a Strike takes its turns or levels');
+    give(s, 'ticks', T.ninth(s).cost.mul(10)); const earned = s.tot.ticksAwaken; act(s, { k: 'ninth' });
+    ok(s.tot.ticksAwaken.eq(earned), 'paying for a level leaves the Ticks earned alone');
+  }
+  /* Hour VIII */
+  B.DREAMS.forEach(d => ok(tx('tower8', 'deeper').indexOf(d.name + ', ' + F(BN.pow10(d.deep.goalE)) + ' Ticks: ' + d.deep.reward) >= 0, d.name + ': its second goal and reward'));
+  ['tower8', 'deepsmall', 'deepall'].forEach(k => {
+    const c = T.deepCount(ALL[k]);
+    ['deeper', 'dreams'].forEach(id => eq(rowOf(R[k], id, 'Deeper Dreams cleared'), c.n + ' of ' + c.of, k + '/' + id + ': deeper count row'));
+  });
+  ok(rowOf(R.tower8, 'deeper', 'Open to start now').split(/, | and /).length === B.DREAMS.length, 'all are open at once: ' + rowOf(R.tower8, 'deeper', 'Open to start now'));
+  {
+    const a = I.challenge.active(C.deepsmall);
+    ['deeper', 'dreams'].forEach(id => ok(a.deep && rowOf(R.deepsmall, id, 'Underway').indexOf(F(BN.pow10(a.goalE))) >= 0, id + ': a deeper Dream underway shows its own goal'));
+    eq(rowOf(R.deepsmall, 'awaken', 'Awaken'), 'not during a Dream: clear or leave it first', 'the Awaken row in a deeper Dream');
+    const s = copy(C.deepsmall), M0 = I.mods(s).sparks;
+    buildTo(s, B.PARTS.length); s.res.ticks = BN.pow10(B.CAP_E + 1); I.dirty(s);
+    ok(!L.canAwaken(s), 'an Awaken is refused inside a Dream once Lucid');
+    s.tot.ticksAwaken = BN.pow10(a.goalE + 1); run(s, 0.05);
+    ok(s.dreams.deep[a.def.id] && s.lucid && s.dreams.done[a.def.id] && s.built === B.PARTS.length && I.mods(s).sparks.eq(M0), 'a deeper clear keeps the first, wipes nothing and does not double Sparks');
+  }
+  /* what the deeper rewards and the tower add shows wherever a topic adds it up */
+  ok(tx('deepall', 'complications').indexOf('as strong') >= 0 && T.strengthFull(C.deepall, 'repeater', 0) > 1, 'the worn-in list counts the deeper Dream of Fog');
+  ok(tx('deepall', 'gains').indexOf('a deeper Dream raise') >= 0 && tx('tower8', 'gains').indexOf('a deeper Dream') < 0, 'the power on the payout names the deeper Dream only when it is one');
+  ok(tx('deepsmall', 'gains').indexOf(I.challenge.active(C.deepsmall).def.name + ' and the Hours') < 0, 'a Dream that does not touch the power is not blamed for it');
+  /* 1e(whole limit) Ticks earned: the Lucid factor is exactly one there */
+  ['tower6', 'deepall'].forEach(k => {
+    const s = copy(ALL[k]); buildTo(s, B.PARTS.length); s.res.ticks = BN.pow10(B.CAP_E); s.tot.ticksAwaken = BN.pow10(Math.floor(B.CAP_E)); I.dirty(s);
+    const at = L.sparkGain(s); s.res.ticks = BN.pow10(B.CAP_E - 5); I.dirty(s);
+    ok(at.gt(0) && rowOf(render(s), 'awaken', 'Sparks it would strike').indexOf(FI(at)) === 0, k + ': the Sparks row at the limit is what an Awaken there pays, the tower\'s share included: ' + FI(at));
+  });
 }
 
 /* ====================================================================== */
@@ -824,7 +957,13 @@ section('text follows BAL when it is retuned');
     [TB, 'STALL_SECS', 45, 'pendulum', 'tower1', v => 'in ' + v + ' seconds'],
     [TB, 'WEAR_MIN', 0.7, 'complications', 'tower2', v => 'from ' + Math.round(v * 100) + '% new'],
     [TB, 'QUARTER_MULT', 9, 'bells', 'tower3', v => 'counts ×' + v],
-    [TB, 'PEAL_SHARE', 0.03, 'peals', 'tower4', v => 'adds ' + Math.round(v * 100) + '%']
+    [TB, 'PEAL_SHARE', 0.03, 'peals', 'tower4', v => 'adds ' + Math.round(v * 100) + '%'],
+    [TB, 'OVERSHOOT_MAX', 7, 'strike', 'lucid', v => 'for more than ×' + v],
+    [TB, 'MARCH_MAX', 9, 'procession', 'tower6', v => 'up to level ' + v],
+    [TB, 'MARCH_COST', 333, 'procession', 'tower6', v => 'costs ' + v + ' Chimes'],
+    [TB, 'MARCH_UP', 0.35, 'procession', 'tower6', v => 'adds ' + Math.round(v * 100) + '% of the untrained part'],
+    [TB, 'NINTH_SPEED', 7, 'ninth', 'tower7', v => 'makes ' + v * 60 + ' turns a minute'],
+    [B.DREAMS.map(d => d.deep).find((d, k, all) => all.filter(x => x.goalE === d.goalE).length === 1), 'goalE', 1234, 'deeper', 'tower8', v => I.fmt(BN.pow10(v)) + ' Ticks']
   ];
   probes.forEach(([obj, key, v, id, k, want]) => {
     const old = obj[key];
@@ -836,6 +975,14 @@ section('text follows BAL when it is retuned');
     } finally { obj[key] = old; }
   });
   eq(GD.errors.length, 0, 'no errors during the retune probes ' + JSON.stringify(GD.errors));
+}
+
+/* ====================================================================== */
+section('every section of the tower has its ? button');
+{
+  const g = fs.readFileSync(src('39-guide.js'), 'utf8'), t = fs.readFileSync(src('36b-tower.js'), 'utf8');
+  [['pend', 'pendulum'], ['comps', 'complications'], ['march', 'procession'], ['ninth', 'ninth'], ['deep', 'deeper'], ['peal', 'peals']].forEach(([c, id]) =>
+    ok(g.indexOf("sel: '.tw-" + c + "', topic: '" + id + "'") >= 0 && t.indexOf("section('tw-" + c + "'") >= 0 && !!GD.topics.find(x => x.id === id), '.tw-' + c + ' opens ' + id));
 }
 
 /* ====================================================================== */
@@ -868,7 +1015,7 @@ section('no number is typed into the text');
   /* ...the formulas' own constant (the "1 +" in "(1 + teeth)", as the sim writes teeth.add(1) and 1 + Bell Cams) */
   ALLOWED.push('(1 + teeth)', '× (1 + ');
   /* ...and state keys that are never shown */
-  const KEYS = ['mech:g1'];
+  const KEYS = ['mech:g1', 'd4', 'd8'];
   const bad = strings.filter(t => { if (KEYS.indexOf(t) >= 0) return false; let u = t; ALLOWED.forEach(a => { u = u.split(a).join(''); }); return /\d/.test(u); });
   eq(JSON.stringify(bad), '[]', 'no digits in string literals outside ' + JSON.stringify(ALLOWED));
   /* number words that would hide a balance value */

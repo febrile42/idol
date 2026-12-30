@@ -28,7 +28,22 @@
 - **Hour III, Quarter Bells:** every fourth swing counts ×5, reckoned on the average width of the four.
 - **Hour IV, Change Ringing:** pick two or more rules and ring a Peal. The score is the number of changes times the zeros in your Ticks.
   Each change keeps its own best score, and all nine bests raise the Chimes of later Strikes, so harsh changes are worth ringing too.
-- **Guide:** "What are Strokes, and do they make anything faster?" opens from the ? on the Clocktower tab. Topics for each of the above, and the topics that said nothing lies past Lucid are corrected.
+- **Hour V, a second Complication slot:** two work at once. Each one you own has a button for each slot, and swapping is still free.
+- **Hour VI, the Procession:** your creatures cross the dial, one a swing, in an order you set and can change at any time. The Beetle makes the
+  wheels grow faster, the Fox pays more Sparks, the Hare widens the swing, the Whale adds Strokes, the Moth strengthens the next one, and
+  the Owl repeats the one before it. Each crosses once a round, and a crossing takes one full width of swing, so quick Awakens share
+  one. What the Beetle and the Whale add goes by how wide your swings usually are. Chimes train a creature, five levels each and for good. The next to cross waits at the rim of the dial.
+- **Hour VII, the Ninth Gear:** one more gear, too large for the Idol, hangs in the tower. Every turn it makes speeds up all eight gears, and nothing
+  takes its turns or its levels back: no Awaken, Strike, Dream or Peal. Levels cost Ticks, and it buys them by itself unless you switch that
+  off. It turns while the game is closed. Where a rule stops some of the eight gears, it stands still.
+  Its edge shows behind the dial.
+- **Hour VIII, deeper Dreams:** every Dream opens again with the same rule and a farther goal. Clearing one gives one more reward, for good:
+  wider swings, Quarter Bells at ×8, faster tower wheels, a faster Ninth Gear, stronger Complications, more Sparks, more
+  zeros on your Ticks, or twice the Chimes. The first rewards and Lucid stay. You cannot Awaken inside a Dream once Lucid, as that would wipe the climb.
+- **Strokes past the mark add to a Strike's Chimes up to ×4,** and no further. The tab says when an Hour pays its most.
+- **The Pendulum says what holds it up:** a missing Fox, an auto-buyer switched off, or a climb that is still under the limit long after its time.
+- **Guide:** "What are Strokes, and do they make anything faster?" opens from the ? on the Clocktower tab. Topics for each of the
+  above open as their Hours strike, and the topics that said nothing lies past Lucid are corrected.
 - **Skip build scenes.** Once the Clocktower is open, a switch under the figure on the Automaton tab, and in Settings, puts
   body parts in at once, with no scene. It stays as you set it through every reset.
 
@@ -49,7 +64,7 @@
 
 ### Not built yet
 
-- **Only Hours I to IV are built.** Hours V to XII are engraved on the dial and are still being built; after the fourth
+- **Hours I to VIII are built.** Hours IX to XII are engraved on the dial and are still being built; after the eighth
   Strike the dial says so.
 
 ## v0.4.10 — 2026-12-29

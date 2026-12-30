@@ -1692,7 +1692,7 @@
   /* ================================================================== THE STRIKE (Clocktower)
      The hand closes on XII, the bells count the Hour with a lamp lit at each, and the last bell sets the new Hour alight.
      Same slot as the part cinematic (one scene at a time, tap to skip). Every bell is rung from this timeline, so a skip
-     also ends the ringing. */
+     also ends the ringing. From Hour V on, what the Hour opens then shows itself on the dial (drawOpened). */
   var ST_BELL = 1.95, ST_GAP = 0.95, ST_COUNT = 4.4, OP_SWING = 1.6;                 // first bell; spacing; the longest a full count may take
   function hourDef(n) { var T = bal().TOWER, hs = T && T.HOURS; return (hs && hs[n - 1]) || { roman: String(n), name: 'Hour ' + n, desc: '' }; }
   function sound(name, o) { try { if (I.audio && I.audio.play) I.audio.play(name, o); } catch (e) { console.error(e); } }
@@ -1708,18 +1708,21 @@
     for (var i = 0; i < 26; i++) c.motes.push({ x: rnd() * W, y: rnd() * H, v: rr(6, 20), ph: rnd() * TAU, s: rr(5, 15), a: rr(0.2, 0.55) });
     c.fadeAt = c.TL.fade; c.fadeDur = c.TL.fadeDur; c.endAt = c.TL.fade + c.TL.fadeDur;
   }
+  /* what opened, in one line. Hours without one here say their own desc */
+  var ST_LINE = { 5: 'A second slot. Two Complications work at once.', 6: 'Your creatures cross the dial, one a swing.', 7: 'It drives the other eight, and it never starts over.', 8: 'Every Dream opens again, with a farther goal.' };
   function strikeScene(n, chimes) {
     if (cine) return cine.promise;
     if (!ctx || !(I.dial && I.dial.paint) || !(n >= 1)) return Promise.resolve();
     n = min(12, floor(n));
     var rmv = rm(), T = bal().TOWER || {}, gap = n > 1 ? min(ST_GAP, ST_COUNT / (n - 1)) : 0, ig = ST_BELL + gap * (n - 1);
-    var c = { id: 'hour' + n, strike: n, t: 0, rm: rmv, def: { name: hourDef(n).name, blurb: hourDef(n).desc || '' }, fl: {}, skipped: false, rung: 0, bellT: -9, gap: gap, ig: ig,
+    var c = { id: 'hour' + n, strike: n, t: 0, rm: rmv, def: { name: hourDef(n).name, blurb: ST_LINE[n] || hourDef(n).desc || '' }, fl: {}, skipped: false, rung: 0, bellT: -9, gap: gap, ig: ig,
       built: T.HOURS_BUILT || 12, roman: hourDef(n).roman, chimes: isZero(chimes) ? null : chimes,
       pow: T.HOUR_POW && I.tower ? 'Ticks ^' + fmtNum(I.tower.hourPow(n)) : '' };
     c.TL = { bg: 0.6, name: ig + 0.75, orn: ig + 1.35, blurb: ig + 1.55, fade: ig + 4.3, fadeDur: 0.5 };
     c.promise = new Promise(function (res) { c.resolve = res; });
     sceneLayout(c);
-    c.view = { hour: n - 1, built: c.built, lit: 0, progress: 0.9, quarterOpen: false, moon: null, swingT: 1e9, reducedMotion: rmv, density: dpr, hot: n - 1, hotK: 0 };
+    c.view = { hour: n - 1, built: c.built, lit: 0, progress: 0.9, quarterOpen: false, moon: null, swingT: 1e9, reducedMotion: rmv, density: dpr, hot: n - 1, hotK: 0,
+      slots: n < 5 ? null : n === 5 ? [null] : [null, null] };
     cineOpen(c);
     return c.promise;
   }
@@ -1789,7 +1792,43 @@
       p = strikeSpot(c, n - 1);
       while (c.emb >= 1) { c.emb -= 1; var e = mk(T_GLOW, p.x + rr(-p.r, p.r), p.y + rr(-p.r, p.r), rr(-16, 16), rr(-60, -18), rr(0.8, 1.7), rr(1.2, 3), pick(GOLDS)); e.a0 = 0.8; e.drag = 0.4; }
     }
+    if (n === 5 && k > 0 && v.slots.length < 2) v.slots = [null, null];       // the second seat opens as the Hour catches light
     if (t >= c.endAt) cineEnd();
+  }
+
+  /* Hours V to VIII, once alight. V: the second seat opens and both are ringed. VI: the six file across. VII: the great wheel comes up behind the
+     dial (under = true: drawn before it). VIII: eight moons rise round the open centre, one for each Dream. In units of the dial's box, D across */
+  var ST_FILE = ['moth', 'beetle', 'owl', 'fox', 'hare', 'whale'];
+  function drawOpened(g, c, k, outA, under) {
+    var n = c.strike, D = c.D, R = D / 2 / 1.03, S = I.towerStage, i, a, p, u, x;
+    if (!n || k <= 0 || (n === 7) !== under) return;
+    g.save();
+    if (n === 7 && S) {
+      a = c.rm ? sm(k / 0.8) : eo3(k / 1.6); g.globalAlpha *= sm(k / 0.8);
+      g.translate(D / 2, D / 2); g.scale(0.78 + 0.22 * a, 0.78 + 0.22 * a); S.ninth(g, 0, 0, R, 1.13, c.rm ? 0 : k * 0.9, 0.7 * exp(-k * 0.8), dpr);
+    } else if (n === 5) {
+      g.strokeStyle = '#ffe7a6'; g.lineWidth = max(1.5, R * 0.014);
+      for (i = 0; i < 2; i++) {
+        p = I.dial.seatAt(D, D, i); u = sm((k - 0.25 - i * 0.45) / 0.5); if (u <= 0) continue;
+        g.globalAlpha = outA * u * (c.rm ? 0.85 : 0.6 + 0.3 * sin(k * 3)); g.beginPath(); g.arc(p.x, p.y, R * 0.165, 0, TAU); g.stroke();
+      }
+    } else if (n === 6 && S) {
+      for (i = 0; i < 6; i++) {
+        u = c.rm ? 1 - (i + 0.5) / 6 : (k - 0.25 - i * 0.36) / 2; if (u <= 0 || u >= 1) continue;
+        x = 0.5 + (0.5 - u) * 1.72 * R / D * (c.rm ? 0.94 : 1);
+        g.globalAlpha = outA * (c.rm ? sm(k / 0.8) : min(1, sin(u * PI) * 5));
+        S.token(g, ST_FILE[i], x * D, D / 2 - R * (0.02 + 0.3 * sin(u * PI)) - (c.rm ? 0 : Math.abs(sin(u * PI * 4)) * R * 0.03), R * 0.128, dpr);
+      }
+    } else if (n === 8) {
+      for (i = 0; i < 8; i++) {
+        u = sm((k - 0.25 - (c.rm ? 0 : i * 0.16)) / 0.5); if (u <= 0) continue;
+        a = i * TAU / 8 - PI / 2; x = R * 0.335; p = R * 0.066;
+        g.globalAlpha = outA * u; g.beginPath(); g.arc(D / 2 + cos(a) * x, D / 2 + sin(a) * x + (1 - u) * R * 0.08, p, 0, TAU); g.fillStyle = '#1d3648'; g.fill();
+        g.lineWidth = max(1, R * 0.008); g.strokeStyle = 'rgba(200,220,255,0.7)'; g.stroke();
+        g.beginPath(); g.arc(D / 2 + cos(a) * x, D / 2 + sin(a) * x + (1 - u) * R * 0.08, p * 0.92, -PI / 2, PI / 2); g.ellipse(D / 2 + cos(a) * x, D / 2 + sin(a) * x + (1 - u) * R * 0.08, p * 0.35, p * 0.92, 0, PI / 2, -PI / 2); g.fillStyle = '#fbeec6'; g.fill();
+      }
+    }
+    g.restore();
   }
 
   function drawStrike(c) {
@@ -1822,7 +1861,9 @@
     if (!c.rm) sc = (0.86 + 0.14 * eo3((t - 0.15) / 0.95)) * (1 + (k >= 0 ? 0.035 : 0.014) * exp(-max(0, t - c.bellT) * 6) * (c.bellT > 0 ? 1 : 0));
     g.save(); g.globalAlpha = da * outA;
     g.translate(c.cx, c.cy); g.scale(sc, sc); g.translate(-c.D / 2, -c.D / 2);
+    drawOpened(g, c, k, da * outA, true);
     I.dial.paint(g, c.D, c.D, c.view, t);
+    drawOpened(g, c, k, da * outA, false);
     g.restore();
     /* words */
     if (t >= TL.name - 0.3) {
@@ -1869,7 +1910,7 @@
       if (a) { ring(a.x, a.y, a.r * 0.4, a.r * (r ? 0.44 : 0.98), 1.1, '#f4d27a', 1.5, 0.4); if (!r) burst(a.x, a.y + a.r * 0.24, { n: 6, color: GOLDS, speed: 60, life: 0.7, gravity: 30, glints: 1, shavings: 0 }); }
       return;
     }
-    if (!a) popup(b.x, b.y - b.r - 34, 'Quarter ×' + ((bal().TOWER || {}).QUARTER_MULT || 5), 'gold');
+    if (!a) popup(b.x, b.y - b.r - 34, 'Quarter ×' + (I.S && I.tower && I.tower.quarterMult ? I.tower.quarterMult(I.S) : 5), 'gold');
     if (r) { ring(b.x, b.y, b.r * 0.9, b.r, 1, '#f4d27a', 2.5, 0.7); return; }
     var R = a ? a.r : b.r * 2;
     ring(b.x, b.y, R * 0.45, R * 1.05, 0.9, '#fff1c4', 3, 0.85);
@@ -2248,7 +2289,7 @@
   var buyCd = 0;
   function onBuy(d) {
     if (skip() || !d) return;
-    if (tapAge() > 0.9 || clock < buyCd) return;
+    if (d.auto || tapAge() > 0.9 || clock < buyCd) return;
     buyCd = clock + 0.07;
     var n = d.n > 0 ? +d.n || 1 : 1, big = clamp(Math.log(1 + n) / Math.LN10, 0, 2), k = d.k, cols;
     if (k === 'global') cols = ['#7fe3d2', '#f4d27a', '#fff1c4'];
@@ -2362,7 +2403,7 @@
       burst(x, y, { n: 130, color: ['#ffe27a', '#fff6c8', '#ffc94a', '#ffffff'], speed: 520, life: 1.2, gravity: 420, glints: 14, shavings: 16 });
       ring(x, y, 12, Math.max(W, H) * 0.55, 0.9, '#ffd36a', 4, 0.95);
       shake(0.4);
-      popup(x, y, d.kind === 'dream' ? 'Dream cleared' : 'Journey complete', 'gold');
+      popup(x, y, d.kind === 'dream' ? (d.deep ? 'Deeper Dream cleared' : 'Dream cleared') : 'Journey complete', 'gold');
     } else if (d.type === 'start') {
       flash('#f3e9d2', 320); shake(0.14);
     }

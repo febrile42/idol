@@ -742,6 +742,10 @@ body::before {
 @media (max-width: 389px) {
   .tab-lbl { font-size: 11px; letter-spacing: 0; }
 }
+@media (max-width: 345px) {
+  .goal.is-tower .goal-k { display: none; }                /* once Lucid: a deeper Dream's Ticks over its goal need the room */
+  .goal.is-tower .goal-v { font-size: 11.5px; }
+}
 /* short phones (360x640 and the like): give the panel the room the first calls to action need */
 @media (max-height: 700px) {
   #stage { flex: 0 1 clamp(180px, 32vh, 260px); flex-basis: clamp(180px, 32dvh, 260px); }
@@ -756,6 +760,7 @@ body::before {
 #tabbar.is-six .tab:last-child { flex-grow: 0.72; }
 #tabbar.is-six .tab-lbl { font-size: 10px; letter-spacing: 0; }
 @media (max-width: 389px) { #tabbar.is-six .tab-lbl { letter-spacing: -0.03em; } }
+@media (max-width: 345px) { #tabbar.is-six .tab-lbl { font-size: 9px; } }          /* six names side by side at 320 px */
 @media (min-width: 430px) { #tabbar.is-six .tab-lbl { font-size: 10.5px; letter-spacing: 0.03em; } }
 /* four currencies stay on one row, so the header keeps its height */
 .hud-cur.is-four { flex-wrap: nowrap; gap: 4px; }

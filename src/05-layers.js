@@ -79,10 +79,12 @@
 
   /* a Peal is left by ringing out, never by Awakening: that would wipe its score unread */
   function pealOn(s) { return !!(s.lucid && s.tower && s.tower.peal.active); }
+  /* nor is a Dream once Lucid: a deeper one's goal can lie past the limit, and an Awaken there would wipe the climb toward it */
+  function dreamOn(s) { return !!(s.lucid && s.dreams.active); }
   L.canRewind = function (s) { return s.tot.ticksRewind.gte(rewindFloor()); };
   L.canOverhaul = function (s) { return s.tot.ticksOverhaul.gte(overhaulFloor()); };
   L.canAwaken = function (s) {
-    return s.built >= B.PARTS.length && s.res.ticks.log10() >= B.CAP_E - AWAKEN_TOL && !pealOn(s);
+    return s.built >= B.PARTS.length && s.res.ticks.log10() >= B.CAP_E - AWAKEN_TOL && !pealOn(s) && !dreamOn(s);
   };
 
   /* ====================================================================== */
@@ -234,6 +236,7 @@
     I.dirty(s);
     I.emit('reset', s._autoReset ? { tier: tier, gain: gain, auto: true } : { tier: tier, gain: gain });    // auto: made by the automation or the Pendulum
     if (swing) I.emit('swing', swing.ev);
+    if (swing && swing.march) I.emit('march', swing.march);
 
     if (tier === 'overhaul' && !noGain && s.built >= SPINE_BUILT && SPINE_BUILT > 0) {
       var nowSpineE = s.tot.blueprintsAw.l1p();
@@ -253,6 +256,7 @@
     if (tier === 'rewind') return L.canRewind(s) ? null : 'Earn ' + fmtSafe(B.REWIND_AT) + ' Ticks in one run';
     if (tier === 'overhaul') return L.canOverhaul(s) ? null : 'Earn ' + fmtSafe(overhaulFloor()) + ' Ticks in one Overhaul';
     if (pealOn(s)) return 'Ring out of your Peal first';
+    if (dreamOn(s)) return 'Clear or leave your Dream first';
     if (s.built < B.PARTS.length) return 'Build every part of the body first';
     return L.canAwaken(s) ? null : 'Reach the limit of Ticks (' + fmtSafe(BN.pow10(B.CAP_E)) + ')';
   }
@@ -772,7 +776,10 @@
   }
 
   function runPass(s) {
-    if (s.lucid && I.tower && I.tower.pendTry(s)) return;         // first: a Rewind or Overhaul would spend the Ticks that make it due
+    if (s.lucid && I.tower) {
+      I.tower.ninthTry(s);                                        // first of all: whatever comes next spends or wipes the Ticks held
+      if (I.tower.pendTry(s)) return;                             // then this: a Rewind or Overhaul would spend the Ticks that make it due
+    }
     var M = I.mods(s);
     if (M.autoOverhaul && armed(s, 'overhaul') && !s.journeys.active && autoReset(s, 'overhaul')) return;   // never mid-Journey: it would wipe the goal's progress
     if (M.autoRewind && armed(s, 'rewind') && autoReset(s, 'rewind')) return;
@@ -979,7 +986,7 @@
     }
     if (s.lucid && I.tower) {                             // once Lucid the strip follows the Clocktower
       var tg = goal(I.tower.goal(s));
-      tg.to = tg.at ? ['tower', tg.at] : ['tower'];       // `at`: what to act on there, so the tab opens with it in view
+      tg.to = tg.at === 'dreams' ? ['menagerie', 'dreams'] : tg.at ? ['tower', tg.at] : ['tower'];       // `at`: what to act on there, so the tab opens with it in view
       return tg;
     }
     if (!(C.rewinds || C.overhauls || C.awakens)) {

@@ -1161,7 +1161,8 @@
     var f = (i + 1) / n, r = 16.5, cx = 20, cy = 20, rx = abs(1 - 2 * f) * r, sw = f < 0.5 ? 0 : 1;
     var lit = 'M' + cx + ' ' + (cy - r) + 'A' + r + ' ' + r + ' 0 0 1 ' + cx + ' ' + (cy + r) + 'A' + r2(rx) + ' ' + r + ' 0 0 ' + sw + ' ' + cx + ' ' + (cy - r) + 'Z';
     return '<svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><circle class="mg-moon-bg" cx="20" cy="20" r="16.5"/>' +
-      '<path class="mg-moon-lit" d="' + lit + '"/><circle class="mg-moon-rim" cx="20" cy="20" r="16.5"/></svg>';
+      '<path class="mg-moon-lit" d="' + lit + '"/><circle class="mg-moon-rim" cx="20" cy="20" r="16.5"/>' +
+      '<g class="mg-moon-deep"><circle cx="20" cy="20" r="20"/><path d="M34 1.500l1.700 4.800 4.800 1.700-4.800 1.700L34 14.500l-1.700-4.800L27.500 8l4.800-1.700z"/></g></svg>';
   }
   function padlockSvg(n) {
     return '<svg viewBox="0 0 40 44" aria-hidden="true" focusable="false"><defs><linearGradient id="mgPl' + n + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1c4"/><stop offset=".35" stop-color="#e0ab4c"/><stop offset=".7" stop-color="#8a5a1c"/><stop offset="1" stop-color="#c8913a"/></linearGradient></defs>' +
@@ -1299,7 +1300,7 @@
       d.innerHTML =
         '<div class="mg-moon">' + moonSvg(k, B.DREAMS.length) + '</div>' +
         '<div class="mg-dmain"><div class="mg-dtop"><h3 class="mg-dname"></h3><span class="mg-dstate"></span></div><p class="mg-drule"></p>' +
-        '<dl class="mg-dfacts"><div><dt>Goal</dt><dd class="mg-goal"></dd></div><div><dt>Reward</dt><dd class="mg-reward"></dd></div></dl>' +
+        '<dl class="mg-dfacts"><div class="mg-first"><dt>First</dt><dd>' + icon('check') + '<span></span></dd></div><div><dt>Goal</dt><dd class="mg-goal"></dd></div><div><dt>Reward</dt><dd class="mg-reward"></dd></div></dl>' +
         '<div class="mg-dact"><div class="mg-dbar"><div class="progress"><i></i></div><b class="num"></b></div><p class="mg-dwhy"></p>' +
         '<div class="mg-dbtns"><button type="button" class="btn primary mg-start">Start</button><button type="button" class="btn ghost mg-leave">Leave</button></div>' +
         '<div class="mg-cleared">' + icon('check') + '<span>Reward earned</span></div></div></div>';
@@ -1308,8 +1309,7 @@
       o.goal = d.querySelector('.mg-goal'); o.reward = d.querySelector('.mg-reward'); o.bar = d.querySelector('.progress > i'); o.pct = d.querySelector('.mg-dbar b');
       o.why = d.querySelector('.mg-dwhy'); o.start = d.querySelector('.mg-start'); o.leave = d.querySelector('.mg-leave');
       o.name.textContent = def.name; o.rule.textContent = def.rule;
-      o.goal.textContent = expStr(def.goalE) + ' Ticks';
-      o.reward.textContent = def.reward + ' · every later Awaken: Sparks ×' + B.DREAM_SPARK_MULT;
+      o.first = d.querySelector('.mg-first'); o.firstT = o.first.querySelector('span'); o.clearT = d.querySelector('.mg-cleared span');
       o.start.addEventListener('click', function () { onStartDream(o); });
       o.leave.addEventListener('click', function () { onLeave(); });
       list.appendChild(d);
@@ -1325,7 +1325,16 @@
     var why = null, ok = false;
     try { ok = !!I.can(s, { k: 'dream', id: def.id }); why = I.challenge && I.challenge.reason ? I.challenge.reason(s, 'dream', def.id) : null; } catch (e) { errOnce('dreamcan', e); }
     if (!ok) { toast(why || 'Not yet.', 'warn'); emitUi('deny'); haptic('tap'); return; }
-    ask(def.name + '?', [
+    var deep = !!I.info(s, { k: 'dream', id: def.id }).deep;
+    if (deep) ask('Deeper ' + def.name + '?', [
+      { text: def.rule, cls: 'mg-ask-rule' },
+      'Starting resets like an Awaken and strikes no Sparks. The rule binds you until you reach ' + expStr(def.deep.goalE) + ' Ticks, or leave. No Strokes are made until then.',
+      'Your Complications come with you, and can be swapped inside at any time.' + (def.rules.some(function (r) { return r[0] === 'noWorkshop'; }) ? '' : ' Workshop levels count too.'),
+      { text: 'Reward: ' + def.deep.reward + ', for good. Your first clear and its reward stay.', cls: 'mg-ask-keep' }
+    ], 'Enter the Dream', false, function () {
+      if (!I.act(I.S, { k: 'dream', id: def.id })) toast('Not yet.', 'warn');
+    });
+    else ask(def.name + '?', [
       { text: def.rule, cls: 'mg-ask-rule' },
       'Starting resets like an Awaken and strikes no Sparks now. The rule binds you until you reach ' + expStr(def.goalE) + ' Ticks, or leave.',
       { text: 'Reward: ' + def.reward + '. Each Dream you clear doubles the Sparks of every later Awaken (\u00d7' + B.DREAM_SPARK_MULT + ' each, kept forever). After a clear you may start another Dream at once.', cls: 'mg-ask-keep' }
@@ -1464,14 +1473,16 @@
     setText(P.count, awake + ' of ' + P.cases.length + ' awake');
   }
 
+  /* deep: the card is about the deeper Dream (Hour VIII): open again, underway or cleared as well. The one underway comes first: a deeper
+     Dream's first clear is on record already */
   function dreamStateOf(s, def) {
-    if (s.dreams && s.dreams.done && s.dreams.done[def.id]) return { st: 'done' };
-    var act = null;
+    var act = null, inf = null;
     try { act = I.challenge && I.challenge.active ? I.challenge.active(s) : null; } catch (e) { errOnce('active', e); }
-    if (act && act.kind === 'dream' && act.def.id === def.id) return { st: 'active' };
-    var why = null;
-    try { why = I.challenge && I.challenge.reason ? I.challenge.reason(s, 'dream', def.id) : 'Not yet'; } catch (e1) { errOnce('reason', e1); }
-    return why ? { st: 'blocked', why: why } : { st: 'open' };
+    if (act && act.kind === 'dream' && act.def.id === def.id) return { st: 'active', deep: !!act.deep };
+    var done = !!(s.dreams && s.dreams.done && s.dreams.done[def.id]);
+    try { inf = I.info(s, { k: 'dream', id: def.id }); } catch (e1) { errOnce('reason', e1); }
+    if (done && !(inf && inf.deep)) return { st: 'done', deep: !!(I.tower && I.tower.deepOpen(s) && s.dreams.deep[def.id]) };
+    return !inf || inf.locked ? { st: 'blocked', why: inf ? inf.locked : 'Not yet', deep: done } : { st: 'open', deep: done };
   }
 
   function updateDreams(s) {
@@ -1480,15 +1491,23 @@
     setHidden(P.lucid.card, !awakened);
     setHidden(P.dlist, !awakened);
     if (!awakened) return;
-    var done = 0, activeK = -1, mult = B.DREAM_SPARK_MULT;
+    var done = 0, activeK = -1, mult = B.DREAM_SPARK_MULT, below = !!(I.tower && I.tower.deepOpen(s));
     P.dreamCards.forEach(function (o) {
       var d = dreamStateOf(s, o.def), st = d.st;
-      if (st === 'done') done++;
+      if (s.dreams.done[o.def.id]) done++;
       if (st === 'active') activeK = o.k;
-      if (o.state !== st) {
-        o.state = st;
+      if (o.state !== st + d.deep) {
+        o.state = st + d.deep;
         ['done', 'active', 'open', 'blocked'].forEach(function (k) { o.node.classList.toggle('is-' + k, k === st); });
-        setText(o.stateN, st === 'done' ? 'Cleared' : st === 'active' ? 'Underway' : st === 'open' ? 'Open' : 'Sealed');
+        setCls(o.node, 'is-deep', d.deep); setCls(o.node, 'is-deepdone', d.deep && st === 'done');
+        setText(o.stateN, st === 'done' ? (d.deep ? 'Both cleared' : 'Cleared') : st === 'active' ? 'Underway' : st === 'open' ? (d.deep ? 'Open again' : 'Open') : d.deep ? 'Waiting' : 'Sealed');
+        /* the first goal and what it gave stay on the card, and the deeper ones take the rows of what is on offer */
+        var from = d.deep ? o.def.deep : o.def, first = ' · every later Awaken: Sparks ×' + mult;
+        setHidden(o.first, !d.deep);
+        setText(o.firstT, 'Cleared at ' + expStr(o.def.goalE) + ' Ticks: ' + o.def.reward + ', and Sparks ×' + mult);
+        setText(o.goal, expStr(from.goalE) + ' Ticks'); setText(o.reward, from.reward + (d.deep ? '' : first));
+        setText(o.start, d.deep ? 'Dream deeper' : 'Start');
+        setText(o.clearT, d.deep ? 'Both rewards earned' : 'Reward earned');
       }
       if (st === 'active') {
         var p = 0;
@@ -1500,15 +1519,20 @@
       setText(o.why, st === 'blocked' ? d.why : '');
       setCls(o.start, 'is-disabled', st === 'blocked'); setAttr(o.start, 'aria-disabled', st === 'blocked' ? 'true' : 'false');
     });
-    P.tiers.forEach(function (tr) { setCls(tr.node, 'is-locked', done < tr.need); });
+    P.tiers.forEach(function (tr) { setHidden(tr.node, below); setCls(tr.node, 'is-locked', done < tr.need); });
     var L = P.lucid, total = P.dreamCards.length;
     for (var i = 0; i < L.segs.length; i++) {
-      setCls(L.segs[i], 'is-on', i < total && !!(s.dreams.done && s.dreams.done[B.DREAMS[i].id]));
+      setCls(L.segs[i], 'is-on', i < total && !!(below ? s.dreams.deep : s.dreams.done)[B.DREAMS[i].id]);
       setCls(L.segs[i], 'is-now', i === activeK);
     }
-    setText(L.n, String(done)); setText(L.of, 'of ' + total);
+    var dp = below ? I.tower.deepCount(s) : null;
+    setText(L.n, String(dp ? dp.n : done)); setText(L.of, 'of ' + total);
     setCls(L.card, 'is-lucid', !!s.lucid);
-    if (s.lucid) {
+    if (dp) {
+      setText(L.kick, 'Deeper Dreams');
+      setText(L.h, dp.n < dp.of ? 'Every Dream opens again.' : 'Every Dream is cleared twice.');
+      setText(L.sub, dp.n < dp.of ? 'The same rule, a farther goal, and one reward each for the Clocktower. What you earned the first time stays.' : 'Their rewards work in the Clocktower for good.');
+    } else if (s.lucid) {
       setText(L.kick, 'Lucid');
       setText(L.h, 'The cap is gone.');
       setText(L.sub, 'Ticks climb without limit now, and every Dream you cleared still doubles the Sparks of every later Awaken.');
@@ -1563,7 +1587,7 @@
     (B.CREATURES || []).forEach(function (def, i) { var cs = buildCase(P, i, def); P.cases.push(cs); cases.appendChild(cs.node); });
     main.appendChild(cases);
 
-    var h2 = el('h2', 'section-title'); h2.appendChild(el('span', '', 'Dreams'));
+    var h2 = P.dreamsH = el('h2', 'section-title'); h2.appendChild(el('span', '', 'Dreams'));
     main.appendChild(h2);
     var dr = buildDreams(P);
     P.dlist = dr.querySelector('.mg-dlist');
@@ -1601,6 +1625,15 @@
       eng.shown = true; eng.reduced = REDUCED = isReduced();
       eng.items.forEach(function (it) { sizeItem(it); });
       run();
+    },
+    /* from the goal strip and the Clocktower: the Dream underway, else the head of the Dreams */
+    go: function (sub) {
+      if (sub !== 'dreams' || !P || !I.S) return;
+      update(I.S);                                                       // a hidden panel is not kept up to date: settle its height first
+      var n = P.dreamsH;
+      P.dreamCards.forEach(function (o) { if (o.node.classList.contains('is-active')) n = o.node; });
+      function to() { if (n.getClientRects().length) P.root.scrollTop += n.getBoundingClientRect().top - P.root.getBoundingClientRect().top - 8; }
+      to(); setTimeout(to, 60);                                          // again once the cards above have their live figures in
     },
     onHide: function () { eng.shown = false; halt(); dropLayers(); }
   };

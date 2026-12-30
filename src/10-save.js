@@ -39,8 +39,8 @@
 
   /* ---------- merge over the template ---------- */
   /* Objects whose keys are data (ids), not schema: handled by rules, not by walking the template. */
-  var DICT_PATHS = { 'workshop': 1, 'mind': 1, 'creatures': 1, 'journeys.done': 1, 'dreams.done': 1, 'seen': 1 };
-  var FREE_ARRAYS = { 'stats.graph': 1, 'buffs': 1, 'stats.ohLog': 1, 'stats.ohRuns': 1 };
+  var DICT_PATHS = { 'workshop': 1, 'mind': 1, 'creatures': 1, 'journeys.done': 1, 'dreams.done': 1, 'dreams.deep': 1, 'seen': 1 };
+  var FREE_ARRAYS = { 'stats.graph': 1, 'buffs': 1, 'stats.ohLog': 1, 'stats.ohRuns': 1, 'tower.march.order': 1, 'tower.march.gone': 1 };
 
   function mergeNode(tpl, src, path) {
     if (BN.isBN(tpl)) {
@@ -86,6 +86,32 @@
   /* The Clocktower. Before Lucid it has no history, whatever a save claims. `slots` and `peal.active` have null templates, so the merge
      hands them over raw. */
   function sanitiseTower(s, fresh) {
+    sanitiseHours(s, fresh);
+    /* the deeper Dreams, once the Hours are known: only a Dream cleared once can be cleared deeper, and only from Hour VIII on */
+    var d = s.dreams, deep = {}, open = s.lucid && s.tower.hour >= B.TOWER.DEEP_HOUR;
+    for (var id in d.done) if (open && hasOwn(d.deep, id) && d.deep[id]) deep[id] = true;
+    d.deep = deep;
+    if (d.deeper && !(open && d.active && d.done[d.active] && !deep[d.active])) { if (d.done[d.active]) d.active = null; d.deeper = false; }
+  }
+  /* The Procession: a round that could not have come about starts over; the order is a permutation of the six or the usual one */
+  function sanitiseMarch(s, m, fresh) {
+    var W = B.TOWER, defs = ids(W.MARCH), n = W.MARCH.length, f = fresh.tower.march, id;
+    if (s.tower.hour < W.MARCH_HOUR) return f;
+    function known(id, k, l) { return typeof id === 'string' && hasOwn(defs, id) && l.indexOf(id) === k; }
+    if (m.order.length !== n || !m.order.every(known)) m.order = f.order;
+    for (id in m.lvl) m.lvl[id] = s.creatures[id] ? int0(m.lvl[id], W.MARCH_MAX) : 0;
+    m.gone = m.gone.filter(known).filter(function (c) { return s.creatures[c]; });
+    if (W.MARCH.every(function (c) { return !s.creatures[c.id] || m.gone.indexOf(c.id) >= 0; })) m.gone = [];
+    m.on = typeof m.on === 'string' && s.creatures[m.on] && hasOwn(defs, m.on) && m.gone.indexOf(m.on) < 0 ? m.on : null;
+    m.part = m.on ? clamp(nonNeg(m.part, 0), 0, 0.99) : 0;
+    if (!m.part) m.on = null;
+    m.wide = clamp(nonNeg(m.wide, 0), 0, W.ARC_MAX);
+    var l = isObj(m.last) ? m.last : {}, role = typeof l.id === 'string' && hasOwn(defs, l.id) && m.gone.indexOf(l.id) >= 0 ? defs[l.id].role : null;
+    m.last = role && isNum(l.amt) && l.amt >= 0 && (role === l.role || (role === 'echo' && (l.role === 'eff' || l.role === 'lead'))) ? { id: l.id, role: l.role, amt: Math.min(l.amt, 1e3) } : null;
+    m.push = m.last && m.last.role === 'lead' ? clamp(m.push, 1, 1e3) : 1;                       // only a Moth, or the Owl after it, lends a push
+    return m;
+  }
+  function sanitiseHours(s, fresh) {
     if (!s.lucid) { s.tower = fresh.tower; s.res.chimes = s.tot.chimes = BN.ZERO; return; }
     var t = s.tower, W = B.TOWER, p = t.pend, used = {}, open = 0;
     t.hour = int0(t.hour, W.HOURS_BUILT);
@@ -110,6 +136,9 @@
     a = Array.isArray(a) ? a.filter(function (c, k) { return typeof c === 'string' && hasOwn(cd, c) && a.indexOf(c) === k; }) : [];
     t.peal.active = a.length >= W.PEAL_MIN && t.hour >= W.PEAL_HOUR && !s.journeys.active && !s.dreams.active ? a : null;
     for (var b in t.peal.best) t.peal.best[b] = Math.min(nonNeg(t.peal.best[b], 0), 1e15);
+    t.march = sanitiseMarch(s, t.march, fresh);
+    if (t.hour < W.NINTH_HOUR) t.ninth = fresh.tower.ninth;
+    else { t.ninth.lvl = Math.max(1, int0(t.ninth.lvl, 1e4)); if (!(t.ninth.turns.e < 1e3)) t.ninth.turns = BN.ZERO; }       // level 1 comes with the Hour
   }
 
   function sanitise(s, fresh) {
