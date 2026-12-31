@@ -110,6 +110,9 @@ async function newPage(b, vp, mobile) {
   /* v0.3: the goal strip carries a name, a figure and a one-line sub with the fill and ghost bars; no warp chip before the Lungs */
   check(await ev(() => { const g = document.getElementById('goal'); return !g.hidden && !!g.querySelector('.goal-sub') && !!g.querySelector('.goal-bar > .fl') && !!g.querySelector('.goal-bar > .gh') && g.querySelector('.goal-name').textContent.length > 0; }), 'the Next strip renders name, figure, sub and ghost bar');
   check(await ev(() => document.querySelector('.hud-warp').hidden), 'no warp chip before the Lungs');
+  await p.setViewportSize({ width: 320, height: 640 });
+  check(await ev(() => document.querySelector('.goal .goal-k').offsetWidth > 0), 'the goal strip keeps its "Next" at 320 px before Lucid');
+  await p.setViewportSize({ width: 390, height: 844 });
 
   console.log('tabs');
   const LBL = { mech: 'Mechanism', workshop: 'Workshop', automaton: 'Automaton', menagerie: 'Menagerie', more: 'More' };

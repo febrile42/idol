@@ -26,12 +26,16 @@
 
   var challenge = I.challenge = I.challenge || {};
 
-  /* the challenge currently underway: { kind: 'journey'|'dream', def } or null */
+  /* the challenge currently underway: { kind: 'journey'|'dream', def, deep: a deeper Dream (Hour VIII), goalE, reward } or null. The goal and the
+     reward of what is running are these, never def.goalE: a deeper Dream has its own */
   challenge.active = function (s) {
     var d = byId(B.JOURNEYS, s.journeys && s.journeys.active);
-    if (d) return { kind: 'journey', def: d };
+    if (d) return { kind: 'journey', def: d, deep: false, goalE: d.goalE, reward: d.reward };
     d = byId(B.DREAMS, s.dreams && s.dreams.active);
-    if (d) return { kind: 'dream', def: d };
+    if (d) {
+      var from = s.dreams.deeper ? d.deep : d;
+      return { kind: 'dream', def: d, deep: !!s.dreams.deeper, goalE: from.goalE, reward: from.reward };
+    }
     return null;
   };
 
@@ -64,20 +68,23 @@
     return !!def && unlockReason(s, kind, def) === null;
   };
 
-  /* why a challenge cannot be started right now, or null when it can (done ones report null; see state()) */
+  /* a cleared Dream that opens again as a deeper one */
+  function deepLeft(s, kind, def) { return kind === 'dream' && !!s.dreams.done[def.id] && !s.dreams.deep[def.id] && !!I.tower && I.tower.deepOpen(s); }
+  /* why a challenge cannot be started right now, or null when it can (done ones report null; deep: it would be the deeper Dream) */
   function startState(s, kind, id) {
     var def = byId(listOf(kind), id);
     if (!def) return { def: null, done: false, locked: 'No such ' + kindName(kind) };
-    var done = !!boxOf(s, kind).done[def.id];
-    if (done) return { def: def, done: true, locked: null };
-    var why = unlockReason(s, kind, def);
-    if (why) return { def: def, done: false, locked: why };
+    var deep = deepLeft(s, kind, def);
+    if (boxOf(s, kind).done[def.id] && !deep) return { def: def, done: true, locked: null, deep: false };
+    var why = deep ? null : unlockReason(s, kind, def);
+    if (why) return { def: def, done: false, locked: why, deep: deep };
+    if (s.lucid && s.tower && s.tower.peal.active) return { def: def, done: false, locked: 'Ring out of your Peal first', deep: deep };
     var act = challenge.active(s);
     if (act) {
-      if (act.kind === kind && act.def.id === def.id) return { def: def, done: false, locked: 'Underway' };
-      return { def: def, done: false, locked: 'Finish your current ' + kindName(act.kind) + ' first' };
+      if (act.kind === kind && act.def.id === def.id) return { def: def, done: false, locked: 'Underway', deep: deep };
+      return { def: def, done: false, locked: 'Finish your current ' + kindName(act.kind) + ' first', deep: deep };
     }
-    return { def: def, done: false, locked: null };
+    return { def: def, done: false, locked: null, deep: deep };
   }
   challenge.reason = function (s, kind, id) { return startState(s, kind, id).locked; };
   /* how many challenges of that kind could be started right now (not done, requirements met, nothing underway) */
@@ -90,14 +97,14 @@
     return n;
   };
 
-  /* the goal, as log10 Ticks, of a challenge def */
-  challenge.goal = function (def) { return def.goalE; };
+  /* the goal, as log10 Ticks, of a challenge def (deep: of its deeper Dream) */
+  challenge.goal = function (def, deep) { return deep ? def.deep.goalE : def.goalE; };
 
   /* 0..1, log scale towards the goal of the active challenge (0 when none) */
   challenge.progress = function (s) {
     var act = challenge.active(s);
     if (!act) return 0;
-    var p = totalOf(s, act.kind).l1p() / act.def.goalE;
+    var p = totalOf(s, act.kind).l1p() / act.goalE;
     return p !== p ? 0 : (p < 0 ? 0 : (p > 1 ? 1 : p));
   };
 
@@ -106,14 +113,22 @@
     if (I.layers && typeof I.layers.reset === 'function') I.layers.reset(s, tier, { noGain: true, challenge: kind });
   }
 
+  /* deep only when it is: a Journey's or first Dream's event is what it always was */
+  function tell(type, kind, id, deep) {
+    var ev = { type: type, kind: kind, id: id };
+    if (deep) ev.deep = true;
+    I.emit('challenge', ev);
+  }
+
   function startChallenge(s, a, kind) {
     var st = startState(s, kind, a.id);
     if (!st.def || st.done || st.locked) return false;
     boxOf(s, kind).active = st.def.id;
+    if (kind === 'dream') s.dreams.deeper = st.deep;
     I.dirty(s);                                       // the rules must be in I.mods before the reset reads them
     forceReset(s, kind === 'dream' ? 'awaken' : 'overhaul', kind);
     I.dirty(s);
-    I.emit('challenge', { type: 'start', kind: kind, id: st.def.id });
+    tell('start', kind, st.def.id, st.deep);
     return true;
   }
 
@@ -123,7 +138,7 @@
   function infoStart(kind) {
     return function (s, a) {
       var st = startState(s, kind, a && a.id);
-      return { n: (st.def && !st.done && !st.locked) ? 1 : 0, max: st.done, locked: st.locked };
+      return { n: (st.def && !st.done && !st.locked) ? 1 : 0, max: st.done, locked: st.locked, deep: !!st.deep };
     };
   }
 
@@ -142,10 +157,11 @@
     var act = challenge.active(s);
     if (!act) return false;
     boxOf(s, act.kind).active = null;
+    if (act.kind === 'dream') s.dreams.deeper = false;
     I.dirty(s);
     forceReset(s, act.kind === 'dream' ? 'awaken' : 'overhaul', act.kind);
     I.dirty(s);
-    I.emit('challenge', { type: 'exit', kind: act.kind, id: act.def.id });
+    tell('exit', act.kind, act.def.id, act.deep);
     return true;
   };
   I.cans.leave = function (s) { return !!challenge.active(s); };
@@ -164,20 +180,27 @@
 
   function completeChallenge(s, act) {
     var box = boxOf(s, act.kind);
-    box.done[act.def.id] = true;
     box.active = null;
+    if (act.deep) {                                   // its reward only: done, Lucid, the Sparks x2 and the goal strip's marks stay as they were
+      box.deep[act.def.id] = true;
+      box.deeper = false;
+      I.dirty(s);
+      tell('done', act.kind, act.def.id, true);
+      return;
+    }
+    box.done[act.def.id] = true;
     if (act.kind === 'dream') {
       box.aw = (box.aw | 0) + 1;                      // Dreams cleared since the last real Awaken
       box.at = s.built;                               // the goal strip points at another Dream until a part is built after this clear
     }
     I.dirty(s);                                       // rules out, reward in
-    I.emit('challenge', { type: 'done', kind: act.kind, id: act.def.id });
+    tell('done', act.kind, act.def.id, false);
     if (act.kind === 'dream') checkLucid(s);
   }
 
   function checkGoal(s) {
     var act = challenge.active(s);
-    if (act && totalOf(s, act.kind).log10() >= act.def.goalE) completeChallenge(s, act);
+    if (act && totalOf(s, act.kind).log10() >= act.goalE) completeChallenge(s, act);
   }
 
   /* ====================================================================== */
@@ -286,7 +309,8 @@
       }
       return;
     }
-    var freq = I.mods(s).goldFreq;
+    var M = I.mods(s), freq = M.goldFreq;
+    if (M.noGolden) return;                           // the Tourbillon: the countdown waits where it is
     g.next -= dt * (freq > 0 ? freq : 1);
     if (g.next <= 0) {
       g.next = 0;

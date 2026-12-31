@@ -57,6 +57,8 @@
     if (j) applyRules(M, j.rules);
     var dr = byId(B.DREAMS, s.dreams && s.dreams.active);
     if (dr) applyRules(M, dr.rules);
+    var pl = s.lucid && s.tower && s.tower.peal.active;                             // a Peal's changes are Dream rules, folded the same way
+    if (pl) for (k = 0; k < pl.length; k++) { d = byId(B.TOWER.CHANGES, pl[k]); if (d) applyRules(M, d.rules); }
 
     /* 2. Workshop */
     if (!M.noWorkshop) {
@@ -111,6 +113,12 @@
         d = byId(B.BUFFS, bf[k].id);
         if (d && d.eff) applyEffs(M, d.eff, 1, s);
       }
+    }
+    /* 11. The Clocktower: the Hours, the mounted Complications, the creature crossing the dial, the Ninth Gear and the deeper Dreams (nothing
+       before Lucid). It gets M as it stands, never I.mods: a gearLimit stops the Ninth Gear */
+    if (s.lucid && I.tower) {
+      var tw = I.tower.effects(s, M);
+      for (k = 0; k < tw.length; k++) applyEffs(M, tw[k][0], tw[k][1], s);
     }
     if (M.noAuto) {
       for (key in B.MODS) if (B.MODS[key][0] === 'flag' && key.slice(0, 4) === 'auto') M[key] = 0;
@@ -235,7 +243,9 @@
 
   function crankFactor(s) { return s.pawl ? 1 : B.CRANK.speed * s.crank.momentum; }
   function owFactor(s, M) {
-    return (s.pawl && !M.noOverwind && s.overwind.active > 0) ? B.OVERWIND.mult * M.owPow : 1;
+    if (!s.pawl || M.noOverwind) return 1;
+    if (s.overwind.active > 0) return B.OVERWIND.mult * M.owPow;
+    return M.owShare > 0 ? 1 + (B.OVERWIND.mult * M.owPow - 1) * M.owShare : 1;       // the Tourbillon: a share of it, always
   }
   /* revolutions per second of one gear (before timeMul), given the train speed factor S and a scalar */
   function rawSpeed(g, def, S, scalar) {
@@ -314,11 +324,8 @@
     return s._wb > 0 ? t.add(s._wb) : t;
   }
 
-  /* the Blueprint threshold (a log10) of Vertebra k (0-based) in the current Awakening */
-  function vertE(s, k) {
-    var v = B.VERTEBRAE[k], late = (B.SPINE_LATE || 1e9) - 1;
-    return v.atE + (k >= late ? (B.SPINE_AW_STEP || 0) * ((s.counts && s.counts.awakens) || 0) : 0);
-  }
+  /* the Blueprint threshold (a log10) of Vertebra k (0-based) */
+  function vertE(s, k) { return B.VERTEBRAE[k].atE; }
   sim.vertE = vertE;
   sim.addRes = function (s, res, x) {
     x = BN.from(x);
@@ -438,6 +445,7 @@
           ow.hold = 0;
         }
       }
+      if (M.owShare > 0) frac += (1 - frac) * M.owShare;       // the Tourbillon fills the rest of the step; it never touches overwind.active
       if (frac > 0) out.ow = 1 + (W.mult * M.owPow - 1) * frac;
     } else {
       ow.hold = 0;

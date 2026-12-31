@@ -1379,3 +1379,435 @@ complete. Time to Lucid, seeds 1 / 2 / 3, `NO_STALL_STOP=1 node tools/bot.js --p
 - **Trade-off:** until the last part is built, the Moth holds up to about one level's price per fed gear, part of what v0.4.5 removed.
 - **Tried:** `MOTH_RESERVE` on by default never reached Lucid within 70 h. A float of 3 levels gave 35:12 by hand, 8 levels 32:10 (seed 1).
 - **Not measured:** `CHAIN=2`, sloppy, auto, seeds 4-6.
+
+## v0.5: the Clocktower, Hours I to IV (2026-12-27)
+
+`tools/bot.js` now plays past Lucid (`decideTower`; the options are in its header). Runs start from three Lucid checkpoints (seeds 1, 2, 3)
+and all times are minutes from Lucid. The checkpoints come from greedy runs of v0.4.6 and are almost the same state (5 creatures, 32 Sparks,
+11 of 12 Mind nodes), so the seeds test luck, not different players. Three facts the first measurements missed:
+
+- **Step size.** With the bot's usual 1 s steps an Awakening takes 2 to 4 minutes; with the game's own 0.05 s steps a climb passes the limit
+  in seconds. After Lucid the bot therefore uses the live steps (`I.sim.advance`). The "80 s Awaken" in CLOCKTOWER.md section 2 is that artifact.
+- **The last Mind node, Self (1e48 Thought).** It needs about 4 minutes in one Awakening and is worth about 50 orders a climb from then on,
+  so x2.6 Strokes a swing. A player who swings every minute never reaches it. The attentive bot holds one Awakening for it; `--no-mind` does
+  not. The Clocktower tab now says so in words when Self is the only node left.
+- **Both** move the pace by about a third, more than any seed or length.
+
+### First numbers (`BAL.TOWER.HOURS[].at`)
+
+3.5e4 / 6.5e4 / 1.4e6 / 8e7 became **1e5 / 3.5e5 / 7e6 / 4e8**. Wheels, gains, arc and depth are the core lane's.
+The last three were raised again for the boost of each struck Hour; see "Every struck Hour raises Ticks to a power" below. The tables up to
+there were measured without that boost and on these first marks.
+
+| Attentive, `--comp` default | seed | Hour I | II | III | IV | longest wait for a purchase, first hour / all |
+|---|---|---|---|---|---|---|
+| target (section 8) | | 20-30 | ~60 | ~120 | 210-240 | 10 / - |
+| Short | 1 / 2 / 3 | 21.5 / 21.7 / 20.3 | 54.6 / 54.8 / 53.3 | 110.6 / 110.8 / 109.4 | 207.7 / 206.9 / 207.5 | 4.1 / 10.0 |
+| Medium | 1 / 2 / 3 | 21.5 / 21.7 / 20.3 | 56.1 / 56.2 / 54.8 | 114.6 / 114.8 / 113.3 | 216.7 / 216.8 / 215.4 | 4.5 / 12.0 |
+| Long | 1 / 2 / 3 | 21.5 / 21.7 / 20.3 | 56.6 / 56.7 / 55.3 | 119.1 / 116.8 / 115.3 | 229.1 / 226.8 / 225.4 | 5.0 / 12.5 |
+| Awaken every 5 s by hand, then Short | 1 / 2 / 3 | 18.0 / 18.2 / 16.8 | 50.1 / 50.3 / 48.8 | 105.1 / 105.3 / 103.9 | 201.2 / 201.4 / 200.0 | 4.1 / 10.0 |
+| Never finds Self (`--no-mind`), Short | 1 / 2 / 3 | 30.0 / 30.0 / 30.0 | 81.1 / 80.1 / 81.1 | 165.2 / 163.2 / 165.2 | 306.4 / 304.3 / 307.3 | 4.1 / 14.0 |
+
+The first wheel is bought on the first Awaken and the hand passes 10% within about a minute.
+
+**Lengths.** From Hour I to IV the three are within 12% in time. Short pays the most Sparks (57k a minute, against 43k at Medium and 29k at
+Long, all creatures, seed 1) and is quickest overall; Long goes deepest (1e427 against 1e407) and reaches Self unaided, so without Self it
+beat Short on the last leg (110 against 141 minutes). Medium sits between and is never clearly best.
+
+**Complications**, one mounted for good against none, Short, minutes for the leg:
+
+| | none | Tourbillon | Fusee | Repeater | Moonphase |
+|---|---|---|---|---|---|
+| Hour II to III, seeds 1 / 2 / 3 | 60 / 60 / 60 | 56 / 56 / 56 | 54 / 54 / 54 | not affordable yet | not affordable yet |
+| Hour III to IV, seeds 1 / 2 / 3 | 108 / 107 / 108 | 100 / 100 / 100 | 96 / 96 / 96 | 97 / 96 / 97 | 97 / 96 / 99 |
+| Hour III to IV on Long, seed 1 | 120 | 110 | 107.5 | 110 | 107.5 |
+
+None is a trap and none leads by more than 5%. They are close, so mounting one matters more than which one. A player who
+swaps every 10 minutes (`--comp swap`) struck Hour IV at 208.7, the same as one who does not: swapping costs nothing, as decided.
+
+**The lazy player** (`--lazy SECS`: looks in only that often, automation on, the Pendulum on once it can be):
+
+| looks in every | seed | Hour I | II | III | IV |
+|---|---|---|---|---|---|
+| 5 min, Short | 1 / 2 / 3 | 110 / 146 / 115 | 151 / 201 / 156 | 211 / 291 / 216 | 311 / 437 / 316 |
+| 10 min, Medium | 1 | 271 | 331 | 431 | 591 |
+| 15 min, Short, never finds Self | 1 | 406 | 466 | 571 | not within 12 h |
+
+It always progresses. All of the delay is before Hour I, where every Awaken needs a hand; after it, the legs are those of an attentive player.
+
+**Peals.** Weights were retuned so that Stillness plus one more change scores about alike after ten minutes. As first set, Lead (which
+barely slows a Lucid player) was the best change and Fog among the worst. Lead 1.5 -> 1, Fog 1.5 -> 3, Rust 1.5 -> 2, Silence 2 -> 2.5. One Hand and Alone reward playing
+by hand: 1124 and 1048 with a player buying, 255 and 291 without. The score is nearly settled after one minute, so a Peal is short. The
+Pendulum swings again after ringing out (4 swings in the next 5 minutes, every set tried).
+
+### Every struck Hour raises Ticks to a power (`BAL.TOWER.HOUR_POW` = 0.04)
+
+Strokes gave nothing back to the Idol's own speed. A plain multiplier would not be felt: a Lucid climb passes the limit in about 1.4 s, and
+gears twice as fast add only about 3 orders to a 1e372 swing (6% more Strokes). A power is felt: ^1.04 takes the same 60 s swing to about
+1e396, x1.6 Strokes. So each Hour struck multiplies `tickPow` by 1 + 0.04 x Hours, for good.
+
+On the first marks that ended Hour IV at 142.7 minutes instead of 207.7 (3%: 155.7, 5%: 130.6), so the marks became
+**1e5 / 1e6 / 5e7 / 1e10** and the times came back:
+
+| `--comp` default | seed | Hour I | II | III | IV |
+|---|---|---|---|---|---|
+| Short | 1 / 2 / 3 | 21.5 / 21.7 / 20.3 | 55.6 / 55.7 / 54.3 | 110.6 / 110.8 / 109.4 | 204.7 / 204.9 / 204.4 |
+| Medium | 1 | 21.5 | 56.1 | 113.1 | 210.7 |
+| Long | 1 | 21.5 | 59.1 | 119.1 | 219.1 |
+| Never finds Self, Short | 1 | 30.0 | 83.1 | 167.2 | 309.3 |
+| Looks in every 5 min | 1 | 145.5 | 200.7 | 291.0 | 436.5 |
+
+The longest wait for a purchase was 9 to 10.5 minutes for attentive play, 15 without Self and 20 for the 5-minute player. A Peal's score
+counts log10 of Ticks, so it rises with the boost too: at most 16% at Hour IV, about 8% on the bonus above x1. The Complications table was
+not measured again.
+
+### Wheels 2 to 5 start at x2 (`BAL.TOWER.WHEEL_START`)
+
+Same marks as above, measured with the boost of the Hours. About 8% quicker all the way; the marks were left alone, so the gain is felt.
+
+| | seed | Hour I | II | III | IV | longest wait for a purchase |
+|---|---|---|---|---|---|---|
+| Short | 1 / 2 | 19.5 / 19.6 | 49.5 / 50.7 | 100.6 / 100.7 | 188.6 / 188.8 | 9.0 |
+| Long | 1 | 19.5 | 52.0 | 107.0 | 204.5 | 10.0 |
+| Never finds Self, Short | 1 | 26.9 | 75.0 | 153.1 | 288.2 | 13.0 |
+
+### The Moth and the Overhauls: the current numbers
+
+Mean height (log10 Ticks) of eight climbs from one Lucid save with every creature and all of the Mind but Self, 60 s in:
+
+| | 60 s | 145 s | Overhauls a climb |
+|---|---|---|---|
+| The Moth buys all the time, old rule | 395 | 413 | 172 |
+| the same, but not the Lungs once they sustain x10 | 398 | 418 | 156 |
+| it buys nothing | 411 | 415 | 10 |
+| it buys for 5 s, then stops | 436 | 442 | 15 |
+| **new rule: Overhaul at twice what the climb earned, Lungs capped** | **437** | **442** | **8** |
+
+The trains are worth about 25 orders, nearly all bought in the first seconds. The harm was the empty purse: "pays twice what you hold" was met
+all the time, so the run started over about once a second. The new rule holds only once Lucid with every part built. The Lungs cap holds
+everywhere, but was measured only here; under a slower Overhaul it changes nothing measurable.
+
+That took Hour IV from 189 minutes to 135, so the marks became **1e5 / 3e6 / 3e8 / 2e11**:
+
+| | seed | Hour I | II | III | IV | longest wait for a purchase |
+|---|---|---|---|---|---|---|
+| Short | 1 / 2 | 19.7 / 20.1 | 46.7 / 47.2 | 93.8 / 94.2 | 189.9 / 190.3 | 10.0 |
+| Medium | 1 | 19.7 | 48.2 | 99.3 | 201.3 | 10.5 |
+| Long | 1 | 19.7 | 52.2 | 107.2 | 217.3 | 10.0 |
+| Never finds Self, Short | 1 | 26.9 | 71.0 | 146.0 | 294.1 | 15.0 |
+| Looks in every 5 min | 1 | 115.4 | 165.6 | 245.8 | 396.3 | 20.1 |
+
+### The Beetle buys Chambers
+
+Start to Lucid (h:mm), `--policy greedy --until lucid`. The bot already bought Chambers by itself, so this shows that the pace is safe, not
+what the change is worth to a player who forgets them.
+
+| | seed | before | after |
+|---|---|---|---|
+| By hand | 1 / 2 / 3 | 29:12 / 29:50 / 29:23 | 29:06 / 29:59 / 29:22 |
+| Default automation | 1 | 38:38 | 38:13 |
+
+From Lucid, Short, seeds 1 and 2: every Hour at the same minute as in the table above.
+
+### Chimes upgrade the Complications (`COMP_UP_*`)
+
+Short, minutes from Lucid to Hour IV, spending every spare Chime on the mounted Complication (`--no-up` for the control). Hours I to III do
+not move: there is no spare Chime before then.
+
+| bought | seed | no upgrades | upgrades | levels by the end |
+|---|---|---|---|---|
+| all four (default) | 1 | 189.9 | 189.9 | Moonphase 1, after the Strike |
+| Fusee only | 1 / 2 | 183.9 / 185.2 | 179.8 / 181.2 | 3 |
+| Repeater only | 1 | 193.9 | 190.9 | 2 |
+| Tourbillon only | 1 / 2 | 187.9 / 188.2 | 185.9 / 186.2 | 4 |
+
+At most 2% quicker, so the marks stay. The Tourbillon's levels first brought back only
+Golden Cogs: 42 more were caught and Hour IV did not move, so each level now makes Overwind stronger too. Levels bought
+after Hour IV will make Hours V and up quicker: count them when those marks are set.
+
+### The Vertebrae, one at a time (`BAL.VERTEBRAE[].at`)
+
+Before: 16 of the 24 lit with the Spine, and the last seven asked for 2.5 orders more for every Awaken made. That rule was set when an
+Awakening took hours. The Clocktower Awakens every minute, so after 125 Awakens the 18th asked for 1e322. Now every mark is fixed, one lights
+with the Spine (1e8; the Spine costs 1.5e8 and about 4e8 are earned by then), and the next is always at least 15% further.
+
+Minutes after the first Spine at which each lights (real build, `--policy greedy --until lucid`):
+
+| | seed | Vertebra 2, 3, 4 ... 23 |
+|---|---|---|
+| By hand | 1 | 9 13 16 19 22 24 26 31 33 36 39 45 54 70 93 131 165 213 242 260 266 332 |
+| By hand | 2 | 13 15 18 21 25 27 29 32 34 36 40 46 56 70 91 135 165 211 243 260 265 330 |
+| By hand | 3 | 10 13 16 19 23 25 27 31 32 34 38 43 52 67 86 128 158 206 235 251 256 320 |
+| Default automation | 1 | 12 16 18 21 26 29 32 37 41 45 50 59 70 87 111 154 181 211 229 247 259 334 |
+
+The 24th (1.5e14) follows about 10 minutes after the 23rd. It was first set at 3e29, a goal for the Clocktower, and that left three hours with
+nothing new before the first Awaken (by hand 11:39 to 14:42), because its x1.5 used to come just in time for the last push. Later Awakenings
+light them all again within minutes.
+
+| h:mm | seed | Head | first Awaken | Lucid |
+|---|---|---|---|---|
+| By hand, before | 1 / 2 | 9:10 / 9:05 | 12:35 / 12:29 | 29:06 / 29:59 |
+| By hand, now | 1 / 2 | 9:51 / 9:54 | 12:58 / 13:15 | 24:25 / 24:02 |
+| Default automation, before | 1 | 8:59 | 15:34 | 38:13 |
+| Default automation, now | 1 | 9:38 | 14:22 | 28:39 |
+
+Longest time with nothing new between the Spine and the first Awaken, now: 69 and 88 minutes by hand, 105 with the default automation.
+Before, by hand (seed 1): 76.
+
+**The order matters as much as the marks.** The old order, spread out, took 52 to 55 h to the Head: "Rewind keeps Tempered metal" lit before
+any gear levels were kept, and the run stalled for over 30 h. With 16 lit at once nobody could meet that. Kept levels now come first
+(`test-layers` checks it).
+
+Deeper climbs made the Hours quicker (14.9 / 36.9 / 75.9 / 156.0 on the old marks), so those became **4e5 / 8e6 / 8e8 / 7e11**:
+
+| | seed | Hour I | II | III | IV | longest wait for a purchase |
+|---|---|---|---|---|---|---|
+| Short | 1 / 2 | 20.0 / 20.0 | 47.1 / 48.1 | 93.1 / 94.1 | 190.2 / 191.2 | 11.0 |
+| Medium | 1 | 20.0 | 48.6 | 98.1 | 200.1 | 9.0 |
+| Long | 1 | 20.0 | 50.1 | 102.6 | 212.6 | 12.5 |
+| Never finds Self, Short | 1 | 32.1 | 65.1 | 111.1 | 208.2 | 10.0 |
+| Looks in every 5 min | 1 | 135.5 | 185.6 | 260.9 | 411.4 | 20.1 |
+
+That table is with the 24th at 3e29. At 1.5e14 Short is 2 to 4% quicker (19.5 / 45.6 / 89.6 / 182.7 and 19.5 / 46.6 / 91.6 / 184.7), so the
+marks stay.
+
+### In CI: `tools/test-balance.js`
+
+Three games to Lucid (by hand, seeds 1 and 2; default automation, seed 1), two of them on to Hour IV, then all 372 Peals of two to five changes.
+Every number must stay within 10% of `tools/balance.json`; a second Vertebra within a minute of another, a stall, or one Peal holding
+over four of the nine records always fails. After a change that is meant: `--update`, and say here why.
+
+It found one fault at once: the three quiet hours before the first Awaken described above.
+
+### Nine records: every change is worth ringing (`BAL.TOWER.CHANGES`, `PEAL_*`)
+
+The table of Peals above is for the first design: weights added up, one best score. All 502 possible Peals, ten minutes each, showed it was
+over at once. Stillness + Lead gave x1.94, the best of all 502 x2.05; Fog lowered the score every time it was added; past five changes the
+best score halved. No set of weights mends that, because one record has one best Peal.
+
+Now the score is the number of changes times log10 of Ticks, each change keeps its own best, and each adds 1% x sqrt(best) to the bonus.
+Two changes cost a Lucid climb nothing, so they got rules that do: Lead raises gear costs to the power 10 (was 2; about -14% height by itself),
+Stillness also turns gears a million times slower (-14%).
+
+Best of the 502 for each change (save: Hour IV just struck, seed 1, ten minutes; real build):
+
+| change | best Peal it is in | score | adds |
+|---|---|---|---|
+| Smooth, Stillness, Lead | Smooth + Stillness + Lead | 1058 | 32% each |
+| Small | Smooth + Stillness + Small + Lead | 1004 | 31% |
+| Rust | Smooth + Stillness + Lead + Rust | 911 | 30% |
+| Silence | Silence + Smooth + Stillness + Lead | 801 | 28% |
+| Fog | Smooth + Fog | 384 | 19% |
+| One Hand | One Hand + Silence + Smooth + Small + Lead | 382 | 19% |
+| Alone | One Hand + Silence + Lead + Alone | 278 | 16% |
+
+Seven different Peals, x3.4 in all. The first easy one gives about x2, where it used to give nearly everything. A score is still 75 to 97%
+settled after a minute. A save with one old best has its bonus shared out over the nine (x2.05 becomes nine bests of about 136, all easy
+to beat). **Count a bonus of x2 to x3.5 when the marks and Chime prices of Hours V and up are set.**
+
+### Misses and caveats
+
+- **A player who never finds Self** took 25 to 35% longer from Hour II on before the fixed Vertebra marks; now Hour I is 12 minutes late and
+  Hour IV 18 (table above).
+- **Hour IV on Short is 3 minutes under 210**, and rapid tapping brings Hour I at 17 to 18 minutes.
+- **Looking in every 10 or 15 minutes makes Hour I slow** (hours, table above).
+- After the first hour the longest wait without a purchase is 10 to 12.5 minutes (Hour IV); swings still land every minute.
+- **Offline**: 3 swings in 1 h and 4 in 8 h (Medium, seed 1), against about 40 an hour live. Settled since: see "A night away".
+- With auto-Overhaul on and no Pendulum, Awaken is ready only part of the time (9 to 57% in the first three minutes of an Awakening from the
+  Lucid checkpoint, 84% and up after that), so its button flickers. That is not new; the Pendulum removes the problem.
+- Lucid came at 39 to 40 h when this section was first written; it is 26 to 30 h now (table above).
+
+### Swing patterns and the Quarter Bells
+
+Real engine, 40 minutes, all creatures, whole Mind, Hour III struck, first wheel held at level 8. Strokes a minute:
+
+| Awaken every | 60 s | 90 s | 180 s | three taps, then 180 s |
+|---|---|---|---|---|
+| Bells on the quarter's own width (first build) | 1645 | 1937 | 2724 | **7040** |
+| Bells on the average width of the four swings (now) | 1645 | 1937 | 2724 | 2851 |
+| now, Moonphase mounted | | | 5140 | 5390 |
+
+Even swings pay what they did, so the tables above stand: the Hour times of Short (three seeds), Medium and Long (seed 1) were run again
+and are unchanged. With fixed wheels, 180 s swings pay the most Strokes and the fewest Sparks (989K against 2.17M at 60 s).
+
+### Before Lucid nothing changed
+
+The greedy bot, seeds 1 and 12345, to the first Awaken, on b17f0f0 and on this tree: the output is identical apart from wall-clock time, and so is the save apart
+from the new `tower` and `chimes` fields. Seed 1 run on to Lucid (40:20:23 on both) is the same too, but for the new TOWER line.
+
+### Commands
+
+`node tools/bot.js --load lucid1.json --seed 1 --until hour4 --max-hours 6 --line --quiet --len short|medium|long [--comp none|fusee|...] [--aw 5]
+[--no-mind] [--lazy 300]`, about a minute each. The TOWER line has the results.
+
+## v0.5: the Clocktower, Hours V to VIII (2026-12-29)
+
+`tools/bot.js` plays past Hour IV with `decideLate`: five Peals of two minutes, both slots, upgrades and training (always the cheapest one), the
+Workshop, the Procession in one order for growth and another for the last stretch, then the deeper Dreams. Every habit has a switch (header of the
+file). Times are minutes from Lucid; runs start from the two Hour IV saves of `test-balance.js` (struck at 182.7 and 184.7). Up to Hour IV
+nothing moved: every number `balance.json` held before reproduces exactly.
+
+**The Workshop.** Up to Hour IV the bot buys no Workshop level by hand, and nothing in the game does it for the player. That was found late: with
+the levels bought, climbs are 70 to 100 zeros higher by Hour VIII. Everything below assumes a player who buys them from Hour IV on; one who does not is a row in the
+table. Hours I to IV were left as they are.
+
+### First numbers
+
+| | first set | now | why |
+|---|---|---|---|
+| Hour V, VI, VII, VIII (Strokes) | 3e15 / 5e18 / 1e23 / 3e27 | 5e13 / 5e15 / 1e21 / 2e24 | Hour V alone would have taken over 6 h |
+| Chimes V to VIII | 400 / 900 / 2000 / 4500 | the same | x3.0 with the five Peals: about 1.2K, 2.8K, 6.1K, 13.9K |
+| Training, first level | 200 | 300 | at 200 all six were at level 3 of 5 by Hour VIII |
+| Ninth Gear, cost | [792, 13, 5] | [880, 11, 1] | three levels at once, then level 5 out of reach of nearly every climb |
+| Ninth Gear, turns a second a level | 1 | 1/120 | it gave 54 zeros in its first quarter of an hour, then stood still |
+| Deeper goals d3 d2 d7 d5 d4 d6 d1 d8 | 330 385 610 434 610 845 530 330 | 545 447 723 513 657 995 624 508 | most fell in seconds |
+
+`MARCH` itself (x3, x3, x3, 50%) and the Ninth Gear's power 1 stay as specified.
+
+### The Hours
+
+| attentive | seed | V | VI | VII | VIII | longest wait for a purchase |
+|---|---|---|---|---|---|---|
+| target | | ~300 | ~420 | ~570 | ~750 | 20 |
+| Short | 1 / 2 | 296.9 / 298.9 | 421.0 / 422.0 | 575.1 / 576.1 | 759.3 / 760.3 | 16.0 / 16.0 |
+| Medium | 1 / 2 | 299.4 / 302.9 | 425.4 / 427.4 | 575.5 / 577.5 | 734.6 / 751.6 | 18.0 / 16.5 |
+| Long | 1 / 2 | 302.8 / 304.8 | 432.9 / 434.9 | 592.9 / 564.9 | 753.0 / 725.0 | 20.0 / 17.5 |
+
+**Long** is last until Hour VI and quicker than Short through the Ninth: 160 minutes against 184, on climbs about 15 zeros deeper, with the
+gear's seventh level an hour and a half sooner. Medium is as good there. No length leads by more than 5% at Hour VIII.
+
+**Chimes** come only at a Strike and are spent there. By Hour VIII the Complications in use are full and the creatures at level 2 or 3 of 5. All that is on sale costs
+60K; a player has earned about 24K, so something is always left to buy.
+
+| other players, seed 1, Short | V | VI | VII | VIII | longest wait |
+|---|---|---|---|---|---|
+| Buys no Workshop level | 321.9 | 482.0 | 702.2 | 964.4 | 23 |
+| Looks in every 5 min | 337.7 | 472.7 | 647.7 | 833.1 | 50 |
+| Looks in every 15 min | 437.7 | 587.7 | 767.8 | 963.0 | 150 |
+| Rings no Peal | 286.8 | 417.9 | 650.1 | 978.4 | 27 |
+| Never upgrades or trains | 298.9 | 451.0 | 767.3 | 1335.8 | 47 |
+| Careless: none of these, and the default order | 314.8 | 507.0 | 948.3 | not by 1622 | 71 |
+
+The five Peals cost 10 minutes at Hour IV and have paid for themselves by Hour VII.
+
+### The Procession
+
+All 720 orders were tried on a model of the swing alone (a throwaway script, not in the repo: one swing a minute at a fixed height, on the real
+`08-tower.js`; it followed the bot within 0.3 zeros). Then the good ones were played in the game:
+
+| order | VII | VIII | from VI to VIII |
+|---|---|---|---|
+| Default (Moth, Beetle, Owl, Fox, Hare, Whale), seed 1 / 2 | 619.2 / 620.2 | 895.4 / 896.4 | 474 / 474 |
+| Fox, Moth, Owl, Beetle, Hare, Whale all the time | 589.1 | 802.3 | 381 |
+| the same, then Hare, Moth, Owl, Whale, Beetle, Fox once the minute hand is past 0.56 | 575.1 | 759.3 | 338 |
+| that second order all the time | 725.2 | 1209.6 | 789 |
+
+- **A good order is 22% quicker than the default to Hour VII and 33% to Hour VIII**, 29% over both. The aim was 10 to 30%, so Hour VIII is a little over:
+  the Moth and the Owl multiply each other, and training makes both stronger. A higher price for training does not change that.
+- **The best order changes within an Hour**: changing it at the end is worth 8% of Hour VII and 14% of Hour VIII.
+- **The trap is not the default but the order for Strokes from the start**: 1.7 times the time of the default. The wheels grow through one another, so early
+  growth beats Strokes. A player who forgets to change the order back after a Strike pays for it.
+- **Every creature earns its place.** Without its effect (in the model, all at level 2; 108 minutes with all six): Fox 120, Hare 120, Whale 165, Owl 228,
+  Moth 312, Beetle 348.
+
+**One wide swing for the Beetle.** A crossing takes one full width, but the Beetle and the Whale used to work across the whole of a wide swing, and width compounds
+through five wheels. Switching the Pendulum to Long whenever the Beetle was next (`--wide beetle`) beat every even pace. Now what they add goes by the
+usual width of the player's swings (`march.wide`). Seed 1:
+
+| | before: VII | VIII | now: VII | VIII |
+|---|---|---|---|---|
+| Short / Medium / Long throughout | 575.1 / 575.5 / 592.9 | 759.3 / 734.6 / 753.0 | the same | the same |
+| Short, Long for the Beetle | 515.1 | 624.1 | 575.1 | 729.2 |
+| Short, Long for the Beetle and the Owl | | | 570.6 | 720.2 |
+| Short, Long for the Whale | 591.6 | 762.2 | 595.6 | 796.2 |
+
+Letting a creature work on one width only was tried first: it closed the trick too (811.8), but Medium then struck VIII at 851.7 and Long at 1008.1.
+
+### The six pairs of Complications
+
+| mounted from Hour V on | V | VI | VII | VIII | from Hour IV |
+|---|---|---|---|---|---|
+| Fusee + Tourbillon | 296.9 | 421.0 | 575.1 | 759.3 | 577 |
+| Fusee + Moonphase | 296.9 | 421.0 | 575.1 | 783.3 | 601 |
+| Fusee + Repeater | 296.9 | 429.0 | 595.1 | 791.3 | 609 |
+| Tourbillon + Moonphase | 300.9 | 441.0 | 613.1 | 815.3 | 633 |
+| Tourbillon + Repeater | 300.9 | 448.0 | 632.2 | 852.3 | 670 |
+| Repeater + Moonphase | 304.9 | 449.0 | 633.2 | 865.4 | 683 |
+
+The best pair is 4% ahead of the next, 10% ahead of the average of the other five and 16% ahead of the last. The three with the Fusee lead: its width
+counts in all five wheels. (The first one named sits in the only slot until Hour V.)
+
+**The swapper** who changes both slots two seconds before every swing (Tourbillon + Repeater for the climb, Fusee + Moonphase for the swing) strikes at 290.9 /
+403.0 / 567.1 / 775.3: ahead until Hour VII, 16 minutes behind the best fixed pair at the end, probably because the upgrades are spread over four. One who tries another
+pair every 10 minutes: 300.9 / 437.0 / 633.2 / 877.4.
+
+### The Ninth Gear
+
+It opens at level 1 and is at 3 within minutes, 5 after a quarter of an hour, 6 after half an hour and 7 after two hours and a half. Height of the climbs with
+it and without (`NINTH_POW` 0), seed 1, Short: 957 against 918 after half an hour, 977 against 927 at Hour VIII. **That is about 40 zeros in the first half
+hour, twice the 20 planned**, and 50 by Hour VIII, as planned. Turns count by their zeros, so a slower gear would only lower both. Without it Hour VIII comes at 795.3.
+
+A player who buys no Workshop level climbs 70 to 100 zeros lower and is still at level 1 when Hour VIII strikes: the second costs 1e892.
+
+### A save parked at Hour IV
+
+24 hours with the wheels still growing (`--set TOWER.HOURS_BUILT=4 --park`): 2.5e21 Strokes, 5e7 times the mark of Hour V. It strikes V at once for 4,825 Chimes (x4,
+where the overshoot uncapped would be x84), then needs 119 minutes for VI, against 124 for a player who came the usual way. Nothing is skipped.
+
+### A night away (`AWAY_FULL_SECS`, `AWAY_SWINGS`)
+
+The catch-up plays 8 hours in 1200 steps of 24 s, and the swings it made went by the step: 5 for the climbs of Hours I to IV, about 400 (live: 480) for a
+player with the Workshop bought, whose climb reaches the limit in one step. So a night was nothing for one and all but the full rate for the other. Now it is 123
+swings on Short for both: five minutes at the live rate, then a quarter. Seed 1, 8 h away, minutes left to the Strike after coming back and spending the Sparks:
+
+| climbing to | left 30 min after the last Strike | left later |
+|---|---|---|
+| Hour V | 0 | 0 (90 min) |
+| Hour VI | 0 | 0 (90 min) |
+| Hour VII | 7 | 0 (90 min) |
+| Hour VIII | 19 | 0 (120 min) |
+
+**So a night away is worth about one Hour, and never more than one**, because only the player strikes. Live, those four take 2 to 3 hours each. No other pacing number here counts time away.
+
+### Deeper Dreams
+
+Tourbillon + Repeater; One Hand and Waking by hand, the others on the automation plus the Workshop. Minutes for each from the Strike of Hour VIII:
+
+| | goal | in the Menagerie's order, seed 1 / 2 | acting every 5 s by hand, seed 1 / 2 | alone and first, seed 1 |
+|---|---|---|---|---|
+| One Hand | 1e545 | 3.7 / 5.0 | 8.8 / 13.7 | 3.7 |
+| Silence | 1e447 | 6.1 / 8.0 | 1.6 / 1.2 | 7.3 |
+| Stillness | 1e723 | 2.6 / 5.8 | 1.1 / 1.6 | 10.2 |
+| the Small | 1e513 | 2.9 / 6.4 | 2.3 / 1.8 | 10.7 |
+| Fog | 1e657 | 11.8 / 13.2 | 3.4 / 11.9 | 18.1 |
+| Lead | 1e995 | 23.2 / 15.3 | 14.5 / 15.3 | 26.6 |
+| Rust | 1e624 | 12.4 / 22.1 | 20.3 / 16.1 | 32.6 |
+| Waking | 1e508 | 21.3 / 3.8 | 27.5 / 20.4 | not in 3 h (1e472) |
+| all eight | | 84 / 80 | 80 / 82 | |
+
+- A climb gets within a few zeros of its limit in a minute and then creeps, so one zero can be ten minutes. The times are good to a factor of two or three;
+  `test-balance.js` holds them between one minute and one hour, not to 10%.
+- **Waking is out of reach until others are cleared**, Rust above all (4% more zeros). Every other Dream can be the first. No order gets stuck: a bot that leaves a
+  Dream after 30 minutes and comes back clears all eight in 83 minutes with One Hand next to last, 97 in a mixed order, 118 backwards. Dreams taken after Rust or Lead
+  can fall in half a minute.
+- **Two players do get stuck.** With Fusee + Moonphase left mounted, five of the eight were not cleared in 8 h (Fusee + Tourbillon: all in 60 minutes). One who never buys a Workshop level clears One Hand and none
+  of the others in 8 h. The prompt of a deeper Dream now says that Complications can be swapped inside and that Workshop levels count.
+
+### Misses and caveats
+
+- The Ninth Gear gives twice the planned zeros in its first half hour.
+- The default order is 33% behind to Hour VIII (aim: at most 30), and waits up to 25 minutes for a purchase.
+- Waking needs other deeper Dreams first.
+- Without the Workshop the Ninth Gear stays at level 1 all through its own Hour.
+- Players who skip the Workshop, upgrades or Peals wait 23 to 71 minutes for a purchase at worst.
+- One Hand and Waking were played by a bot that acts every second or every five. No person has played them.
+
+### In CI
+
+`test-balance.js` now takes two games on to Hour VIII and through the deeper Dreams: about 270 s on 5 cores here, the same numbers on Node 20 and 22. The 20
+minutes in CI stay. New rules: no wait over 20 minutes for a purchase past Hour IV, no deeper Dream under a minute or over an hour.
+
+### Commands
+
+`node tools/bot.js --load hour4.json --seed 1 --past 182.7 --until hour8 --max-hours 16 --line --quiet --len short [--comp fusee,repeater] [--march default]
+[--wide beetle] [--no-up] [--no-train] [--no-peal] [--no-workshop] [--swing-swap] [--curve 5]`, about two minutes each; the deeper Dreams: `--load hour8.json --until deep [--deep d3,d2]`.

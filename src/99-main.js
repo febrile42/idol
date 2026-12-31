@@ -52,7 +52,10 @@
     stage.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     window.addEventListener('blur', function () { ptrHold = false; keyHold = false; syncHold(); });
 
-    var TAB_KEYS = ['mech', 'workshop', 'automaton', 'menagerie', 'more'];
+    /* number keys follow the tab bar, left to right: the Clocktower takes 5 once it is there */
+    function tabKeys() {
+      return ['mech', 'workshop', 'automaton', 'menagerie'].concat(I.tower && s && I.tower.open(s) ? ['tower'] : [], ['more']);
+    }
     function typing(t) {
       return t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
     }
@@ -65,8 +68,9 @@
         if (!e.repeat) { keyHold = true; syncHold(); }
         return;
       }
-      if (e.key >= '1' && e.key <= '5' && !modalOpen()) {
-        if (I.ui && I.ui.go) I.ui.go(TAB_KEYS[+e.key - 1]);
+      if (e.key >= '1' && e.key <= '6' && !modalOpen()) {
+        var to = tabKeys()[+e.key - 1];
+        if (to && I.ui && I.ui.go) I.ui.go(to);
       }
     });
     window.addEventListener('keyup', function (e) {
@@ -98,6 +102,7 @@
       if (!isZero(gained.ticks)) bits.push('+' + f(gained.ticks) + ' Ticks');
       if (sum.rewinds > 0) bits.push(plural(sum.rewinds, 'Rewind'));
       if (sum.overhauls > 0) bits.push(plural(sum.overhauls, 'Overhaul'));
+      if (sum.awakens > 0) bits.push(plural(sum.awakens, 'swing'));
       if (bits.length) I.emit('toast', { msg: 'Away ' + I.fmtTime(sum.secs) + ': ' + bits.join(' · ') });
       return;
     }
@@ -117,6 +122,7 @@
     var events = [];
     if (sum.rewinds > 0) events.push('<b>' + plural(sum.rewinds, 'Rewind') + '</b>');
     if (sum.overhauls > 0) events.push('<b>' + plural(sum.overhauls, 'Overhaul') + '</b>');
+    if (sum.awakens > 0) events.push('<b>' + plural(sum.awakens, 'swing') + ' of the tower</b>' + (isZero(sum.strokes) ? '' : ' (+' + esc(f(sum.strokes)) + ' Strokes)'));
     var hours = (bal().OFFLINE_HOURS || 8) + ((s && s._m && s._m.offlineHrs) || 0);
     var html = '<div class="away">' +
       '<div class="away-hero"><span class="away-clock">' + ic('ticks') + '</span>' +
@@ -124,7 +130,7 @@
       '<div class="away-sub">' + 'the mechanism ran on without you' + '</div></div>' +
       (sum.capped ? '<p class="away-note">The mainspring only holds enough tension for ' + hours + ' hours of unattended running, so the rest of your absence went unwound.</p>' : '') +
       (rows ? '<ul class="away-list">' + rows + '</ul>' : '<p class="away-note">Nothing new worth counting: what it earned is too small to show beside what you already hold.</p>') +
-      (events.length ? '<div class="away-events">While you were gone the mechanism performed ' + events.join(' and ') + '.</div>' : '') +
+      (events.length ? '<div class="away-events">While you were gone the mechanism performed ' + events.join(', ').replace(/, ([^,]*)$/, ' and $1') + '.</div>' : '') +
       '</div>';
     I.ui.modal({
       title: 'While you were away',
@@ -217,7 +223,7 @@
 
     var ms = Math.min(realDt * 1000, 250);
     /* behind an opaque cinematic the gear canvas cannot be seen: keep stepping the sim, skip its drawing */
-    var hidden = !!(I.fx && I.fx.cinematicOpaque && I.fx.cinematicOpaque());
+    var hidden = !!(I.fx && I.fx.cinematicOpaque && I.fx.cinematicOpaque()) || !!(I.view && I.view.train === 'tower');   // the Clocktower tab has the stage
     if (I.render && I.render.draw && !hidden) guard('render', function () { I.render.draw(s, I.view, t, ms); });
     if (I.fx && I.fx.frame) guard('fx', function () { I.fx.frame(t, ms); });
     if (I.audio && I.audio.frame) guard('audio', function () { I.audio.frame(s, ms); });

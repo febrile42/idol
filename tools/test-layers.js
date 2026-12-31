@@ -35,9 +35,9 @@ function events(names, fn) {
   return log;
 }
 const SPINE = B.PARTS.findIndex(p => p.id === 'spine') + 1;
-/* tests name a Vertebra by its original threshold (1, 2, 3 ... 100); the tuned thresholds live in BAL */
+/* tests name a Vertebra by its original threshold (1, 2, 3 ... 100), whose place is its `was`; the marks and their order live in BAL */
 const VERT_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 18, 20, 25, 30, 35, 40, 50, 60, 70, 80, 90, 100];
-function vertAt(slot) { const k = VERT_SLOTS.indexOf(slot); if (k < 0) throw new Error('no Vertebra slot ' + slot); return B.VERTEBRAE[k].atE; }
+function vertAt(slot) { const k = VERT_SLOTS.indexOf(slot); if (k < 0) throw new Error('no Vertebra slot ' + slot); return B.VERTEBRAE.find(v => v.was === k + 1).atE; }
 function vert(s, slot) { s.built = Math.max(s.built, SPINE); s.tot.blueprintsAw = BN.pow10(vertAt(slot)); I.dirty(s); }
 function fitGears(s) { s.autoOwn.gears = s.autoOwn.gears.map(() => true); I.dirty(s); }
 function fitGlobals(s) { for (const id in s.autoOwn.globals) s.autoOwn.globals[id] = true; I.dirty(s); }
@@ -163,18 +163,20 @@ section('Rewind resets exactly what the contract says');
 section('Rewind keeps, forced through the mods that own them');
 {
   // keepGlobals (Vertebra 4) + startGears 2 (Vertebra 2)
-  let s = fresh(); dirty(s); vert(s, 4); s.tot.ticksRewind = BN.from(1e10); I.dirty(s);
+  let s = fresh(); dirty(s); vert(s, 2); s.trains.main.forEach(g => { g.lvl = 0; }); s.tot.ticksRewind = BN.from(1e10); I.dirty(s);  // no levels, so keepLvl adds nothing
   I.act(s, { k: 'rewind' });
   ok(s.globals.bell === 3 && s.globals.ratchet === 2 && s.globals.oil === 4 && s.globals.esc === 1, 'keepGlobals keeps every global');
-  eq(JSON.stringify(levels(s)), JSON.stringify([10, 10, 0, 0, 0, 0, 0, 0]), 'startGears 2: first two gears at level 10, the rest empty');
+  const sg = I.mods(s).startGears;
+  eq(sg, 2, 'set-up: startGears 2, and keepGlobals with it');
+  eq(JSON.stringify(levels(s)), JSON.stringify([0, 1, 2, 3, 4, 5, 6, 7].map(i => i < sg ? 10 : 0)), 'startGears: that many gears at level 10, the rest empty');
   ok(s.trains.main[2].temper === 0, 'temper not kept without keepTemper');
 
   // keepTemper (Vertebra 7): metal stays, levels do not
-  s = fresh(); dirty(s); vert(s, 7); s.trains.main[6].temper = 1; s.tot.ticksRewind = BN.from(1e10); I.dirty(s);
+  s = fresh(); dirty(s); vert(s, 7); s.trains.main[6].temper = 1; const gl = s.trains.main[6].lvl; s.tot.ticksRewind = BN.from(1e10); I.dirty(s);
   I.act(s, { k: 'rewind' });
   eq(s.trains.main[2].temper, 2, 'keepTemper keeps Tempered metal');
   eq(s.trains.main[6].temper, 1, 'on every gear');
-  eq(s.trains.main[6].lvl, 0, 'but not the gear level');
+  eq(s.trains.main[6].lvl, Math.min(gl, I.mods(s).keepLvl), 'the gear level only as far as keepLvl');
   ok(s.trains.main[3].mult.eq(1) && s.trains.main[3].teeth.isZero(), 'mult and teeth still reset');
 
   // keepLvl 10 (Vertebra 8): min(lvl, 10)
@@ -375,9 +377,9 @@ section('Overhaul gain and reset');
 
   // Vertebra events: an Overhaul whose Blueprint gain carries blueprintsAw across a threshold
   const E1 = B.VERTEBRAE[0].atE, E2 = B.VERTEBRAE[1].atE, E9 = B.VERTEBRAE[8].atE;
-  const v = fresh(); v.built = SPINE; v.tot.ticksOverhaul = BN.pow10(40); I.dirty(v);
+  const v = fresh(); v.built = SPINE; v.tot.ticksOverhaul = BN.pow10(B.OVERHAUL_AT_E + B.BP_DIV * 7); I.dirty(v);
   const g1 = L.bpGain(v);
-  const setNear = e => { v.tot.blueprintsAw = BN.pow10(e).sub(1).sub(g1.mul(0.5)); v.tot.ticksOverhaul = BN.pow10(40); I.dirty(v); };
+  const setNear = e => { v.tot.blueprintsAw = BN.pow10(e).sub(1).sub(g1.mul(0.5)); v.tot.ticksOverhaul = BN.pow10(B.OVERHAUL_AT_E + B.BP_DIV * 7); I.dirty(v); };
   ok(g1.gt(0) && BN.pow10(E1).sub(1).lt(g1.mul(1e6)), 'set-up: the Overhaul pays a usable Blueprint gain');
   v.tot.blueprintsAw = BN.ZERO; setNear(E1);
   let vlog = events(['vertebra'], () => I.act(v, { k: 'overhaul' }));
@@ -397,7 +399,7 @@ section('Overhaul gain and reset');
   ok(events(['vertebra'], () => I.act(nb, { k: 'overhaul' })).length === 0, 'no vertebra events before the Spine is built');
 
   // one large Overhaul lights several Vertebrae at once: one event per Vertebra crossed
-  const big = fresh(); big.built = SPINE; big.tot.ticksOverhaul = BN.pow10(B.OVERHAUL_AT_E + B.BP_DIV * 4); I.dirty(big);
+  const big = fresh(); big.built = SPINE; big.tot.ticksOverhaul = BN.pow10(B.OVERHAUL_AT_E + B.BP_DIV * 9.5); I.dirty(big);
   const gb = L.bpGain(big), eb = gb.l1p();
   const crossed = B.VERTEBRAE.map((x, k) => k).filter(k => B.VERTEBRAE[k].atE <= eb);
   ok(crossed.length >= 2, 'set-up: one large Overhaul crosses several Vertebrae (' + crossed.length + ')');
@@ -415,9 +417,15 @@ section('Overhaul gain and reset');
   eq(sp.counts.overhauls, 200, 'spam: the Overhaul counter reads 200');
   nearBN(sp.tot.blueprintsAw, 200, 1e-9, 'spam: blueprintsAw is the 200 Blueprints earned');
   const impl = B.VERTEBRAE.filter(x => x.atE <= Math.log10(201)).length;
-  ok(impl < B.VERTEBRAE.length && impl > 0, 'set-up: log10(201) lights some but not all Vertebrae (' + impl + ')');
+  eq(impl, 0, 'set-up: 200 Blueprints are far below the first mark');
   eq(B.VERTEBRAE.filter(x => x.atE <= sp.tot.blueprintsAw.l1p()).length, impl, 'spam: lit count follows log10(1 + 200), not the 200 Overhauls');
-  ok(I.mods(sp).autoGears === 1 && I.mods(sp).startGears === 2 && !(I.mods(sp).autoGlobals === 1 && I.mods(sp).startGears > 2), 'spam: the mods light exactly the Vertebrae the Blueprints justify (autoGears, 2 start gears, not the rest)');
+  ok(!I.mods(sp).autoGears && !I.mods(sp).startGears, 'spam: 200 tiny Overhauls light nothing');
+  /* one at a time, and never a step backwards */
+  const cost = Math.log10(B.PARTS[SPINE - 1].cost);
+  eq(B.VERTEBRAE.filter(x => x.atE <= cost).length, 1, 'exactly one Vertebra lights with the Spine');
+  ok(B.VERTEBRAE.every((x, k) => !k || x.at >= B.VERTEBRAE[k - 1].at * 1.15), 'every later mark is at least 15% past the one before');
+  ['startGears', 'keepLvl'].forEach(key => { const l = B.VERTEBRAE.filter(x => x.eff[0][0] === key).map(x => x.eff[0][1]()); ok(l.every((x, k) => !k || x > l[k - 1]), key + ' only ever grows: ' + l); });
+  ok(B.VERTEBRAE.findIndex(x => x.eff[0][0] === 'keepTemper') > B.VERTEBRAE.findIndex(x => x.eff[0][0] === 'keepLvl'), 'kept levels come before kept metal, which alone stalls a run');
 
   // refused below threshold
   const r = fresh(); r.tot.ticksOverhaul = BN.pow10(39); I.dirty(r);
@@ -677,6 +685,25 @@ section('automation: bulk, instant, body');
   run(s, 3);
   eq(builds, 0, 'auto.parts.on = false');
   delete I.actions.build; delete I.cans.build;
+
+  // Chambers (the Beetle): the cheapest next level first, by its own switch, with this file's stub of the action
+  const had = { act: I.actions.chamber, can: I.cans.chamber, cost: I.costs.chamber };
+  const price = (st, i) => BN.from(B.CHAMBERS[i].base).mul(BN.pow10(st.chambers[i] * Math.log10(B.CHAMBERS[i].growth)));
+  I.costs.chamber = (st, a) => ({ res: 'pulse', amt: price(st, a.i) });
+  I.cans.chamber = (st, a) => !st._sealed && st.res.pulse.gte(price(st, a.i));
+  I.actions.chamber = (st, a) => { if (!I.cans.chamber(st, a)) return false; st.res.pulse = st.res.pulse.sub(price(st, a.i)); st.chambers[a.i]++; return true; };
+  s = fresh(); s.built = 1; setRes(s, 'pulse', 1e9); I.dirty(s); run(s, 3);
+  ok(s.chambers.every(n => n === 0), 'no Beetle: Chambers are bought by hand');
+  s.creatures.beetle = true; s.auto.chambers.on = false; I.dirty(s); run(s, 3);
+  ok(s.chambers.every(n => n === 0), 'auto.chambers.on = false');
+  s.auto.chambers.on = true; s._sealed = true; run(s, 3);
+  ok(s.chambers.every(n => n === 0), 'sealed Chambers: nothing bought, nothing thrown');
+  s._sealed = false; run(s, 3);
+  ok(s.chambers.every(n => n > 0), 'the Beetle buys every Chamber ' + s.chambers);
+  { const next = s.chambers.map((n, i) => price(s, i)), low = next.reduce((a, b) => a.lt(b) ? a : b);
+    ok(low.gt(s.res.pulse), 'until the cheapest next level is out of reach');
+    ok(s.chambers.every((n, i) => BN.from(B.CHAMBERS[i].base).mul(BN.pow10((n - 1) * Math.log10(B.CHAMBERS[i].growth))).lte(low.mul(1.000001))), 'and never a dear level before a cheap one'); }
+  for (const k of ['act', 'can', 'cost']) { const t = { act: I.actions, can: I.cans, cost: I.costs }[k]; if (had[k]) t.chamber = had[k]; else delete t.chamber; }
 }
 
 section('automation: Rewind / Overhaul');
@@ -1691,13 +1718,14 @@ section('a gear\'s unlock through real resets (v0.3 sticky unlock)');
   ok(s.trains.main[2].temper === 0 && !I.sim.unlocked(s, 'main', 3) && /^Needs Third Wheel at level 10$/.test(I.info(s, gi(3)).locked), 'a Rewind without keepTemper relocks it: "' + I.info(s, gi(3)).locked + '"');
   s = tempered(); L.reset(s, 'overhaul');
   ok(!I.sim.unlocked(s, 'main', 3), 'an Overhaul relocks it as well');
-  // keepTemper (the Vertebra): the Temper survives a real Rewind, the level does not -> a level-0 Tempered gear opens nothing
+  // keepTemper alone (as in a save where only its Vertebra gives it): the Temper survives a Rewind, the level need not -> a level-0 Tempered gear opens nothing
   const kt = B.VERTEBRAE.find(v => v.eff.some(e => e[0] === 'keepTemper'));
   s = fresh(); s.built = 6; s.tot.blueprintsAw = BN.pow10(kt.atE); I.dirty(s);
-  ok(I.mods(s).keepTemper === 1 && I.mods(s).keepLvl === 0, 'set-up: the keepTemper Vertebra is in, no keepLvl yet');
+  ok(I.mods(s).keepTemper === 1 && I.mods(s).keepLvl > 0, 'set-up: the keepTemper Vertebra is in, with some keepLvl');
   const g5 = s.trains.main[5]; g5.temper = 2; g5.lvl = I.sim.cap(s, 5); I.dirty(s);
   L.reset(s, 'rewind');
-  ok(s.trains.main[5].temper === 2 && s.trains.main[5].lvl === 0, 'a real keepTemper Rewind keeps the Temper tier and drops the level');
+  ok(s.trains.main[5].temper === 2 && s.trains.main[5].lvl === Math.min(I.sim.cap(s, 5), I.mods(s).keepLvl), 'a real keepTemper Rewind keeps the Temper tier, and the level only as far as keepLvl');
+  s.trains.main[5].lvl = 0; I.dirty(s);
   ok(!I.sim.unlocked(s, 'main', 6) && I.info(s, gi(6)).locked !== null, 'a level-0 gear whose Temper survived does not open its successor');
   s.trains.main[5].lvl = 1; I.dirty(s);
   ok(!I.sim.unlocked(s, 'main', 6) && /^Needs Barrel Wheel at level 10$|^Needs .* at level 10$/.test(I.info(s, gi(6)).locked || ''), 'owned again at level 1 with the kept Temper: its successor waits for level ' + B.UNLOCK_LVL + ', as the teaser says: "' + I.info(s, gi(6)).locked + '"');
@@ -1866,6 +1894,31 @@ section('auto-Overhaul never stalls while saving for a part (the shipped rule ag
 }
 
 /* ====================================================================== */
+section('once Lucid and whole, auto-Overhaul measures against the climb, and full Lungs are left alone');
+{
+  const s = I.newState(0); s.pawl = true; s.built = B.PARTS.length; s.res.reach = BN.from('1e12'); s.counts.overhauls = 3; s.creatures.moth = true;
+  I.act(s, { k: 'setAuto', key: 'overhaul', patch: { on: true, mode: 'goal' } });
+  s.tot.ticksOverhaul = BN.pow10(B.OVERHAUL_AT_E + 30); s.time.overhaul = 5; I.dirty(s);
+  const L = I.layers, gain = L.bpGain(s); ok(gain.gt(100), 'a payout to measure');
+  s.res.blueprints = BN.ZERO; s._bpAw = gain;                         // earned as much already, and the Moth spent it all
+  ok(L.ohRule(s).due, 'before Lucid an empty purse is reason enough, as it was');
+  s.lucid = true; I.dirty(s); ok(!L.ohRule(s).due && L.ohRule(s).conds[1].needs.eq(gain.mul(B.AUTO_OH_DOUBLE)), 'Lucid: it wants twice what the climb earned');
+  s.res.blueprints = gain.mul(9); ok(L.ohBase(s).eq(gain.mul(9)), 'or twice what is held, if that is more');
+  s.res.blueprints = BN.ZERO; s.built = 6; ok(L.ohRule(s).conds[1].met, 'while a part is unbuilt the purse counts');
+  s.built = B.PARTS.length; s._bpAw = null; I.dirty(s); ok(L.ohRule(s).due, 'a climb that earned nothing yet fires at once');
+  const got = L.bpGain(s); I.act(s, { k: 'overhaul' }); ok(s._bpAw && s._bpAw.eq(got), 'an Overhaul adds its payout to the climb');
+  L.reset(s, 'awaken', { noGain: true }); ok(!s._bpAw, 'and a new climb starts from nothing');
+
+  const m = I.newState(0); m.pawl = true; m.creatures.moth = true; m.built = 3; m.counts.overhauls = 3; ['heart', 'lungs', 'larm'].forEach(t => { m.trains[t][0].lvl = 1; });
+  m.auto.trains.reserve = false; m.trains.lungs[0].mult = BN.pow10(40); I.dirty(m);
+  const lv = t => m.trains[t].reduce((a, g) => a + g.lvl, 0), l0 = lv('lungs'), h0 = lv('heart');
+  eq(I.body.warpSustain(m), B.WARP_MAX, 'Lungs that sustain the fastest warp'); ok(L.mothFull(m, 'lungs') && !L.mothFull(m, 'heart'), 'are full, and only they can be');
+  I.sim.addRes(m, 'blueprints', BN.from(1e6)); for (let k = 0; k < 100; k++) I.sim.step(m, 0.05);
+  eq(lv('lungs'), l0, 'the Moth leaves them alone'); ok(lv('heart') > h0, 'and feeds the rest');
+  m.trains.lungs[0].mult = BN.ONE; I.dirty(m); I.sim.addRes(m, 'blueprints', BN.from(1e6)); for (let k = 0; k < 100; k++) I.sim.step(m, 0.05);
+  ok(lv('lungs') > l0, 'Lungs short of it are fed again');
+}
+
 section('ohRule opts.asIf, ohRule conds, L.bpOutlook');
 {
   const reachBpPow = B.REACH_BP_POW; B.REACH_BP_POW = 0;

@@ -21,6 +21,7 @@ numbers later; your code must keep working when they change.
 | `src/05-layers.js` | layers | Rewind/Overhaul/Awaken resets + gains, Workshop, automation |
 | `src/06-body.js` | body | parts, Chambers, Steam/warp, Mind |
 | `src/07-endgame.js` | endgame | Journeys, Dreams, Menagerie, Lucid, Golden Cog + buffs |
+| `src/08-tower.js` | core | the Clocktower (layer 4), `I.tower`; design in `CLOCKTOWER.md`, build notes in section 6 "The Clocktower" |
 | `src/10-save.js` | save | save/load/export/import/hard reset/offline |
 | `src/11-audio.js` | audio | WebAudio synth + haptics |
 | `src/20-render.js` | render | gear canvas renderer |
@@ -77,10 +78,10 @@ All resource values are BN. Plain JSON-able apart from BN (serialised via `toJSO
   v: 2,                                              // save version; 1 -> 2 is migrated on load (section 6, Save API)
   time: { created, lastSave, lastSeen,            // ms epoch
           played, rewind, overhaul, awaken },     // seconds of game time: total, since last reset of each tier
-  res:  { ticks, cogs, blueprints, sparks, pulse, steam, grip, reach, miles, thought },
+  res:  { ticks, cogs, blueprints, sparks, pulse, steam, grip, reach, miles, thought, chimes },
   tot:  { ticks,            // all-time Ticks earned
           ticksRewind, ticksOverhaul, ticksAwaken,   // earned since the last reset of that tier
-          cogs, blueprints, sparks, steam },          // all-time earned
+          cogs, blueprints, sparks, steam, chimes },  // all-time earned
   pawl: false,
   trains: { main: [gear x8], heart: [x4], lungs: [x5], larm: [x4], rarm: [x4], legs: [x6], head: [x6] },
      // gear = { lvl: 0, teeth: BN, mult: BN(1), revs: BN, phase: 0..1, temper: 0, star: 0 }   (main[0].lvl starts at 1)
@@ -97,9 +98,19 @@ All resource values are BN. Plain JSON-able apart from BN (serialised via `toJSO
   warp: { on: false, factor: 2, best: 0 },          // best: the fastest warp the Lungs have sustained this Awakening (-1: read silently on the next live step); every Awaken-tier reset zeroes it
   mind: { /* id: true */ },
   journeys: { done: {}, active: null },
-  dreams:   { done: {}, active: null, aw: 0 },     // aw: Dreams cleared since the last REAL Awaken (a Dream's entry or exit keeps it)
+  dreams:   { done: {}, active: null, aw: 0, deep: {}, deeper: false },     // deep: cleared a second time (Hour VIII); deeper: the one underway is the deeper one; aw: Dreams cleared since the last REAL Awaken (a Dream's entry or exit keeps it)
   creatures: { /* id: true */ },
   lucid: false,
+  tower: { hour: 0,                                 // Hours struck, 0..BAL.TOWER.HOURS_BUILT
+           strokes: BN, swings: 0, swingsTotal: 0,  // Strokes and swings since the last Strike; swings ever
+           wide: 0, moon: 0,                        // width of the swings since the last quarter; the Moonphase's place, 0..MOON_SWINGS
+           wheels: [{ lvl: 0, mult: BN(1) } x5],
+           pend: { on: false, len: 'short', bestE: 0, bestT: 0, run: 0 },   // bestE/bestT: last full order climbed and time.awaken then (stall clock); run: secs the last automatic swing took
+           comps: { tourbillon|fusee|repeater|moonphase: { own: false, wear: 0 } }, slots: [null, null, null],
+           lastE: 0,                                // log10 Ticks of the last real Awakening
+           peal: { active: null /* | [changeId] */, best: { <changeId>: 0 } },     // best: one record a change; a single number (older saves) is shared out
+           march: { order: [6 ids], gone: [], part: 0, on: null, last: null, push: 1, wide: 0, lvl: { <id>: 0 } },   // Hour VI; wide: how wide the swings usually are, 0 before the first
+           ninth: { lvl: 0, turns: BN, on: true } },   // Hour VII; no reset touches it; on: buys its own levels
   counts: { rewinds: 0, overhauls: 0, awakens: 0, golden: 0, overwinds: 0, tempers: 0 },
   auto: { gearOn: [true x8], globalOn: { bell: true, ratchet: true, oil: true, esc: true },   // the player's per-item switches; never reset
           gears: {on: true, t: 0}, globals: {on: true, t: 0}, temper: {on: true}, trains: {on: true, t: 0}, parts: {on: true},
@@ -117,7 +128,8 @@ All resource values are BN. Plain JSON-able apart from BN (serialised via `toJSO
            bpSpentPart: BN0,   // Blueprints spent on body-train gears since the last part was built; zeroed like bpBestPart
            ohLog: [],          // [[played secs, log10 payout]] of the last <= BAL.OH_LOG_MAX real Overhauls this Awakening (cleared by Awaken-tier resets)
            ohRuns: [] },       // the last <= BAL.AUTO_OH_RUNS run lengths (secs) at which auto-Overhaul fired (never reset)
-  settings: { sound: true, volume: 0.7, haptics: true, notation: 'suffix', reducedMotion: false },
+  settings: { sound: true, volume: 0.7, haptics: true, notation: 'suffix', reducedMotion: false,
+              skipBuilds: false },                        // no scene or fanfare for a built part; obeyed once the Clocktower is open (I.tower.skipBuilds)
   seen: { /* string flags for one-time UI, e.g. tutorial steps */ },
   dev: { speed: 1 }
 }
@@ -138,8 +150,9 @@ Fold order (each `eff` is `[key, fn(n, s)]`, each `rules` entry is `[key, value]
 3. `BAL.CHAMBERS[i]` at `s.chambers[i]` (n > 0, needs `s.built >= 1`) — skipped when `noChambers`.
 4. `BAL.MIND` nodes owned (needs `s.built >= 7`).
 5. `BAL.VERTEBRAE` with `atE <= log10(1 + tot.blueprintsAw)`: Blueprints earned in this Awakening, not the number of
-   Overhauls (which could be spammed). Needs `s.built >= 6`. `atOh` is the pre-v0.3.2 Overhaul threshold, used only to
-   migrate old saves so nobody loses a Vertebra.
+   Overhauls (which could be spammed). Needs `s.built >= 6`. The marks (`at`) are fixed: nothing in the state moves them. They ascend,
+   and only the first is within what the Spine costs. `was` is the place before v0.5.0. `atOh` (Overhauls, before v0.3.2) and
+   `BAL.VERTEBRAE_WAS` (the marks before v0.5.0) only migrate old saves, so nobody loses a Vertebra; `s.vertV` 2 says it is done.
 6. `BAL.JOURNEYS` in `s.journeys.done` — skipped when `noJourneyRewards`.
 7. `BAL.DREAMS` in `s.dreams.done`: its eff, plus `sparks x BAL.DREAM_SPARK_MULT` each.
 8. `BAL.CREATURES` owned — skipped when `noMenagerie`.
@@ -147,6 +160,10 @@ Fold order (each `eff` is `[key, fn(n, s)]`, each `rules` entry is `[key, value]
    `teeth x (1 + log10(1 + Grip))^GRIP_TEETH_POW`; `reachBlueprints` (Right Arm built): `blueprints x (1 + log10(1 + Reach))^REACH_BP_POW`;
    `milesMomentum` (Legs built): `speed x (1 + log10(1 + Miles))^MILES_SPEED_POW`. `gripSpeed` / `gripBulk` and the four Reach thresholds are unchanged.
 10. `BAL.BUFFS` listed in `s.buffs` with `t > 0` and an `eff`.
+11. The Clocktower, once Lucid (`I.tower.effects(s)`): `tickPow x (1 + TOWER.HOUR_POW * Hours struck)`, `TOWER.PEND_EFF` from Hour I, then each mounted Complication's `eff` with n = its
+   strength (0.6 to 1, more with upgrades and the deeper Fog), the creature next to cross (its mod x `1 + amt`), the Ninth Gear's `speed`, and the `deep.eff` of each deeper Dream
+   cleared. `T.swing` and its preview then ease the Beetle and the Whale on a swing wider than usual (`eased`, 08). A Peal's changes are `rules` and fold in step 1 beside the Dream's; `keepMods` (05) leaves them out like a Dream's,
+   so no Peal can wipe what the Menagerie keeps.
 Finally, when `M.noAuto`, every `auto*` flag is forced to 0.
 
 ## 5. The cascade engine (core) — one engine for every train
@@ -265,6 +282,14 @@ Each module registers handlers: `I.actions[k] = fn(s, a)`, `I.costs[k]`, `I.cans
 | `leave` | | endgame | abandon the active Journey/Dream (forces the reset) |
 | `creature` | `id` | endgame | buy a Menagerie creature with Sparks |
 | `golden` | | endgame | tap the Golden Cog on screen |
+| `towerWheel` | `i, n` (1, 10, 'max'; default `s.buyMode`) | tower | buy tower wheel levels with Sparks; a count is all or nothing |
+| `strike` | | tower | strike the Hour: takes held Sparks, wheels, Strokes; pays Chimes |
+| `compUp` | `id` | tower | one level of an owned Complication, for Chimes, up to `COMP_UP_MAX`; kept for good (`tower.comps[id].lvl`) |
+| `compBuy` / `compMount` | `id` / `id, slot?` | tower | buy a Complication for good / mount it (free). `id: null` empties the slot; no slot: the first empty one; a mounted one moves and the one in its new slot takes the old |
+| `pendSet` | `on?, len?` | tower | the Pendulum. Switching it on also switches `auto.rewind` and `auto.overhaul` on |
+| `marchMove` / `marchUp` | `id, to` (0..5) / `id` | tower | a creature's place in the Procession, free / one level of its training, for Chimes |
+| `ninth` / `ninthSet` | / `on` | tower | one level of the Ninth Gear, for Ticks held / whether it buys them itself |
+| `pealStart` / `pealEnd` | `changes: [id]` / | tower | start a Peal / ring out (both wipe like a Dream's entry and exit) |
 
 `I.econ.pct(s, a)` (core) -> Number: the fraction by which **Ticks per second** (`rate('main')`) rises the
 instant after action `a`, e.g. 0.124. Generic implementation: `I.util.clone(s)`, `I.act(clone, a)` with
@@ -322,7 +347,7 @@ Awaken strikes before the Lucid Ticks term, closed form (`floor(prod over cleare
 counts the Dream underway as cleared); outside a challenge it equals `floor(I.mods(s).sparks)`;
 `I.layers.canRewind(s)`, `canOverhaul(s)`, `canAwaken(s)`; `I.layers.reset(s, tier, opts)` with tier
 `'rewind'|'overhaul'|'awaken'` and `opts.noGain` for challenge starts/exits; `I.layers.workshopCost(s, id)` (either list).
-**Goal strip**: `I.layers.nextGoal(s)` is the strip's only source; it returns null (before the Pawl, in a Journey, once Lucid with the body complete) or
+**Goal strip**: `I.layers.nextGoal(s)` is the strip's only source; it returns null (before the Pawl, or in a Journey); once Lucid it is the Clocktower's goal (below); otherwise
 `{ kind: 'rewind'|'overhaul'|'part'|'awaken'|'dreams', name, v, sub, frac, ghost, notches, ready, to, res, have: BN, need: BN, gain: BN, log }`:
 `v` the figure line, `sub` one line of " · "-joined facts (any clause that would take it past `BAL.GOAL_SUB_MAX` characters is dropped), `frac` the bar 0..1
 and `ghost` (frac..1) the lighter bar, `notches` the bar is the part's log scale (marks at 1/3 and 2/3, each third x10), `ready`, `to` = the arguments for
@@ -384,13 +409,14 @@ Automation hook (05): every `AUTO_INTERVAL * M.autoInt` s (never faster than one
 auto-Overhaul (the rule below), auto-Rewind (by the player's `s.auto.rewind/overhaul` settings), auto-Temper (`M.autoTemper`), **gears** on
 main from the Heart outward (1 level per gear per pass, max when `M.autoBulk`) but only gears whose
 `autoGearActive(s, i)`; **globals** in `GLOBAL_ORDER`, only those with `autoGlobalActive(s, id)` (with `M.autoBulk` the budget is
-split across the *active* globals only); `M.autoTrains` buys body-train gears, only for trains whose `auto.trains.feed[id]` is not false, and, when `auto.trains.reserve` is on, only with Blueprints beyond the next part's cost (`L.mothFeeds`, `L.mothReserve`, `L.mothKept`, `L.mothBudget`); `M.autoParts` builds parts.
+split across the *active* globals only); `M.autoTrains` buys body-train gears, only for trains whose `auto.trains.feed[id]` is not false and never for Lungs that sustain `WARP_MAX` (`L.mothFull`), and, when `auto.trains.reserve` is on, only with Blueprints beyond the next part's cost (`L.mothFeeds`, `L.mothReserve`, `L.mothKept`, `L.mothBudget`); `M.autoParts` builds parts; `M.autoChambers` (switch `auto.chambers.on`) buys Chambers with Pulse, always the cheapest next level, until none fits.
 `s.auto.gears.on` / `s.auto.globals.on` are no longer master switches (their `t` still holds the timer). Under `M.noAuto`
 nothing auto-buys. Auto-Rewind/Overhaul never fire inside the first 0.5 s of a run, and never while an Overwind is active (they wait for it to end; `ohRule().state` is then `'overwind'`).
 
 **Auto-Overhaul** (`s.auto.overhaul`, needs `M.autoOverhaul`): `L.ohRule(s)` is the one source of the rule, for the engine and the Workshop's
 live readout. Modes: `'goal'` (default; due on any of (a) the payout finishes the next part: `built < PARTS.length`, `held < partCost` and
-`held + gain >= partCost`; (b) it pays twice the Blueprints held: `gain >= max(1, AUTO_OH_DOUBLE x held)`; (c) the pace has dropped: a best
+`held + gain >= partCost`; (b) it pays twice the Blueprints held: `gain >= max(1, AUTO_OH_DOUBLE x held)`, where, once Lucid with
+every part built (`L.ohEarned`), "held" is at least all Blueprints earned this Awakening (`L.ohBase`, runtime `s._bpAw`), because the Moth keeps the purse empty; (c) the pace has dropped: a best
 Blueprints/min is recorded (`bpPeak > 0`), the run is `AUTO_OH_PACE_MIN` s old and `bpRate < AUTO_OH_PACE_FRAC x bpPeak`), `'gain'` (as
 before: `gain >= max(1, value x held)`) and `'time'` (every `value` s, never under `AUTO_OH_TIME_MIN`). It never fires mid-Journey, in the first
 0.5 s, or below `1e40` Ticks this run, and now **holds at the limit in every mode** (`canAwaken && !lucid`: an unattended run pinned at 1.8e308 is
@@ -453,7 +479,7 @@ Steam and time warp (06):
   `frac = clamp(1 + (log10 rate - log10 drain) / log10 WARP_DRAIN_GROWTH)`), null at x10 or without Lungs. `I.body.reachStage(s)` -> 0..4.
   `addRes('steam')` clamps to the tank too (plus the step's pending burn) and adds only what fit to `tot.steam`.
 
-Endgame API (07): `I.challenge.active(s)` -> `{kind:'journey'|'dream', def}`|null;
+Endgame API (07): `I.challenge.active(s)` -> `{kind:'journey'|'dream', def, deep, goalE, reward}`|null (the goal of what is running is `goalE`, never `def.goalE`: a deeper Dream has its own);
 `I.challenge.unlocked(s, kind, id)`; `I.challenge.open(s, kind)` -> how many of that kind could be started right now; `I.challenge.progress(s)` -> 0..1 (log scale to goal).
 **Dream tiers**: `BAL.DREAMS` is in menu order (d3 One Hand, d2 Silence, d7 Stillness, d5 Small, d4 Fog, d6 Lead, d1 Rust, d8 Waking) and each has `needDone` (0, 0, 2, 2, 2, 2, 6, 6). After the
 `awakens >= 1` check ("Awaken once first"), `I.challenge.reason`/`I.info(dream).locked` is "Requires N Dreams cleared" while fewer than `needDone` Dreams are done. Locks apply only at the start:
@@ -476,7 +502,7 @@ Save API (10): `I.save.serialize(s)` -> string, `I.save.parse(str)` -> state (de
 `I.newState` so old saves gain new fields; BN revived), `I.save.store(s, nowMs)`, `I.save.load(nowMs)`
 -> state|null, `I.save.exportString(s)` (base64), `I.save.importString(str)` -> state (throws on junk),
 `I.save.wipe()`, `I.save.offline(s, nowMs)` -> summary `{secs, capped, before:{..}, gained:{ticks,
-cogs, ...}, rewinds, overhauls}` or null when away < 10 s: cap = `(OFFLINE_HOURS + M.offlineHrs)` h,
+cogs, ...}, rewinds, overhauls, awakens}` or null when away < 10 s: cap = `(OFFLINE_HOURS + M.offlineHrs)` h,
 runs `I.sim.advance(s, secs, OFFLINE_STEPS)` with `s._offline = true` (automation runs, golden does
 not). `time.lastSeen` is a high-water mark: a clock that steps backwards never lowers it (so stepping it forward
 again is not credited twice; nothing is credited until real time passes it), except that a mark more than 7 days
@@ -495,12 +521,33 @@ that was off becomes all-off per-item switches whether or not the Hand / Apprent
 Vertebra-granted auto-buyers). A save that has `autoOwn` is never migrated. The new fields are sanitised by
 the template merge: arrays keep length 8, unknown ids are dropped, non-booleans fall back to the default.
 
+**The stage** shows what `I.view.train` names: `'main'`, a body part's train, or `'tower'`, the clock on the canvas `#tower` over the undrawn gear canvas
+(`I.towerStage`, 23-towerstage.js: `paint`, `layout`, `hit`, `hourAt`). `ui.askAwaken()` opens the Awaken prompt from any tab.
+
+**The Clocktower** (08, `I.tower`; design and API in `CLOCKTOWER.md` 4-6, numbers in `BAL.TOWER`). What the code adds to that file:
+- `arc`: a swing's gains and Strokes are both multiplied by `T.arc(s) = min(time.awaken / ARC_SECS, ARC_MAX) x M.arc`. A Lucid player with
+  every creature can Awaken every 3 s, not every 80; without the arc the pace of the whole layer would be tapping speed.
+- The quarter's extra (QUARTER_MULT - 1) goes by the average width of its QUARTER_EVERY swings, and the Moonphase moves on by
+  `min(arc, 1)` a swing: no pattern of taps and one wide swing beats even swings by more than a few percent (test-tower.js).
+- `LENGTHS[].secs`: the Pendulum swings when the Awakening has lasted `secs` **and** is `past` orders over the limit (or has stalled).
+- `L.reset` calls `T.swing(s)` directly for a real Awaken, before the wipe. Never move this to an event listener: offline automation is muted.
+- `T.pendTry(s)` is the first thing in an automation pass, before auto-Overhaul and auto-Rewind spend the Ticks that make it due.
+- `I.can(awaken)` is false inside a Peal ("Ring out of your Peal first"): an Awaken there would wipe the score unread. Peal, Dream and
+  Journey exclude each other in `startState` (07), `pealStart` (08) and the save sanitiser (10).
+- `T.quiet(s)`: Lucid, with the Pendulum or auto-Overhaul on: a hundred Overhauls and thousands of Tempers a minute. 11-audio and 21-fx then
+  leave out the scenes and sounds of resets (`auto: true`), Tempers, unlocks and rebuilt parts the player did not make. Once Lucid the
+  Lungs' `warpNotch` sends no `toast`.
+- `T.pendulum(s).hands`: what a hands-off climb still lacks, as text, or null. `T.pealSize(ids)`: 0 when the list is not a valid Peal.
+  `T.pealRaises(s)`: ids whose record the live score beats. `T.pealBonus(s, live)`: `live` counts the Peal as if rung out now.
+- `nextGoal` once Lucid is `T.goal(s)`, `to: ['tower']`, or `['tower', 'wheel' | 'strike']` when there is something to act on (the panel's `go` scrolls to it), kind `'wheel'` | `'strike'` | `'peal'` | `'dream'` (inside one) | `'deeper'` (how many are cleared; to the Menagerie's Dreams) | `'built'` (the next Hour is not built: no number).
+- With the game closed the Pendulum swings at the live rate for `AWAY_FULL_SECS`, then at `AWAY_SWINGS` of it (`T.awaySwings`, called by `save.offline`; `pendTry` stands still while `s._away`). Hour IX is meant to make it the full rate.
+
 ## 7. Events (`I.emit`) — audio, fx and UI subscribe; logic never calls them directly
 
 `buy {k, t?, i?, id?, n}` · `pawl` · `gearUnlock {t, i}` (gear `i` of train `t` went from locked to unlocked by a purchase; never when an already-open gear is re-bought) · `warpNotch {factor, held, on, cur, msg}` (the Lungs sustain a faster warp than this Awakening has seen; logic also sends `msg` as a `toast`) · `temper {i, tier, star}` (`tier` is the metal 1..MAX_TEMPER, `star` the rank, 0 until Star-Iron is full) ·
 `heartRev {n, payout}` (once per step in which the Heart completed >= 1 whole revolution; n = count as
-Number, payout = BN per rev) · `overwind {on}` · `reset {tier, gain}` · `build {part}` ·
-`vertebra {n}` · `challenge {type:'start'|'done'|'exit', kind, id}` · `golden {type, buff?}` ·
+Number, payout = BN per rev) · `overwind {on}` · `reset {tier, gain, auto?}` (`auto: true` when auto-Rewind, auto-Overhaul or the Pendulum made it) · `swing {strokes, quarter, n}` · `strike {hour, chimes}` (`hour` = the Hour struck, 1-based) · `march {id, next}` (after `swing`: who has crossed) · `comp {id, slot}` · `peal {type:'start'|'end', score, raised, bonus?}` · `build {part}` ·
+`vertebra {n}` · `challenge {type:'start'|'done'|'exit', kind, id, deep?}` · `golden {type, buff?}` ·
 `buffEnd {id}` · `lucid` · `unlock {what}` (first time a layer/tab becomes available:
 `'rewind' 'overhaul' 'awaken' 'workshop' 'automaton' 'menagerie'`) · `toast {msg, kind?}` ·
 `saved` · `loaded {fresh}` (once at boot: the state exists, time away not yet credited) · `ui {type}` (pure UI clicks: `'tab' 'tap' 'deny' 'open' 'close'`).
@@ -548,7 +595,7 @@ Fx (21) — `I.fx`: `init(fxCanvas)`, `frame(nowMs, dtMs)`, `popup(x, y, text, k
 kinds `tick gold cog blue spark`), `burst(x, y, {n, color, speed, life})`, `shake(power 0..1)`
 (transform on `#app`), `flash(color, ms)`, `cinematic(partId)` -> Promise (full-screen, 4–6 s,
 skippable by tap after 1 s: the automaton silhouette in darkness, the new part forged in light and
-slotted in, its name engraved; unique flourish per part), `resetFx(tier)`, `cinematicActive()`, `cinematicOpaque()` (true while the cinematic's backdrop covers the
+slotted in, its name engraved; unique flourish per part), `towerOpens()` -> Promise or null (the Clocktower's opening at Lucid: 31-shell plays it, holds toasts until it ends, then opens the tab), `resetFx(tier)`, `cinematicActive()`, `cinematicOpaque()` (true while the cinematic's backdrop covers the
 screen: main, the Automaton hub and the Menagerie skip their canvas drawing then), and it owns the Golden Cog
 element (a DOM button containing a small canvas, rolling and bouncing across the viewport for
 `golden.life` seconds; pointerdown -> `I.act(I.S, {k:'golden'})`). Fx subscribes to events itself.

@@ -1,0 +1,92 @@
+{
+  "tolerance": 0.1,
+  "games": {
+    "hand-1": {
+      "overhaul": 2896,
+      "spine": 22070,
+      "head": 35466,
+      "awaken": 46728,
+      "lucid": 87943,
+      "vertebrae": 24,
+      "longestVertebraGap": 3966,
+      "longestQuiet": 4116,
+      "hours": [
+        1172,
+        2734,
+        5376,
+        10961
+      ],
+      "later": [
+        17812,
+        25258,
+        34506,
+        45555
+      ],
+      "longestWait": 961,
+      "deeper": {
+        "d3": 224,
+        "d2": 368,
+        "d7": 156,
+        "d5": 175,
+        "d4": 707,
+        "d6": 1392,
+        "d1": 744,
+        "d8": 1280
+      }
+    },
+    "hand-2": {
+      "overhaul": 2982,
+      "spine": 22103,
+      "head": 35666,
+      "awaken": 47702,
+      "lucid": 86542,
+      "vertebrae": 24,
+      "longestVertebraGap": 3890,
+      "longestQuiet": 5260,
+      "hours": [
+        1172,
+        2794,
+        5496,
+        11081
+      ],
+      "later": [
+        17932,
+        25318,
+        34566,
+        45616
+      ],
+      "longestWait": 961,
+      "deeper": {
+        "d3": 303,
+        "d2": 481,
+        "d7": 346,
+        "d5": 384,
+        "d4": 792,
+        "d6": 919,
+        "d1": 1324,
+        "d8": 227
+      }
+    },
+    "auto-1": {
+      "overhaul": 2896,
+      "spine": 22520,
+      "head": 34669,
+      "awaken": 51755,
+      "lucid": 103187,
+      "vertebrae": 24,
+      "longestVertebraGap": 4478,
+      "longestQuiet": 6307
+    }
+  },
+  "peals": {
+    "hand": 384,
+    "silence": 815,
+    "teeth": 1074,
+    "still": 1074,
+    "small": 1014,
+    "fog": 388,
+    "lead": 1074,
+    "rust": 925,
+    "alone": 278
+  }
+}

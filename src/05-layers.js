@@ -68,19 +68,23 @@
 
   /* Sparks = floor( M.sparks * (lucid ? 10^((log10(T) - 308) / SPARK_DIV) : 1) ), T earned this Awaken */
   L.sparkGain = function (s) {
-    if (!L.canAwaken(s)) return ZERO;
+    return L.canAwaken(s) ? L.sparksAt(s, s.tot.ticksAwaken.log10()) : ZERO;
+  };
+  /* the same for an Awakening that earned 10^e Ticks */
+  L.sparksAt = function (s, e) {
     var m = I.mods(s).sparks;
-    if (s.lucid) {
-      var x = (s.tot.ticksAwaken.log10() - Math.floor(B.CAP_E)) / B.SPARK_DIV;
-      m = m.mul(BN.pow10(x));
-    }
+    if (s.lucid) m = m.mul(BN.pow10((e - Math.floor(B.CAP_E)) / B.SPARK_DIV));
     return m.mul(1 + EPS).floor();
   };
 
+  /* a Peal is left by ringing out, never by Awakening: that would wipe its score unread */
+  function pealOn(s) { return !!(s.lucid && s.tower && s.tower.peal.active); }
+  /* nor is a Dream once Lucid: a deeper one's goal can lie past the limit, and an Awaken there would wipe the climb toward it */
+  function dreamOn(s) { return !!(s.lucid && s.dreams.active); }
   L.canRewind = function (s) { return s.tot.ticksRewind.gte(rewindFloor()); };
   L.canOverhaul = function (s) { return s.tot.ticksOverhaul.gte(overhaulFloor()); };
   L.canAwaken = function (s) {
-    return s.built >= B.PARTS.length && s.res.ticks.log10() >= B.CAP_E - AWAKEN_TOL;
+    return s.built >= B.PARTS.length && s.res.ticks.log10() >= B.CAP_E - AWAKEN_TOL && !pealOn(s) && !dreamOn(s);
   };
 
   /* ====================================================================== */
@@ -127,13 +131,14 @@
     s.seen['unlock:' + tier] = true;
   }
 
-  /* the modifier set without any Journey/Dream rules (for the keep flags) */
+  /* the modifier set without any Journey, Dream or Peal rules (for the keep flags) */
   function keepMods(s, M) {
-    var j = s.journeys.active, d = s.dreams.active;
-    if (!j && !d) return M;
+    var j = s.journeys.active, d = s.dreams.active, p = pealOn(s) ? s.tower.peal.active : null;
+    if (!j && !d && !p) return M;
     var K;
     s.journeys.active = null; s.dreams.active = null;
-    try { I.dirty(s); K = I.mods(s); } finally { s.journeys.active = j; s.dreams.active = d; I.dirty(s); }
+    if (p) s.tower.peal.active = null;
+    try { I.dirty(s); K = I.mods(s); } finally { s.journeys.active = j; s.dreams.active = d; if (p) s.tower.peal.active = p; I.dirty(s); }
     return K;
   }
 
@@ -156,7 +161,7 @@
       if (!K.keepWorkshopAw) M.startTicks = 0;
       if (!K.keepSpine) { M.startGears = 0; M.startCogs = 0; }
     }
-    var T = s.time, C = s.counts, St = s.stats;
+    var T = s.time, C = s.counts, St = s.stats, swing = null;
     var gain = noGain ? ZERO : (tier === 'rewind' ? L.cogGain(s) : tier === 'overhaul' ? L.bpGain(s) : L.sparkGain(s));
     var elapsed = tier === 'rewind' ? T.rewind : tier === 'overhaul' ? T.overhaul : T.awaken;
     var prevOverhauls = C.overhauls;
@@ -164,6 +169,8 @@
     /* the Ticks record of this Awakening is read before the wipe: an offline step can reset inside one step, so the 1 Hz sampler alone would miss it */
     var tkE = log10of(s.res.ticks);
     if (tkE > St.awBestE) St.awBestE = tkE;
+    /* a real Awaken is one swing of the Clocktower's pendulum. A direct call, not an event: offline automation runs with events muted */
+    if (tier === 'awaken' && !noGain && I.tower) swing = I.tower.swing(s);
     if (tier !== 'rewind') St.bpPeak = 0;               // a new Overhaul run: its best Blueprints/min starts over (paceStep also notices the clock restarting)
 
     /* every tier: the main train goes back to the start */
@@ -180,7 +187,7 @@
       s.tot.ticksOverhaul = ZERO; T.overhaul = 0;
     }
     if (tier === 'awaken') {
-      s.res.blueprints = ZERO;
+      s.res.blueprints = ZERO; s._bpAw = null;
       s.built = 0;
       resetBodyTrains(s);
       s.res.pulse = ZERO; s.res.steam = ZERO; s.res.grip = ZERO; s.res.reach = ZERO; s.res.miles = ZERO; s.res.thought = ZERO;
@@ -189,6 +196,8 @@
       if (!M.keepSpine) { C.overhauls = 0; s.tot.blueprintsAw = ZERO; }      // the Owl keeps what the Spine has learned
       s.warp.on = false;
       s.tot.ticksAwaken = ZERO; T.awaken = 0;
+      if (s.tower) { s.tower.pend.bestE = 0; s.tower.pend.bestT = 0; }                     // the Pendulum's stall clock starts over with the climb
+      if (swing) s.res.ticks = s.res.ticks.max(swing.carry);                               // the Fusee. Held Ticks only: the tot.* counters stay honest
     }
 
     /* bookkeeping and the payout */
@@ -201,6 +210,7 @@
         C.overhauls++;
         if (!St.fastOverhaul || elapsed < St.fastOverhaul) St.fastOverhaul = elapsed;
         I.sim.addRes(s, 'blueprints', gain);
+        s._bpAw = (s._bpAw || ZERO).add(gain);                 // earned this climb, spent or not: L.ohBase. Not saved: after a load the rule fires once early
         if (gain.m !== 0) {                                   // the payout record since the last part, and the ledger the hub's pace line reads
           var ge = gain.log10();
           if (ge > St.bpBestPart) St.bpBestPart = ge;
@@ -224,7 +234,9 @@
     s.res.cogs = snap(s.res.cogs); s.res.blueprints = snap(s.res.blueprints); s.res.sparks = snap(s.res.sparks);
     markSeen(s, tier);
     I.dirty(s);
-    I.emit('reset', { tier: tier, gain: gain });
+    I.emit('reset', s._autoReset ? { tier: tier, gain: gain, auto: true } : { tier: tier, gain: gain });    // auto: made by the automation or the Pendulum
+    if (swing) I.emit('swing', swing.ev);
+    if (swing && swing.march) I.emit('march', swing.march);
 
     if (tier === 'overhaul' && !noGain && s.built >= SPINE_BUILT && SPINE_BUILT > 0) {
       var nowSpineE = s.tot.blueprintsAw.l1p();
@@ -243,6 +255,8 @@
   function lockedText(s, tier) {
     if (tier === 'rewind') return L.canRewind(s) ? null : 'Earn ' + fmtSafe(B.REWIND_AT) + ' Ticks in one run';
     if (tier === 'overhaul') return L.canOverhaul(s) ? null : 'Earn ' + fmtSafe(overhaulFloor()) + ' Ticks in one Overhaul';
+    if (pealOn(s)) return 'Ring out of your Peal first';
+    if (dreamOn(s)) return 'Clear or leave your Dream first';
     if (s.built < B.PARTS.length) return 'Build every part of the body first';
     return L.canAwaken(s) ? null : 'Reach the limit of Ticks (' + fmtSafe(BN.pow10(B.CAP_E)) + ')';
   }
@@ -537,6 +551,8 @@
   /* The Moth is directed, not budgeted. feed[id] === false means "leave this train alone"; with reserve on it never
      spends the Blueprints the next part needs. */
   L.mothFeeds = function (s, id) { var f = s.auto && s.auto.trains && s.auto.trains.feed; return !(f && f[id] === false); };
+  /* the Lungs are full once they sustain the fastest warp: more Steam buys nothing worth the Blueprints. Fed again if that ever drops */
+  L.mothFull = function (s, id) { return id === 'lungs' && !!I.body && I.body.warpSustain(s) >= B.WARP_MAX; };
   L.mothReserve = function (s) { return !!(s.auto && s.auto.trains && s.auto.trains.reserve !== false && s.built < B.PARTS.length); };
   /* what is being kept back for the next part (ZERO when the rule is off or no part is left) */
   L.mothKept = function (s) {
@@ -551,7 +567,7 @@
     if (budget.m === 0) return;
     var acts = [], sim = I.sim;
     for (var id in B.TRAINS) {
-      if (!sim.trainActive(s, id) || !L.mothFeeds(s, id)) continue;
+      if (!sim.trainActive(s, id) || !L.mothFeeds(s, id) || L.mothFull(s, id)) continue;
       var gears = s.trains[id];
       for (var i = 0; i < gears.length; i++) {
         if (!sim.usable(s, id, i) || !sim.unlocked(s, id, i)) break;
@@ -606,6 +622,21 @@
     }
   }
 
+  /* the Beetle's Chambers: always the cheapest next level, until the Pulse runs out. Nothing else is bought with Pulse. Each level costs
+     at least CHAMBERS[i].growth times the last, so a pass never buys many; the guard is only for a purse that comes from nowhere. */
+  var CHAMBER_PASS_MAX = 60;
+  function autoChambers(s) {
+    if (!I.actions.chamber) return;
+    for (var g = 0; g < CHAMBER_PASS_MAX; g++) {
+      var best = -1, low = null;
+      for (var i = 0; i < B.CHAMBERS.length; i++) {
+        var c = I.costOf(s, { k: 'chamber', i: i }).amt;
+        if (!low || c.lt(low)) { low = c; best = i; }
+      }
+      if (!I.can(s, { k: 'chamber', i: best }) || !I.act(s, { k: 'chamber', i: best })) break;
+    }
+  }
+
   function autoTemper(s) {
     var gears = s.trains.main;
     for (var i = 0; i < gears.length; i++) if (gears[i].lvl > 0) I.act(s, { k: 'temper', i: i });
@@ -636,6 +667,11 @@
          { id: 'double', met, needs: BN (a payout of twice the Blueprints held) },
          { id: 'pace', met, armed (the run is AUTO_OH_PACE_MIN old), pace (as above), frac, min, clock } }
      opts.asIf: evaluate as if the switch were on (the Reach grant, Journey, locked, cap and Overwind states still apply); the default call is unchanged. */
+  /* what a payout is measured against: the Blueprints held or, once Lucid with every part built, all of this climb's if that is more.
+     The Moth empties the purse on every pass, so "twice what is held" was always met: about one Overhaul a second, for the whole climb,
+     and 40 orders lost at 60 s (PACING.md "The Moth and the Overhauls"). */
+  L.ohEarned = function (s) { return !!s.lucid && s.built >= B.PARTS.length; };
+  L.ohBase = function (s) { return L.ohEarned(s) && s._bpAw ? s.res.blueprints.max(s._bpAw) : s.res.blueprints; };
   L.ohRule = function (s, opts) {
     var cfg = s.auto.overhaul, M = I.mods(s), St = s.stats;
     var asIf = !!(opts && opts.asIf);
@@ -645,7 +681,7 @@
     var can = L.canOverhaul(s), gain = can ? L.bpGain(s) : ZERO;
     var cost = nextPartCost(s);
     var short = (cost && held.lt(cost)) ? snap(cost.sub(held)) : null;
-    var dbl = held.mul(B.AUTO_OH_DOUBLE).max(1);
+    var dbl = L.ohBase(s).mul(B.AUTO_OH_DOUBLE).max(1);
     var r = { mode: mode, state: 'wait', due: false, gain: gain, held: held, value: value, firesAt: null, firesWhy: null,
               partName: cost ? B.PARTS[s.built].name : null, pace: null, paceIn: null, timeLeft: null, clock: clock, usual: null, long: false, conds: [] };
     var runs = St.ohRuns || [];
@@ -690,6 +726,11 @@
     return r;
   };
 
+  /* a reset the player did not tap: its event says so */
+  function autoAct(s, tier) {
+    s._autoReset = true;
+    try { return !!I.act(s, { k: tier }); } finally { delete s._autoReset; }
+  }
   /* fire the player's auto-Rewind / auto-Overhaul if its condition holds; true when a reset happened */
   function autoReset(s, tier) {
     if (tier === 'overhaul') {
@@ -697,7 +738,7 @@
       var rule = L.ohRule(s);
       if (rule.state !== 'due') return false;
       var runLen = s.time.overhaul;
-      if (!I.act(s, { k: 'overhaul' })) return false;
+      if (!autoAct(s, tier)) return false;
       var runs = s.stats.ohRuns;
       runs.push(runLen);
       if (runs.length > B.AUTO_OH_RUNS) runs.splice(0, runs.length - B.AUTO_OH_RUNS);
@@ -715,7 +756,7 @@
       var gain = L.cogGain(s);
       if (gain.lt(BN.from(value > 0 ? value : 0).mul(s.res.cogs).max(1))) return false;
     }
-    return !!I.act(s, { k: tier });
+    return autoAct(s, tier);
   }
 
   /* is any gear / global auto-buyer installed (the passes then check each one's switch) */
@@ -735,6 +776,10 @@
   }
 
   function runPass(s) {
+    if (s.lucid && I.tower) {
+      I.tower.ninthTry(s);                                        // first of all: whatever comes next spends or wipes the Ticks held
+      if (I.tower.pendTry(s)) return;                             // then this: a Rewind or Overhaul would spend the Ticks that make it due
+    }
     var M = I.mods(s);
     if (M.autoOverhaul && armed(s, 'overhaul') && !s.journeys.active && autoReset(s, 'overhaul')) return;   // never mid-Journey: it would wipe the goal's progress
     if (M.autoRewind && armed(s, 'rewind') && autoReset(s, 'rewind')) return;
@@ -743,6 +788,7 @@
     if (anyGlobal(s, M)) autoGlobals(s, M);
     if (M.autoTrains && isOn(s, 'trains')) autoTrains(s, M);
     if (M.autoParts && isOn(s, 'parts')) autoParts(s);
+    if (M.autoChambers && isOn(s, 'chambers')) autoChambers(s);
   }
 
   var GOV_NOTE = 'The Governor now holds time warp at what your Lungs sustain. Switch it off in the Lungs.';
@@ -938,6 +984,11 @@
       o.ghost = o.ghost === undefined ? o.frac : Math.max(o.frac, clamp01(o.ghost));
       return o;
     }
+    if (s.lucid && I.tower) {                             // once Lucid the strip follows the Clocktower
+      var tg = goal(I.tower.goal(s));
+      tg.to = tg.at === 'dreams' ? ['menagerie', 'dreams'] : tg.at ? ['tower', tg.at] : ['tower'];       // `at`: what to act on there, so the tab opens with it in view
+      return tg;
+    }
     if (!(C.rewinds || C.overhauls || C.awakens)) {
       if (!s.pawl) return null;
       have = s.tot.ticksRewind; need = rewindFloor();
@@ -1012,7 +1063,7 @@
     var M = I.mods(s);
     var iv = Math.max(B.STEP, B.AUTO_INTERVAL * M.autoInt);          // == L.autoInterval(s)
     var t = (s._at !== undefined ? s._at : num(s.auto.gears && s.auto.gears.t, 0)) + dt;
-    var any = anyGear(s, M) || anyGlobal(s, M) || M.autoTemper || M.autoTrains || M.autoParts || M.autoRewind || M.autoOverhaul;
+    var any = anyGear(s, M) || anyGlobal(s, M) || M.autoTemper || M.autoTrains || M.autoParts || M.autoChambers || M.autoRewind || M.autoOverhaul;
     var due = Math.floor((t + 1e-9) / iv);
     if (!any) {
       due = 0;

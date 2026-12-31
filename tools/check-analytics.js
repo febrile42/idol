@@ -64,6 +64,18 @@ const tracker = process.env.TRACKER ? fs.readFileSync(process.env.TRACKER, 'utf8
   ok(same(v.named('awaken').map(d => d.n), [1, 2, 3, 5, 10]), 'awaken at sparse marks ' + JSON.stringify(v.named('awaken').map(d => d.n)));
   ok(v.named('part-built').length === 2, 'rebuilding after an Awaken is not counted');
   ok(v.named('dream-done').length === 1 && v.named('lucid').length === 1, 'dream-done and lucid once');
+  /* a deeper Dream (Hour VIII), started and cleared by the game itself */
+  const before = v.sent.length;
+  const deep = await v.p.evaluate(() => {
+    const I = IDOL, s = I.S, seen = [], d = I.BAL.DREAMS.find(x => x.id === 'd3');
+    s.tower.hour = I.BAL.TOWER.DEEP_HOUR; s.tower.ninth.lvl = 1; I.dirty(s);
+    I.on('challenge', e => seen.push(e));
+    I.act(s, { k: 'dream', id: d.id });
+    s.tot.ticksAwaken = I.BN.pow10(d.deep.goalE + 1); I.sim.advance(s, 0.05);
+    return { cleared: !!s.dreams.deep.d3, ev: seen.map(e => e.type + ':' + !!e.deep) };
+  });
+  await v.pass(16000);
+  ok(deep.cleared && same(deep.ev, ['start:true', 'done:true']) && v.named('dream-done').length === 1 && !v.sent.slice(before).some(e => e.name !== 'play-time'), 'a deeper clear sends nothing ' + JSON.stringify(deep));
   await v.p.evaluate(() => IDOL.save.store(IDOL.S, Date.now()));
   let n = v.sent.length;
   await v.p.clock.fastForward(45 * 60000); await v.pass(16000);

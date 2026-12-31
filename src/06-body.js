@@ -247,7 +247,8 @@
     var msg = (factor === B.WARP_MIN && !held) ? 'The Lungs sustain ×' + factor + ' time warp. Set it in the Lungs.'
       : 'Your Lungs now sustain ×' + factor + '. ' + (held ? 'The Governor holds ×' + factor + '.' : w.on ? 'Time warp is at ×' + w.factor + '.' : 'Time warp is off.');
     I.emit('warpNotch', { factor: factor, held: held, on: !!w.on, cur: w.factor, msg: msg });
-    I.emit('toast', { msg: msg });
+    /* a Lucid player's Lungs run through every notch in the first seconds of each Awakening, once a minute with the Pendulum: the chip shows it, no toast */
+    if (!s.lucid) I.emit('toast', { msg: msg });
   }
 
   /* every step: the Governor, the notch record, then burn Steam while warping, switch warp off when dry or illegal, and keep Steam inside the tank */

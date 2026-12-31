@@ -39,8 +39,8 @@
 
   /* ---------- merge over the template ---------- */
   /* Objects whose keys are data (ids), not schema: handled by rules, not by walking the template. */
-  var DICT_PATHS = { 'workshop': 1, 'mind': 1, 'creatures': 1, 'journeys.done': 1, 'dreams.done': 1, 'seen': 1 };
-  var FREE_ARRAYS = { 'stats.graph': 1, 'buffs': 1, 'stats.ohLog': 1, 'stats.ohRuns': 1 };
+  var DICT_PATHS = { 'workshop': 1, 'mind': 1, 'creatures': 1, 'journeys.done': 1, 'dreams.done': 1, 'dreams.deep': 1, 'seen': 1 };
+  var FREE_ARRAYS = { 'stats.graph': 1, 'buffs': 1, 'stats.ohLog': 1, 'stats.ohRuns': 1, 'tower.march.order': 1, 'tower.march.gone': 1 };
 
   function mergeNode(tpl, src, path) {
     if (BN.isBN(tpl)) {
@@ -76,7 +76,70 @@
 
   /* ---------- sanitising (after the merge: shapes are right, values may not be) ---------- */
   function nonNeg(x, def) { return isNum(x) && x >= 0 ? x : def; }
+  /* Blueprints earned, raised if need be to the mark of the last Vertebra that `lit` says was burning */
+  function keepLit(earned, lit) {
+    B.VERTEBRAE.forEach(function (v) { if (lit(v)) earned = earned.max(v.at); });
+    return earned;
+  }
   function int0(x, hi) { return clamp(Math.floor(isNum(x) ? x : 0), 0, hi == null ? 1e15 : hi); }
+
+  /* The Clocktower. Before Lucid it has no history, whatever a save claims. `slots` and `peal.active` have null templates, so the merge
+     hands them over raw. */
+  function sanitiseTower(s, fresh) {
+    sanitiseHours(s, fresh);
+    /* the deeper Dreams, once the Hours are known: only a Dream cleared once can be cleared deeper, and only from Hour VIII on */
+    var d = s.dreams, deep = {}, open = s.lucid && s.tower.hour >= B.TOWER.DEEP_HOUR;
+    for (var id in d.done) if (open && hasOwn(d.deep, id) && d.deep[id]) deep[id] = true;
+    d.deep = deep;
+    if (d.deeper && !(open && d.active && d.done[d.active] && !deep[d.active])) { if (d.done[d.active]) d.active = null; d.deeper = false; }
+  }
+  /* The Procession: a round that could not have come about starts over; the order is a permutation of the six or the usual one */
+  function sanitiseMarch(s, m, fresh) {
+    var W = B.TOWER, defs = ids(W.MARCH), n = W.MARCH.length, f = fresh.tower.march, id;
+    if (s.tower.hour < W.MARCH_HOUR) return f;
+    function known(id, k, l) { return typeof id === 'string' && hasOwn(defs, id) && l.indexOf(id) === k; }
+    if (m.order.length !== n || !m.order.every(known)) m.order = f.order;
+    for (id in m.lvl) m.lvl[id] = s.creatures[id] ? int0(m.lvl[id], W.MARCH_MAX) : 0;
+    m.gone = m.gone.filter(known).filter(function (c) { return s.creatures[c]; });
+    if (W.MARCH.every(function (c) { return !s.creatures[c.id] || m.gone.indexOf(c.id) >= 0; })) m.gone = [];
+    m.on = typeof m.on === 'string' && s.creatures[m.on] && hasOwn(defs, m.on) && m.gone.indexOf(m.on) < 0 ? m.on : null;
+    m.part = m.on ? clamp(nonNeg(m.part, 0), 0, 0.99) : 0;
+    if (!m.part) m.on = null;
+    m.wide = clamp(nonNeg(m.wide, 0), 0, W.ARC_MAX);
+    var l = isObj(m.last) ? m.last : {}, role = typeof l.id === 'string' && hasOwn(defs, l.id) && m.gone.indexOf(l.id) >= 0 ? defs[l.id].role : null;
+    m.last = role && isNum(l.amt) && l.amt >= 0 && (role === l.role || (role === 'echo' && (l.role === 'eff' || l.role === 'lead'))) ? { id: l.id, role: l.role, amt: Math.min(l.amt, 1e3) } : null;
+    m.push = m.last && m.last.role === 'lead' ? clamp(m.push, 1, 1e3) : 1;                       // only a Moth, or the Owl after it, lends a push
+    return m;
+  }
+  function sanitiseHours(s, fresh) {
+    if (!s.lucid) { s.tower = fresh.tower; s.res.chimes = s.tot.chimes = BN.ZERO; return; }
+    var t = s.tower, W = B.TOWER, p = t.pend, used = {}, open = 0;
+    t.hour = int0(t.hour, W.HOURS_BUILT);
+    t.swings = int0(t.swings);
+    t.swingsTotal = Math.max(int0(t.swingsTotal), t.swings);
+    t.wide = t.swings % W.QUARTER_EVERY ? clamp(nonNeg(t.wide, 0), 0, W.QUARTER_EVERY * W.ARC_MAX) : 0;
+    t.moon = nonNeg(t.moon, 0) % W.MOON_SWINGS;
+    t.lastE = nonNeg(t.lastE, 0);
+    t.wheels.forEach(function (w) { w.lvl = int0(w.lvl, 1e6); if (w.mult.lt(1)) w.mult = BN.ONE; });
+    if (!hasOwn(ids(W.LENGTHS), p.len)) p.len = fresh.tower.pend.len;
+    if (t.hour < W.PEND_HOUR) p.on = false;
+    p.bestE = nonNeg(p.bestE, 0); p.bestT = clamp(nonNeg(p.bestT, 0), 0, s.time.awaken); p.run = nonNeg(p.run, 0);
+    if (p.bestE > s.tot.ticksAwaken.l1p()) p.bestE = 0;
+    for (var id in t.comps) { t.comps[id].wear = clamp(t.comps[id].wear, 0, 1); t.comps[id].lvl = t.comps[id].own ? int0(t.comps[id].lvl, W.COMP_UP_MAX) : 0; }
+    W.SLOT_HOURS.forEach(function (h) { if (t.hour >= h) open++; });
+    t.slots = t.slots.map(function (c, k) {
+      if (k >= open || typeof c !== 'string' || !hasOwn(t.comps, c) || !t.comps[c].own || used[c]) return null;
+      used[c] = true;
+      return c;
+    });
+    var cd = ids(W.CHANGES), a = t.peal.active;
+    a = Array.isArray(a) ? a.filter(function (c, k) { return typeof c === 'string' && hasOwn(cd, c) && a.indexOf(c) === k; }) : [];
+    t.peal.active = a.length >= W.PEAL_MIN && t.hour >= W.PEAL_HOUR && !s.journeys.active && !s.dreams.active ? a : null;
+    for (var b in t.peal.best) t.peal.best[b] = Math.min(nonNeg(t.peal.best[b], 0), 1e15);
+    t.march = sanitiseMarch(s, t.march, fresh);
+    if (t.hour < W.NINTH_HOUR) t.ninth = fresh.tower.ninth;
+    else { t.ninth.lvl = Math.max(1, int0(t.ninth.lvl, 1e4)); if (!(t.ninth.turns.e < 1e3)) t.ninth.turns = BN.ZERO; }       // level 1 comes with the Hour
+  }
 
   function sanitise(s, fresh) {
     var k, i, t;
@@ -146,6 +209,7 @@
     if (typeof s.journeys.active !== 'string' || !hasOwn(jd, s.journeys.active)) s.journeys.active = null;
     if (typeof s.dreams.active !== 'string' || !hasOwn(dd, s.dreams.active)) s.dreams.active = null;
     if (s.journeys.active && s.dreams.active) s.journeys.active = null;
+    sanitiseTower(s, fresh);
     var seen = {};
     for (k in s.seen) { v = s.seen[k]; if (v === true || typeof v === 'string' || isNum(v)) seen[k] = v; }
     s.seen = seen;
@@ -212,10 +276,18 @@
        held), and never below the threshold of the last Vertebra the old Overhaul count had lit. */
     if (!(isObj(obj.tot) && obj.tot.blueprintsAw !== undefined)) {
       var bpAw = (s.counts.awakens > 0) ? s.res.blueprints : s.tot.blueprints;
-      var lit = 0;
-      for (var vk = 0; vk < B.VERTEBRAE.length; vk++) if (B.VERTEBRAE[vk].atOh <= s.counts.overhauls) lit = vk + 1;
-      if (lit > 0) { var floorBp = BN.pow10(B.VERTEBRAE[lit - 1].atE); if (floorBp.gt(bpAw)) bpAw = floorBp; }
-      s.tot.blueprintsAw = bpAw;
+      s.tot.blueprintsAw = keepLit(bpAw, function (v) { return v.atOh <= s.counts.overhauls; });
+    } else if (!(obj.vertV >= 2) && (s.built >= 6 || s.creatures.owl)) {
+      /* Saves from before the Vertebrae had fixed marks, in a new order (v0.5): the same promise, against the old marks */
+      var was = B.VERTEBRAE_WAS, spE = s.tot.blueprintsAw.l1p();
+      s.tot.blueprintsAw = keepLit(s.tot.blueprintsAw, function (v) { return was.atE[v.was - 1] + (v.was >= was.late ? was.step * s.counts.awakens : 0) <= spE; });
+    }
+    s.vertV = 2;
+    /* One best score became nine records, one a change: share the old bonus out evenly, so it neither drops nor hides a new record */
+    var opl = isObj(obj.tower) && isObj(obj.tower.peal) ? obj.tower.peal.best : null, W = B.TOWER;
+    if (s.lucid && isNum(opl) && opl > 0) {
+      var each = Math.pow(Math.sqrt(Math.min(opl, 1e15) / W.PEAL_OLD_DIV) / W.CHANGES.length / W.PEAL_SHARE, 1 / W.PEAL_POW);
+      for (var pc in s.tower.peal.best) s.tower.peal.best[pc] = each;
     }
     /* Saves from before the Moth could be directed (no auto.trains.feed): every train stays switched on, the reserve rule
        takes its default, and a player who owns the Moth is told once. */
@@ -426,13 +498,18 @@
       before[RES_KEYS[k]] = s.res[RES_KEYS[k]];
       if (TOT_OF[RES_KEYS[k]]) totBefore[RES_KEYS[k]] = s.tot[TOT_OF[RES_KEYS[k]]];
     }
-    var rw0 = s.counts.rewinds, oh0 = s.counts.overhauls;
+    var rw0 = s.counts.rewinds, oh0 = s.counts.overhauls, aw0 = s.counts.awakens;
+
+    var T = I.tower, note = T ? T.awayNote(s, secs) : null, st0 = s.tower.strokes;
 
     s._offline = true;
+    s._away = !!note;                                                     // the Pendulum rests: awaySwings makes its swings
     try {
       I.sim.advance(s, secs, B.OFFLINE_STEPS);
+      if (T) T.awaySwings(s, secs, note);
     } finally {
       delete s._offline;
+      delete s._away;
     }
     I.dirty(s);
 
@@ -452,7 +529,9 @@
       before: before,
       gained: gained,
       rewinds: Math.max(0, s.counts.rewinds - rw0),
-      overhauls: Math.max(0, s.counts.overhauls - oh0)
+      overhauls: Math.max(0, s.counts.overhauls - oh0),
+      awakens: Math.max(0, s.counts.awakens - aw0),                      // the Pendulum's swings
+      strokes: s.tower.strokes.sub(st0)                                  // and what they added
     };
   };
 

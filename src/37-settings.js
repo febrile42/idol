@@ -351,6 +351,8 @@
       document.body.classList.toggle('reduced-motion', !!on);
     });
 
+    V.skipRow = toggleRow(feel, 'skipBuilds', 'Skip build scenes', 'Body parts go in at once. Stays as you set it through every reset.');
+
     /* Numbers */
     var nums = card(root, 'Numbers');
     var nWrap = el('div', 'st-stack');
@@ -460,6 +462,7 @@
     if (!s) return;
     var set = s.settings || {};
     V.toggles.forEach(function (t) { setPressed(t.btn, !!set[t.key]); });
+    V.skipRow.hidden = !(I.tower && I.tower.open(s));                   // parts are rebuilt too rarely to matter before the Clocktower
     var pct = Math.round((Number(set.volume) || 0) * 100);
     if (document.activeElement !== V.slider && V.slider.value !== String(pct)) V.slider.value = String(pct);
     setText(V.volVal, pct + '%');

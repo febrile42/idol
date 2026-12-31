@@ -163,6 +163,8 @@
   var gDown = false, gLast = -1e9;
   function nowMs() { return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(); }
   /* true while a finger/key is down or just was: separates player-made events from automation floods */
+  /* a Lucid climb that runs itself: only what the player did makes a sound (I.tower.quiet) */
+  function quiet() { return !!(I.S && I.tower && I.tower.quiet && I.tower.quiet(I.S)); }
   function manual() { return gDown || nowMs() - gLast < 1000; }
   function onDown() { gDown = true; gLast = nowMs(); }
   function onUp() { gDown = false; gLast = nowMs(); }
@@ -759,6 +761,69 @@
     }
   }, { hi: true, must: true });
 
+  /* ---- the Clocktower. A cast bell: hum, prime, the minor third, fifth and nominal, each with a slow-beating twin */
+  var TOWER_R = [0.5, 1, 1.2, 1.506, 2, 2.66, 3.01, 4.17, 5.43];
+  var TOWER_A = [0.5, 0.75, 0.55, 0.26, 0.6, 0.2, 0.2, 0.13, 0.07];
+  var TOWER_D = [1, 0.8, 0.62, 0.42, 0.45, 0.25, 0.22, 0.14, 0.09];
+  function towerBell(dest, f, t, decay, peak, parts) {
+    for (var k = 0; k < (parts || TOWER_R.length); k++) {
+      var fr = f * TOWER_R[k];
+      osc(dest, 'sine', fr, t, 0.003, decay * TOWER_D[k], peak * TOWER_A[k]);
+      if (k < 3) osc(dest, 'sine', fr + 0.7 + k * 0.35, t, 0.004, decay * TOWER_D[k] * 0.9, peak * TOWER_A[k] * 0.45);
+    }
+    noise(dest, t, 0.0006, 0.035, 'bandpass', f * 7, 1.2, peak * 0.5);
+  }
+  /* one swing, every 80 s or so for hours: a wooden tock with a breath of bronze */
+  def('swing', 2, 2, 1.8, function (t, o) {
+    var V = voice(t, 1.8, { vol: o.vol, rev: 0.25 });
+    marimba(V, 146.8, t, 0.07, { decay: 0.3 });
+    marimba(V, 110, t + 0.34, 0.05, { decay: 0.35 });
+    osc(V, 'sine', 440, t, 0.01, 1.3, 0.016);
+  });
+  /* the quarter: four small bells coming down to rest */
+  def('quarter', 1, 5, 4.2, function (t, o) {
+    var V = voice(t, 4.2, { vol: o.vol, rev: 0.4 }), m = [74, 69, 71, 62], i;
+    for (i = 0; i < 4; i++) towerBell(V, mtof(m[i]), t + i * 0.27, i === 3 ? 2.8 : 1.6, 0.06 + (i === 3 ? 0.02 : 0), 6);
+  }, { hi: true });
+  /* a creature of the Procession comes to the end of its track: two soft steps and one small note of its own. It follows the swing's tock */
+  var MARCH_NOTE = { moth: 81, beetle: 69, owl: 66, fox: 74, hare: 78, whale: 57 };
+  def('march', 2, 2, 1.8, function (t, o) {
+    var V = voice(t, 1.8, { vol: o.vol, rev: 0.4 }), f = mtof(MARCH_NOTE[o.id] || 74);
+    clack(V, t + 0.5, 0.035, 0.8); clack(V, t + 0.78, 0.03, 0.7);
+    musicBox(V, f, t + 1.0, 0.04, 0.8);
+  });
+  /* the Ninth Gear takes a level: something very large moves on by one tooth */
+  def('ninth', 1, 3, 2.6, function (t, o) {
+    var V = voice(t, 2.6, { vol: o.vol, rev: 0.4 });
+    clack(V, t, 0.22, 0.45);
+    osc(V, 'sine', 73.4, t, 0.004, 1.1, 0.2, { f1: 49, glide: 0.5 });
+    towerBell(V, 110, t + 0.05, 2.2, 0.05, 5);
+  }, { hi: true });
+  /* a deeper Dream: the Dream's own sound (challengeStart, challengeDone) with the great bell far below it */
+  def('deep', 2, 3, 5, function (t, o) {
+    var V = voice(t, 5, { vol: o.vol, rev: 0.6 });
+    towerBell(V, o.done ? 146.83 : 110, t, o.done ? 4.4 : 3.2, o.done ? 0.09 : 0.06, 6);
+    osc(V, 'sine', 55, t, 0.02, 1.4, 0.1);
+  }, { hi: true });
+  /* the hand falls home on XII */
+  def('handset', 2, 3, 0.8, function (t, o) {
+    var V = voice(t, 0.8, { vol: o.vol, rev: 0.25 });
+    clack(V, t, 0.3, 0.7); clack(V, t + 0.08, 0.16, 1);
+    osc(V, 'sine', 92, t, 0.002, 0.3, 0.18, { f1: 56, glide: 0.2 });
+  }, { hi: true });
+  /* one count of the Hour; the last one is the great bell, and light gathers over it */
+  def('toll', 5, 5, 6.5, function (t, o) {
+    var last = !!o.last, V = voice(t, last ? 9 : 5, { vol: o.vol, rev: last ? 0.6 : 0.42 });
+    towerBell(V, last ? 146.83 : 174.61, t, last ? 7.5 : 3.8, last ? 0.17 : 0.12);
+    osc(V, 'sine', 62, t, 0.004, last ? 1.3 : 0.4, last ? 0.24 : 0.12, { f1: 44, glide: 0.4 });
+    if (!last) return;
+    [293.66, 369.99, 440, 587.33, 739.99].forEach(function (f, k) { padNote(V, f, t + 0.15 + k * 0.09, 0.7, 1.6, 3.2, 0.03 - k * 0.003, ((k % 3) - 1) * 0.5); });
+    for (var i = 0; i < 9; i++) {
+      var ts = t + 0.7 + i * 0.13, sv = voice(ts, 1.4, { vol: o.vol, rev: 0.7, pan: Math.sin(i * 1.7) * 0.7 });
+      musicBox(sv, mtof(penta(i, 74)), ts, 0.028, 0.9);
+    }
+  }, { hi: true, must: true });
+
   var ALIAS = {
     reset: 'rewind', resetLite: 'rewind', goldenSpawn: 'golden', spawn: 'golden', coin: 'goldenTap',
     overwind: 'overwindRelease', temperStrike: 'temper', gear: 'gearUnlock', done: 'challengeDone',
@@ -1045,7 +1110,7 @@
   }
 
   /* ---------------------------------------------------------------- haptics */
-  var HAP = { tap: 8, buy: 12, big: [20, 30, 40], reset: [30, 40, 30, 40, 80] };
+  var HAP = { tap: 8, buy: 12, big: [20, 30, 40], reset: [30, 40, 30, 40, 80], toll: 18, strike: [40, 50, 120] };
   var hapLast = -1e9;
   function haptic(kind) {
     try {
@@ -1077,6 +1142,7 @@
     };
     on('buy', function (d) {
       if (NO_BUY_SOUND[d.k]) return;
+      if (d.k === 'ninth') { if (!d.auto) { play('ninth'); haptic('big'); } return; }      // it buys itself levels: those are silent
       var n = d.n === 'max' ? 100 : num(d.n);
       var man = manual();
       var name = !man ? 'buy' : n >= 100 ? 'max' : n >= 10 ? 'buy10' : 'buy';
@@ -1084,12 +1150,14 @@
       if (man) haptic('buy');
     });
     on('pawl', function () { play('pawl'); haptic('big'); });
-    on('gearUnlock', function (d) { var man = manual(); play('gearUnlock', { i: d.i, t: d.t, auto: !man }); if (man) haptic('buy'); });
-    on('temper', function (d) { var man = manual(); play('temper', { tier: d.tier, i: d.i, auto: !man }); if (man) haptic('big'); });
+    on('gearUnlock', function (d) { var man = manual(); if (!man && quiet()) return; play('gearUnlock', { i: d.i, t: d.t, auto: !man }); if (man) haptic('buy'); });
+    on('temper', function (d) { var man = manual(); if (!man && quiet()) return; play('temper', { tier: d.tier, i: d.i, auto: !man }); if (man) haptic('big'); });
     on('overwind', function (d) {
       if (d.on) { play('overwindRelease'); haptic('big'); } else play('overwindEnd');
     });
     on('reset', function (d) {
+      if (d.auto && d.tier !== 'awaken' && quiet()) return;
+      if (d.auto && d.tier === 'awaken') return;      // the Pendulum's own Awaken: the swing speaks for it, not the nine-second sunrise
       var lite = !!(d.gain && typeof d.gain.isZero === 'function' && d.gain.isZero());
       var man = manual(), o = { auto: !man };
       if (lite) { o.lite = true; play('rewind', o); }
@@ -1099,6 +1167,8 @@
       if (man) haptic('reset');
     });
     on('build', function (d) {
+      if (!manual() && quiet()) return;
+      if (I.S && I.tower && I.tower.skipBuilds(I.S)) { if (manual()) play('buy', {}); return; }      // a click, not the fanfare of a scene that is not shown
       var idx = 0;
       if (BAL.PARTS) for (var i = 0; i < BAL.PARTS.length; i++) if (BAL.PARTS[i].id === d.part) idx = i;
       play('build', { idx: idx });
@@ -1106,6 +1176,7 @@
     });
     on('vertebra', function (d) { play('vertebra', { n: d.n }); });
     on('challenge', function (d) {
+      if (d.deep && (d.type === 'done' || d.type === 'start')) play('deep', { done: d.type === 'done' });
       if (d.type === 'done') { play('challengeDone'); haptic('big'); }
       else if (d.type === 'start') play('challengeStart');
       else if (d.type === 'exit') play('challengeExit');
@@ -1117,6 +1188,13 @@
     });
     on('buffEnd', function () { play('buffEnd'); });
     on('lucid', function () { play('lucid'); haptic('big'); });
+    on('swing', function (d) { play(d.quarter ? 'quarter' : 'swing'); });   // no buzz: most swings are the Pendulum's. The Strike's bells are rung by the scene (21-fx)
+    on('march', function (d) { if (manual() || !quiet()) play('march', { id: d.id }); });      // the Pendulum's own crossings are only seen
+    on('comp', function (d) { play('handset', { vol: d.id ? 0.7 : 0.4 }); });
+    on('peal', function (d) {
+      if (d.type === 'start') play('challengeStart');
+      else if (d.raised > 0) { play('challengeDone'); haptic('big'); } else play('challengeExit');
+    });
     on('unlock', function () { play('unlock'); });
     on('ui', function (d) {
       if (d.type === 'tab') play('tab', { i: d.i });

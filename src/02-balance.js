@@ -196,41 +196,40 @@
     { id: 'j6', name: 'Barehanded',       rule: 'No Workshop. No auto-buyers.',          atE: 10, goalE: 128, rules: [['noWorkshop', 1], ['noAuto', 1]], reward: 'Cogs ×100; auto-buyers twice as fast', eff: [['cogs', function () { return 100; }], ['autoInt', function () { return 0.5; }]] }
   ];
 
-  /* Spine: Vertebrae light on Blueprints earned in this Awakening, once the Spine is built: Vertebra k is lit when
-     log10(1 + tot.blueprintsAw) >= atE. (Until v0.3.1 they counted Overhauls, which a late-game player could spam at
-     one a second; atOh is that old threshold, kept only so old saves keep the Vertebrae they had.) The first fifteen
-     sit below the Spine's own cost, so they light the moment it is built. */
-  /* The last Vertebrae (from SPINE_LATE on, 1-based) ask for more in each later Awakening: their threshold rises by
-     SPINE_AW_STEP orders of magnitude per Awaken already made. Later Awakenings are short and rich in Blueprints, and
-     with a flat threshold they lit all 24 at once and the late Dreams fell in minutes. */
-  B.SPINE_LATE = 18;
-  B.SPINE_AW_STEP = 2.5;
+  /* Spine: Vertebrae light on Blueprints earned in this Awakening, spent or not, once the Spine is built: Vertebra k is lit when
+     log10(1 + tot.blueprintsAw) >= atE. The marks never move. The first lights with the Spine itself; the rest come one at a time,
+     through the first Awakening (PACING.md "The Vertebrae, one at a time"), and the last is for the Clocktower.
+     The order matters as much as the marks: metal kept through a Rewind before any gear levels are kept stalled a run for 30 hours.
+     was (its place before v0.5) and atOh (the Overhauls it took before v0.3.2) only tell 10-save what an older save had lit. */
   B.VERTEBRAE = [
-    { atE: 1    , atOh: 4,desc: 'Every gear auto-buyer is installed',            eff: [['autoGears', function () { return 1; }]] },
-    { atE: 1.5  , atOh: 8,desc: 'Begin every run with 2 gears at level 10',       eff: [['startGears', function () { return 2; }]] },
-    { atE: 2    , atOh: 12,desc: 'Every global auto-buyer is installed',          eff: [['autoGlobals', function () { return 1; }]] },
-    { atE: 2.5  , atOh: 16,desc: 'Rewind keeps your global upgrades',              eff: [['keepGlobals', function () { return 1; }]] },
-    { atE: 3    , atOh: 20,desc: 'Begin every run with 4 gears at level 10',       eff: [['startGears', function () { return 4; }]] },
-    { atE: 3.5  , atOh: 25,desc: 'Ticks ×100',                                     eff: [['tick', function () { return 100; }]] },
-    { atE: 4    , atOh: 30,desc: 'Rewind keeps Tempered metal',                    eff: [['keepTemper', function () { return 1; }]] },
-    { atE: 4.5  , atOh: 40,desc: 'Rewind keeps gear levels up to 10',              eff: [['keepLvl', function () { return 10; }]] },
-    { atE: 5    , atOh: 50,desc: 'Begin every run with 6 gears at level 10',       eff: [['startGears', function () { return 6; }]] },
-    { atE: 5.5  , atOh: 60,desc: 'Overhaul keeps the Workshop',                    eff: [['keepWorkshop', function () { return 1; }]] },
-    { atE: 6    , atOh: 70,desc: 'Cogs ×10',                                       eff: [['cogs', function () { return 10; }]] },
-    { atE: 6.5  , atOh: 80,desc: 'Begin every run with all 8 gears at level 10',   eff: [['startGears', function () { return 8; }]] },
-    { atE: 7    , atOh: 100,desc: 'Rewind keeps gear levels up to 25',              eff: [['keepLvl', function () { return 25; }]] },
-    { atE: 7.5  , atOh: 120,desc: 'All gears ×10 faster',                           eff: [['speed', function () { return 10; }]] },
-    { atE: 8    , atOh: 140,desc: 'Auto-buyers buy in bulk',                        eff: [['autoBulk', function () { return 1; }]] },
-    { atE: 8.5  , atOh: 160,desc: 'Blueprints ×2',                                  eff: [['blueprints', function () { return 2; }]] },
-    { atE: 9    , atOh: 200,desc: 'Rewind keeps gear levels up to 45',              eff: [['keepLvl', function () { return 45; }]] },
-    { atE: 10   , atOh: 480,desc: 'Multiplier gain ×100',                           eff: [['gain', function () { return 100; }]] },
-    { atE: 10.75, atOh: 560,desc: 'Begin every Overhaul with 1e6 Cogs',             eff: [['startCogs', function () { return 1e6; }]] },
-    { atE: 11.5 , atOh: 640,desc: 'Body trains ×3 faster',                          eff: [['trainSpeed', function () { return 3; }]] },
-    { atE: 12.25, atOh: 720,desc: 'Rewind keeps every gear level',                  eff: [['keepLvl', function () { return 999; }]] },
-    { atE: 13   , atOh: 800,desc: 'Blueprints ×3',                                  eff: [['blueprints', function () { return 3; }]] },
-    { atE: 13.75, atOh: 900,desc: 'Ticks ×1e3',                                     eff: [['tick', function () { return 1e3; }]] },
-    { atE: 14.5 , atOh: 1000,desc: 'The whole mechanism runs ×1.5 faster',           eff: [['gameSpeed', function () { return 1.5; }]] }
+    { at: 1e8   , was:  1, atOh:    4, desc: 'Every gear auto-buyer is installed',            eff: [['autoGears', function () { return 1; }]] },
+    { at: 5e8   , was: 14, atOh:  120, desc: 'All gears ×10 faster',                           eff: [['speed', function () { return 10; }]] },
+    { at: 6e8   , was:  6, atOh:   25, desc: 'Ticks ×100',                                     eff: [['tick', function () { return 100; }]] },
+    { at: 7.5e8 , was:  3, atOh:   12, desc: 'Every global auto-buyer is installed',          eff: [['autoGlobals', function () { return 1; }]] },
+    { at: 9e8   , was: 16, atOh:  160, desc: 'Blueprints ×2',                                  eff: [['blueprints', function () { return 2; }]] },
+    { at: 1.2e9 , was: 10, atOh:   60, desc: 'Overhaul keeps the Workshop',                    eff: [['keepWorkshop', function () { return 1; }]] },
+    { at: 1.6e9 , was: 11, atOh:   70, desc: 'Cogs ×10',                                       eff: [['cogs', function () { return 10; }]] },
+    { at: 2e9   , was:  8, atOh:   40, desc: 'Rewind keeps gear levels up to 10',              eff: [['keepLvl', function () { return 10; }]] },
+    { at: 3e9   , was:  4, atOh:   16, desc: 'Rewind keeps your global upgrades',              eff: [['keepGlobals', function () { return 1; }]] },
+    { at: 4e9   , was:  2, atOh:    8, desc: 'Begin every run with 2 gears at level 10',       eff: [['startGears', function () { return 2; }]] },
+    { at: 5e9   , was: 13, atOh:  100, desc: 'Rewind keeps gear levels up to 25',              eff: [['keepLvl', function () { return 25; }]] },
+    { at: 6.5e9 , was: 15, atOh:  140, desc: 'Auto-buyers buy in bulk',                        eff: [['autoBulk', function () { return 1; }]] },
+    { at: 9e9   , was:  5, atOh:   20, desc: 'Begin every run with 4 gears at level 10',       eff: [['startGears', function () { return 4; }]] },
+    { at: 1.3e10, was: 17, atOh:  200, desc: 'Rewind keeps gear levels up to 45',              eff: [['keepLvl', function () { return 45; }]] },
+    { at: 2e10  , was:  9, atOh:   50, desc: 'Begin every run with 6 gears at level 10',       eff: [['startGears', function () { return 6; }]] },
+    { at: 3e10  , was:  7, atOh:   30, desc: 'Rewind keeps Tempered metal',                    eff: [['keepTemper', function () { return 1; }]] },
+    { at: 5e10  , was: 18, atOh:  480, desc: 'Multiplier gain ×100',                           eff: [['gain', function () { return 100; }]] },
+    { at: 1e11  , was: 12, atOh:   80, desc: 'Begin every run with all 8 gears at level 10',   eff: [['startGears', function () { return 8; }]] },
+    { at: 2e11  , was: 19, atOh:  560, desc: 'Begin every Overhaul with 1e6 Cogs',             eff: [['startCogs', function () { return 1e6; }]] },
+    { at: 4e11  , was: 20, atOh:  640, desc: 'Body trains ×3 faster',                          eff: [['trainSpeed', function () { return 3; }]] },
+    { at: 1.2e12, was: 22, atOh:  800, desc: 'Blueprints ×3',                                  eff: [['blueprints', function () { return 3; }]] },
+    { at: 5e12  , was: 23, atOh:  900, desc: 'Ticks ×1e3',                                     eff: [['tick', function () { return 1e3; }]] },
+    { at: 1e14  , was: 21, atOh:  720, desc: 'Rewind keeps every gear level',                  eff: [['keepLvl', function () { return 999; }]] },
+    { at: 1.5e14, was: 24, atOh: 1000, desc: 'The whole mechanism runs ×1.5 faster',           eff: [['gameSpeed', function () { return 1.5; }]] }
   ];
+  B.VERTEBRAE.forEach(function (v) { v.atE = Math.log10(v.at); });
+  /* v0.3.2 to v0.4.8: the marks (log10) by `was`; from the 18th on they rose by 2.5 for every Awaken made */
+  B.VERTEBRAE_WAS = { atE: [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 10, 10.75, 11.5, 12.25, 13, 13.75, 14.5], late: 18, step: 2.5 };
 
   /* Head: Mind tree, bought with Thought. req = ids that must be owned. x,y = layout grid (col 0..2, row 0..5) */
   B.MIND = [
@@ -254,7 +253,7 @@
   B.WHALE_POW = 3;            // Whale: Ticks x (1 + all-time Sparks)^WHALE_POW
   B.CREATURES = [
     { id: 'moth',   name: 'Moth',   cost: 1,   desc: 'Drawn to the lamp. Body trains ×5 faster, and it buys their gears for you.',      eff: [['trainSpeed', function () { return 5; }], ['autoTrains', function () { return 1; }]] },
-    { id: 'beetle', name: 'Beetle', cost: 4,   desc: 'Patient and armoured. Blueprints ×10, and it builds body parts the moment you can afford them.', eff: [['blueprints', function () { return 10; }], ['autoParts', function () { return 1; }]] },
+    { id: 'beetle', name: 'Beetle', cost: 4,   desc: 'Patient and armoured. Blueprints ×10, and it builds body parts and buys Heart Chambers the moment you can afford them.', eff: [['blueprints', function () { return 10; }], ['autoParts', function () { return 1; }], ['autoChambers', function () { return 1; }]] },
     { id: 'owl',    name: 'Owl',    cost: 60,  desc: 'It remembers. Awaken keeps the Mind and your Vertebrae; Thought ×25.',            eff: [['keepMind', function () { return 1; }], ['keepSpine', function () { return 1; }], ['thought', function () { return 25; }]] },
     { id: 'fox',    name: 'Fox',    cost: 30,  desc: 'Quick paws. Awaken keeps the Chambers, the Workshop and every fitted auto-buyer.', eff: [['keepChambers', function () { return 1; }], ['keepWorkshopAw', function () { return 1; }]] },
     { id: 'hare',   name: 'Hare',   cost: 128, desc: 'Never still. The whole mechanism runs ×3 faster, forever.',                       eff: [['gameSpeed', function () { return 3; }]] },
@@ -268,23 +267,178 @@
      Waking 150 -> 166, with the Fox at 30 Sparks (was 25) so Lead is no longer cleared in seconds. Now two climbs (Stillness ~1 h,
      the Small ~80 min) then bursts of 7-30 min into Lucid. Walls: Fog at 80-84, the Small plateaus near 115, Waking is steep
      (165 ~3 min, 167 ~17, chained play stalls near 169). Chained Stillness and Rust still run over 2 h; that needs a non-goal lever. */
+  /* deep: once Hour VIII has struck (BAL.TOWER.DEEP_HOUR) a cleared Dream opens again under the same rule, with this goal and this reward for the
+     tower (CLOCKTOWER.md section 10). An empty eff is worked in 08-tower: Fog in T.strength (DEEP_COMP), Waking in T.chimeGain (DEEP_CHIMES).
+     A climb gets most of the way in a minute and then creeps, so a few zeros here are many minutes. PACING.md, "Deeper Dreams", has the times. */
   B.DREAMS = [
-    { id: 'd3', needDone: 0, name: 'Dream of One Hand',  rule: 'No automation of any kind.',                         goalE: 205, rules: [['noAuto', 1]],                                         reward: 'The whole mechanism ×1.5 faster', eff: [['gameSpeed', function () { return 1.5; }]] },
-    { id: 'd2', needDone: 0, name: 'Dream of Silence',   rule: 'No Bell Cams, Ratchets, Oil or Escapements.',        goalE: 77, rules: [['noGlobals', 1]],                                      reward: 'Ticks ×1e6',              eff: [['tick', function () { return 1e6; }]] },
-    { id: 'd7', needDone: 2, name: 'Dream of Stillness', rule: 'No cascade teeth. No Overwind. No time warp.',       goalE: 100.5, rules: [['noTeeth', 1], ['noOverwind', 1], ['noWarp', 1]],      reward: 'Cascade teeth ×1000',     eff: [['teeth', function () { return 1e3; }]] },
-    { id: 'd5', needDone: 2, name: 'Dream of the Small', rule: 'Only 4 gears turn, and body trains have 3.',         goalE: 110, rules: [['gearLimit', 4], ['trainGearLimit', 3]],               reward: 'Gear caps +10',           eff: [['capAdd', function () { return 10; }]] },
-    { id: 'd4', needDone: 2, name: 'Dream of Fog',       rule: 'No Workshop. No Chambers.',                          goalE: 77, rules: [['noWorkshop', 1], ['noChambers', 1]],                  reward: 'Cogs ×1e6',               eff: [['cogs', function () { return 1e6; }]] },
-    { id: 'd6', needDone: 2, name: 'Dream of Lead',      rule: 'Every gear cost is squared.',                        goalE: 230, rules: [['costPow', 2]],                                        reward: 'Blueprints ×100',         eff: [['blueprints', function () { return 100; }]] },
-    { id: 'd1', needDone: 6, name: 'Dream of Rust',      rule: 'Every payout is raised to the power 0.75.',          goalE: 217, rules: [['tickPow', 0.75]],                                     reward: 'Ticks ×1e10',             eff: [['tick', function () { return 1e10; }]] },
-    { id: 'd8', needDone: 6, name: 'Dream of Waking',    rule: 'Rust and Lead together, with no Menagerie and no Journey rewards.', goalE: 166, rules: [['tickPow', 0.75], ['costPow', 2], ['noMenagerie', 1], ['noJourneyRewards', 1]], reward: 'Sparks ×10', eff: [['sparks', function () { return 10; }]] }
+    { id: 'd3', needDone: 0, name: 'Dream of One Hand',  rule: 'No automation of any kind.',                         goalE: 205, rules: [['noAuto', 1]],                                         reward: 'The whole mechanism ×1.5 faster', eff: [['gameSpeed', function () { return 1.5; }]],
+      deep: { goalE: 545, reward: 'Swings are 15% wider', eff: [['arc', function () { return 1.15; }]] } },
+    { id: 'd2', needDone: 0, name: 'Dream of Silence',   rule: 'No Bell Cams, Ratchets, Oil or Escapements.',        goalE: 77, rules: [['noGlobals', 1]],                                      reward: 'Ticks ×1e6',              eff: [['tick', function () { return 1e6; }]],
+      deep: { goalE: 447, reward: 'Quarter Bells count ×8 instead of ×5', eff: [['quarter', function () { return 3; }]] } },
+    { id: 'd7', needDone: 2, name: 'Dream of Stillness', rule: 'No cascade teeth. No Overwind. No time warp.',       goalE: 100.5, rules: [['noTeeth', 1], ['noOverwind', 1], ['noWarp', 1]],      reward: 'Cascade teeth ×1000',     eff: [['teeth', function () { return 1e3; }]],
+      deep: { goalE: 723, reward: 'Tower wheels grow twice as fast', eff: [['turn', function () { return 2; }]] } },
+    { id: 'd5', needDone: 2, name: 'Dream of the Small', rule: 'Only 4 gears turn, and body trains have 3.',         goalE: 110, rules: [['gearLimit', 4], ['trainGearLimit', 3]],               reward: 'Gear caps +10',           eff: [['capAdd', function () { return 10; }]],
+      deep: { goalE: 513, reward: 'The Ninth Gear turns 3 times as fast', eff: [['ninth', function () { return 3; }]] } },
+    { id: 'd4', needDone: 2, name: 'Dream of Fog',       rule: 'No Workshop. No Chambers.',                          goalE: 77, rules: [['noWorkshop', 1], ['noChambers', 1]],                  reward: 'Cogs ×1e6',               eff: [['cogs', function () { return 1e6; }]],
+      deep: { goalE: 657, reward: 'Complications work 25% stronger', eff: [] } },
+    { id: 'd6', needDone: 2, name: 'Dream of Lead',      rule: 'Every gear cost is squared.',                        goalE: 230, rules: [['costPow', 2]],                                        reward: 'Blueprints ×100',         eff: [['blueprints', function () { return 100; }]],
+      deep: { goalE: 995, reward: 'Sparks ×5', eff: [['sparks', function () { return 5; }]] } },
+    { id: 'd1', needDone: 6, name: 'Dream of Rust',      rule: 'Every payout is raised to the power 0.75.',          goalE: 217, rules: [['tickPow', 0.75]],                                     reward: 'Ticks ×1e10',             eff: [['tick', function () { return 1e10; }]],
+      deep: { goalE: 624, reward: 'Ticks get 4% more zeros, like an Hour', eff: [['tickPow', function () { return 1.04; }]] } },
+    { id: 'd8', needDone: 6, name: 'Dream of Waking',    rule: 'Rust and Lead together, with no Menagerie and no Journey rewards.', goalE: 166, rules: [['tickPow', 0.75], ['costPow', 2], ['noMenagerie', 1], ['noJourneyRewards', 1]], reward: 'Sparks ×10', eff: [['sparks', function () { return 10; }]],
+      deep: { goalE: 508, reward: 'Strikes pay twice the Chimes', eff: [] } }
   ];
   B.DREAM_SPARK_MULT = 2;     // per Dream cleared: every LATER Awaken strikes this many times the Sparks (a clear strikes none itself)
   /* Dream tiers: the menu is in tier order and a Dream's `needDone` is how many Dreams must be cleared before it can be started
      (locks apply only at start). 0: open after the first Awaken, 2: open at 2 Dreams cleared, 6: open at 6 Dreams cleared. */
   B.TEASERS = [
-    { id: 'clocktower', name: 'Clocktower', hint: 'Beyond Lucid, something far larger is keeping time. A future expansion, not built yet.', req: 'Locked, for now…' },
+    { id: 'clocktower', name: 'Clocktower', hint: 'Something far larger is keeping time. Each Dream you clear lights a lamp.', req: 'Opens at Lucid' },
     { id: 'orrery',     name: 'Orrery',     hint: 'The stars are gears too. A future expansion, not built yet.', req: 'Locked, for now…' }
   ];
+
+  /* ---------- layer 4: the Clocktower (opens at Lucid) -> Strokes -> Hours -> Chimes. See CLOCKTOWER.md ----------
+     One real Awaken is one swing of the pendulum. Outermost tower wheel first: mult[k] += gain[k] * lvl[k] * arc * mult[k+1]
+     (the outermost uses 1), then strokes += lvl[0] * mult[0] * arc * depth * quarter * M.strokes.
+     arc = how wide the swing is: seconds since the last Awaken / ARC_SECS, at most ARC_MAX, x M.arc. A Lucid player with every creature
+     can Awaken every 3 s by hand (every 80 s for the pacing bot), so without it the tower's pace would hang on tapping speed; with it
+     Strokes per minute hardly depend on how often you swing: 5 s taps and 60 s swings strike Hour I at much the same time. */
+  B.TOWER = {
+    /* wheel 0 is the innermost (its level pays the Strokes), wheel 4 the outermost. cost(level n -> n+1) = baseCost * growth^n Sparks, no cap */
+    WHEELS: [
+      { id: 'w1', name: 'Escape Wheel',     baseCost: 2e3, growth: 1.6, gain: 0.10 },
+      { id: 'w2', name: 'Fly Wheel',        baseCost: 8e3, growth: 1.7, gain: 0.08 },
+      { id: 'w3', name: 'Going Wheel',      baseCost: 3e4, growth: 1.8, gain: 0.06 },
+      { id: 'w4', name: 'Strike Wheel',     baseCost: 1.2e5, growth: 1.9, gain: 0.05 },
+      { id: 'w5', name: 'Foundation Wheel', baseCost: 5e5, growth: 2.0, gain: 0.04 }
+    ],
+    WHEEL_START: 2,           // wheels 2 to 5 start at this multiplier once installed (the first pays by its level at once): a new wheel is felt
+    WHEEL_UNLOCK_LVL: 3,      // wheel k+1 opens when wheel k reaches this level
+    ARC_SECS: 60,
+    ARC_MAX: 3,
+    DEPTH_DIV: 120,           // depth = 10^((log10(Ticks this Awakening) - 308) / DEPTH_DIV), never below 1
+    /* The twelve Hours of the dial. at = Strokes to strike it, chimes = its base pay, sym = icon key for the dial painter.
+       An Hour past HOURS_BUILT has no `at`: it is engraved on the dial and never offered as a target. */
+    HOURS_BUILT: 8,
+    HOUR_POW: 0.04,           // every Hour struck raises all main payouts to the power 1 + this * Hours, for good: 4% more zeros each
+    HAND_POW: 0.25,           // the minute hand stands at (strokes / at)^HAND_POW: the first swing shows, and late ones still move it
+    PACE_SWINGS: 8,           // Strokes a minute are read over this many swings (two quarters)
+    HOURS: [
+      { n: 1,  roman: 'I',    name: 'The Pendulum',        sym: 'pendulum',   at: 4e5, chimes: 10,  desc: 'The tower Awakens by itself, about every 1 to 3 minutes. You choose how often.' },
+      { n: 2,  roman: 'II',   name: 'First Complication',  sym: 'slot',       at: 8e6, chimes: 25,  desc: 'One slot for a Complication. Swap it whenever you like.' },
+      { n: 3,  roman: 'III',  name: 'Quarter Bells',       sym: 'bells',      at: 8e8, chimes: 60,  desc: 'Every 4th swing counts ×5.' },
+      { n: 4,  roman: 'IV',   name: 'Change Ringing',      sym: 'changes',    at: 7e11, chimes: 150, desc: 'Ring a Peal by your own rules. Later Strikes pay more.' },
+      { n: 5,  roman: 'V',    name: 'Second Complication', sym: 'slot2',      at: 5e13, chimes: 400, desc: 'A second slot. Two Complications work at once.' },
+      { n: 6,  roman: 'VI',   name: 'The Procession',      sym: 'procession', at: 5e15, chimes: 900, desc: 'Your creatures cross the dial, one a swing, and each does its part. You set the order.' },
+      { n: 7,  roman: 'VII',  name: 'The Ninth Gear',      sym: 'ninth',      at: 1e21, chimes: 2000, desc: 'One more gear, too large for the Idol. It drives the other eight and never starts over.' },
+      { n: 8,  roman: 'VIII', name: 'Deeper Dreams',       sym: 'dreams',     at: 2e24, chimes: 4500, desc: 'Every Dream opens again, with a farther goal and a reward for the tower.' },
+      { n: 9,  roman: 'IX',   name: 'Night Watch',         sym: 'watch',      at: null, chimes: 0, desc: '' },
+      { n: 10, roman: 'X',    name: 'Third Complication',  sym: 'slot3',      at: null, chimes: 0, desc: '' },
+      { n: 11, roman: 'XI',   name: 'The Open Roof',       sym: 'roof',       at: null, chimes: 0, desc: '' },
+      { n: 12, roman: 'XII',  name: 'Midnight',            sym: 'midnight',   at: null, chimes: 0, desc: '' }
+    ],
+    OVERSHOOT_POW: 0.25,      // Chimes = floor(HOURS[hour].chimes * (strokes / at)^OVERSHOOT_POW * pealBonus)
+    OVERSHOOT_MAX: 4,         // that power of the overshoot is never worth more: wheels left growing at a finished dial are not paid thousands of times over
+    /* Hour I, the Pendulum: auto-Awaken once this Awakening's Ticks are `past` orders beyond the limit and it has lasted `secs`.
+       Both, because with every creature a hands-off climb passes the limit in 1.3 s and is 70 orders past it within 2 s: a strong player's
+       length is the time, a weak one's the climb. Short feeds the wheels (most Sparks a minute), Long goes deepest once they are bought. */
+    PEND_HOUR: 1,
+    LENGTHS: [
+      { id: 'short',  name: 'Short',  past: 0,  secs: 60,  desc: 'Swings at the limit, once a minute at most. Most Sparks.' },
+      { id: 'medium', name: 'Medium', past: 40, secs: 90,  desc: 'A minute and a half, and 40 zeros past the limit.' },
+      { id: 'long',   name: 'Long',   past: 55, secs: 150, desc: 'Two and a half minutes, and 55 zeros past the limit. Deepest.' }
+    ],
+    STALL_SECS: 120,          // a climb that gains less than STALL_ORDERS in this long swings anyway
+    STALL_ORDERS: 1,
+    AWAY_FULL_SECS: 300,      // the game closed: the Pendulum swings as if it were open for this long, then makes AWAY_SWINGS of those swings (T.awaySwings).
+    AWAY_SWINGS: 0.25,        // The Night Watch, Hour IX, is to make it 1
+    PEND_LATE: 4,             // a climb this many times its length old and still under the limit: the tab says so and names the Workshop
+    PEND_EFF: [['autoRewind', function () { return 1; }], ['autoOverhaul', function () { return 1; }]],   // from Hour I on: no waiting for Reach in a new Awakening, or the Pendulum would need hands
+    /* Hours II, V, X: the Complication slots. eff = [modKey, fn(strength, s)]; strength runs from WEAR_MIN to 1 as `wear` goes 0 -> 1 */
+    SLOT_HOURS: [2, 5, 10],
+    WEAR_SECS: 1200,          // mounted play time to wear in fully; wear is never lost
+    WEAR_MIN: 0.6,
+    /* Upgrades, bought with Chimes: level n -> n+1 costs cost x COMP_UP_GROWTH^n. Each level adds `up` to the strength of what it
+       does (descAt says it in words at full wear). The Tourbillon cannot do more than always: its levels make Overwind itself stronger
+       (COMP_UP_OW) and bring back Golden Cogs, which alone moved nothing (PACING.md) */
+    COMP_UP_MAX: 5,
+    COMP_UP_GROWTH: 2,
+    COMP_UP_OW: 0.25,         // Tourbillon: Overwind's multiplier, more per level
+    COMP_UP_GOLD: 0.4,        // Tourbillon: Golden Cogs come at this share of the usual rate, per level
+    COMPS: [
+      { id: 'tourbillon', name: 'Tourbillon', cost: 15, up: 0, desc: 'Overwind is always on.', descAt: function (n, l) { return 'Overwind is always on, and ' + Math.round(100 * ((1 + B.TOWER.COMP_UP_OW * l) * Math.max(1, n) - 1)) + '% stronger.'; }, drawback: 'Golden Cogs do not appear.',
+        eff: [['owShare', function (n) { return Math.min(1, n); }], ['noGolden', function (n, s) { return compLvl(s, 'tourbillon') ? 0 : 1; }],
+              ['goldFreq', function (n, s) { var l = compLvl(s, 'tourbillon'); return l ? B.TOWER.COMP_UP_GOLD * l : 1; }],
+              ['owPow', function (n, s) { return (1 + B.TOWER.COMP_UP_OW * compLvl(s, 'tourbillon')) * Math.max(1, n); }]] },   // it cannot be on more than always: strength past 1 goes here
+      { id: 'fusee',      name: 'Fusee',      cost: 25, up: 0.25, desc: 'Each Awakening starts with Ticks carried from the last one, and swings sweep up to 15% wider.', drawback: '',
+        descAt: function (n) { return 'Each Awakening starts with Ticks carried from the last one, and swings sweep up to ' + Math.round(15 * n) + '% wider.'; },
+        eff: [['carry', function (n) { return 0.4 * Math.min(1, n); }], ['arc', function (n) { return 1 + 0.15 * n; }]] },
+      { id: 'repeater',   name: 'Repeater',   cost: 40, up: 0.25, desc: 'Overhauls pay double Blueprints, and Awakens up to 50% more Sparks.', drawback: 'Rewinds pay half the Cogs.',
+        descAt: function (n) { return 'Overhauls pay up to ×' + (1 + n) + ' Blueprints, and Awakens up to ' + Math.round(50 * n) + '% more Sparks.'; },
+        eff: [['blueprints', function (n) { return 1 + n; }], ['sparks', function (n) { return 1 + 0.5 * n; }], ['cogs', function () { return 0.5; }]] },
+      { id: 'moonphase',  name: 'Moonphase',  cost: 60, up: 0.25, desc: 'Strokes wax and wane over 8 swings, never below ×1.',  drawback: '',
+        eff: [['strokes', function (n, s) { return moonMult(n, s.tower.moon); }]] }
+    ],
+    CARRY_CAP_E: 150,         // Fusee: Ticks carried = 10^(M.carry * log10 of the last Awakening's Ticks), never past 10^this
+    MOON_SWINGS: 8,
+    MOON_AMP: 1.5,              // strokes x (1 + MOON_AMP * strength) at the full moon, x1 at the new moon
+    /* Hour III */
+    QUARTER_HOUR: 3,
+    QUARTER_EVERY: 4,
+    QUARTER_MULT: 5,          // at even swings; the extra is reckoned on the average width of the QUARTER_EVERY swings (T.quarter)
+    /* Hour IV, Change Ringing: a Peal is any PEAL_MIN or more changes at once. score = number of changes * log10(Ticks this Peal).
+       Each change keeps the best score of any Peal it was in, and adds PEAL_SHARE * score^PEAL_POW to the multiplier on the Chimes
+       of every later Strike. PEAL_OLD_DIV: before v0.5's nine records there was one best, worth (best / PEAL_OLD_DIV)^0.5. */
+    PEAL_HOUR: 4,
+    PEAL_MIN: 2,
+    PEAL_SHARE: 0.01,
+    PEAL_POW: 0.5,
+    PEAL_OLD_DIV: 1000,
+    /* every rule has to cost a Lucid climb something, or its change belongs in every Peal (PACING.md, "Nine records") */
+    CHANGES: [
+      { id: 'hand',      name: 'One Hand',  desc: 'No automation of any kind.',                    rules: [['noAuto', 1]] },
+      { id: 'silence',   name: 'Silence',   desc: 'No Bell Cams, Ratchets, Oil or Escapements.',   rules: [['noGlobals', 1]] },
+      { id: 'teeth',     name: 'Smooth',    desc: 'No cascade teeth.',                             rules: [['noTeeth', 1]] },
+      { id: 'still',     name: 'Stillness', desc: 'No Overwind, no time warp. Gears turn a million times slower.', rules: [['noOverwind', 1], ['noWarp', 1], ['speedRule', 1e-6]] },
+      { id: 'small',     name: 'Small',     desc: 'Only 4 gears turn, and body trains have 3.',    rules: [['gearLimit', 4], ['trainGearLimit', 3]] },
+      { id: 'fog',       name: 'Fog',       desc: 'No Workshop. No Chambers.',                     rules: [['noWorkshop', 1], ['noChambers', 1]] },
+      { id: 'lead',      name: 'Lead',      desc: 'Every gear cost is raised to the power 10.',    rules: [['costPow', 10]] },
+      { id: 'rust',      name: 'Rust',      desc: 'Every payout is raised to the power 0.75.',     rules: [['tickPow', 0.75]] },
+      { id: 'alone',     name: 'Alone',     desc: 'No Menagerie and no Journey rewards.',          rules: [['noMenagerie', 1], ['noJourneyRewards', 1]] }
+    ],
+    /* Hour VI, the Procession: the creatures cross the dial, one a swing, in the player's order. An 'eff' creature multiplies its mod `key` by 1 + amt
+       on the swing that crosses it, amt = add x strength x push, strength = 1 + MARCH_UP a level. 'lead' (Moth): push x (1 + strength) for the
+       next that acts. 'echo' (Owl): does again what the one before it did. text(amt) says it on a row. The rules are T.march's, in 08-tower */
+    MARCH_HOUR: 6,
+    MARCH_UP: 0.25,
+    MARCH_MAX: 5,             // levels of training a creature, for good: level n -> n+1 costs MARCH_COST x MARCH_GROWTH^n Chimes
+    MARCH_COST: 300,
+    MARCH_GROWTH: 2,
+    MARCH: [
+      { id: 'moth',   role: 'lead', key: null,      add: 1,   text: function (a) { return 'The next creature does ×' + times(a) + ' as much'; } },
+      { id: 'beetle', role: 'eff',  key: 'turn',    add: 2,   text: function (a) { return 'The wheels grow ×' + times(a); } },
+      { id: 'owl',    role: 'echo', key: null,      add: 1,   text: function () { return 'Repeats the creature before it'; } },
+      { id: 'fox',    role: 'eff',  key: 'sparks',  add: 2,   text: function (a) { return 'Sparks ×' + times(a); } },
+      { id: 'hare',   role: 'eff',  key: 'arc',     add: 0.5, text: function (a) { return 'The swing is ' + Math.round(100 * a) + '% wider'; } },
+      { id: 'whale',  role: 'eff',  key: 'strokes', add: 2,   text: function (a) { return 'Strokes ×' + times(a); } }
+    ],
+    /* Hour VII, the Ninth Gear: not one of BAL.GEARS, and no reset touches it. log10 of the Ticks level n -> n+1 costs = [0] + [1] n + [2] n^2.
+       It turns level x NINTH_SPEED x M.ninth times a second, away too, and all eight gears run (1 + turns)^NINTH_POW times as fast. */
+    NINTH_HOUR: 7,
+    NINTH_COST: [880, 11, 1],
+    NINTH_SPEED: 1 / 120,     // half a turn a minute a level: slow, so the first half hour is worth about 40 zeros on a climb and three hours 50 (PACING.md)
+    NINTH_POW: 1,
+    /* Hour VIII, Deeper Dreams (B.DREAMS[].deep) */
+    DEEP_HOUR: 8,
+    DEEP_COMP: 1.25,          // the deeper Fog: Complications this much stronger
+    DEEP_CHIMES: 2            // the deeper Waking: Strikes pay this many times the Chimes
+  };
+  function times(a) { return String(Math.round((1 + a) * 100) / 100); }          // 'x5', 'x2.25'
+  /* the Moonphase multiplier for the swing that follows `n` full swings (a narrow one counts as its width): 1 at the new moon, 1 + MOON_AMP * strength at the full */
+  function compLvl(s, id) { return s && s.tower ? s.tower.comps[id].lvl : 0; }
+  function moonMult(strength, n) {
+    return 1 + B.TOWER.MOON_AMP * strength * (1 - Math.cos(2 * Math.PI * (n % B.TOWER.MOON_SWINGS) / B.TOWER.MOON_SWINGS)) / 2;
+  }
+  B.TOWER.moonMult = moonMult;
 
   /* ---------- Golden Cog ---------- */
   function spanText(secs) {
@@ -315,12 +469,16 @@
     capAdd: ['add', 0], offlineHrs: ['add', 0], owDur: ['add', 0], oilBase: ['add', 0],
     owPow: ['nmul', 1], goldFreq: ['nmul', 1], goldDur: ['nmul', 1], steamCap: ['nmul', 1], autoInt: ['nmul', 1], gameSpeed: ['nmul', 1],
     autoGears: ['flag', 0], autoGlobals: ['flag', 0], autoTemper: ['flag', 0], autoRewind: ['flag', 0], autoWarp: ['flag', 0], autoOverhaul: ['flag', 0],
-    autoTrains: ['flag', 0], autoParts: ['flag', 0], autoBulk: ['flag', 0],
+    autoTrains: ['flag', 0], autoParts: ['flag', 0], autoChambers: ['flag', 0], autoBulk: ['flag', 0],
     keepGlobals: ['flag', 0], keepTemper: ['flag', 0], keepWorkshop: ['flag', 0], keepMind: ['flag', 0], keepSpine: ['flag', 0], keepChambers: ['flag', 0], keepWorkshopAw: ['flag', 0],
     /* challenge rules */
     noBell: ['flag', 0], noOil: ['flag', 0], noOverwind: ['flag', 0], noTeeth: ['flag', 0], noWorkshop: ['flag', 0], noAuto: ['flag', 0],
     noGlobals: ['flag', 0], noChambers: ['flag', 0], noWarp: ['flag', 0], noJourneyRewards: ['flag', 0], noMenagerie: ['flag', 0],
-    gearLimit: ['min', 8], trainGearLimit: ['min', 6], tickPow: ['nmul', 1], costPow: ['nmul', 1], speedRule: ['nmul', 1]
+    gearLimit: ['min', 8], trainGearLimit: ['min', 6], tickPow: ['nmul', 1], costPow: ['nmul', 1], speedRule: ['nmul', 1],
+    /* the Clocktower: strokes per swing; arc: the width of a swing; owShare: the share (0..1) of Overwind that is always on; carry: the power of the last Awakening's Ticks the next starts with */
+    strokes: ['mul', 1], arc: ['nmul', 1], owShare: ['max', 0], carry: ['max', 0], noGolden: ['flag', 0],
+    /* turn: how fast the tower's wheels grow; quarter: added to QUARTER_MULT; ninth: how fast the Ninth Gear turns */
+    turn: ['nmul', 1], quarter: ['add', 0], ninth: ['nmul', 1]
   };
 
   I.BAL = B;

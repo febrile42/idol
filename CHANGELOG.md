@@ -1,5 +1,75 @@
 # Changelog
 
+## v0.5.0 (unreleased)
+
+### Added
+
+- **The Clocktower.** Being Lucid now opens a new layer on its own tab; a save that is already Lucid finds it open. Each
+  Awaken is one swing of the tower's pendulum, and Sparks buy five wheels that turn swings into Strokes. Enough Strokes
+  lets you strike the Hour, which gives up your held Sparks and wheels for Chimes and a new rule. Creatures are always kept.
+- **The clock takes the stage.** On the Clocktower tab the dial, its wheels and the Idol replace the gears above. The big number
+  becomes Strokes a minute, a gauge winds up to the next swing, and a faint hand shows where that swing would land. Tap a
+  wheel to buy it. Until the Pendulum runs, Awaken is on this tab too, with a countdown to the
+  swing's next step (×1, ×2, ×3).
+- **The opening is a scene.** The dial rises when you become Lucid, and it ends on the new tab.
+- **Every Hour struck speeds the Idol up for good:** each one gives your Ticks 4% more zeros, so later climbs go higher and
+  swings grow with them.
+- **A new wheel is felt at once:** every wheel behind the first starts at ×2, so installing one doubles how fast the wheel
+  it drives grows.
+- **Each wheel says what it does:** its row shows what a swing gets from it now, and what it would get after the purchase.
+- **Hour I, the Pendulum:** the tower can Awaken by itself, at one of three lengths.
+- **Hour II, the first Complication slot:** four mechanisms bought with Chimes. Swap them whenever you like; wear-in is
+  never lost.
+- **Chimes upgrade the Complications you own,** up to five levels each and for good. The button says what the next level changes.
+- **Complications run on the dial:** each one is a small moving dial in the open centre, and its rim brightens as it wears in. Tap one
+  to go to its slot.
+- **The wheels beside the dial turn like the Mechanism,** driven by the Idol: faster the higher it climbs and the nearer the swing. They no
+  longer carry their levels, which are in the list below and show for a moment after a purchase.
+- **Hour III, Quarter Bells:** every fourth swing counts ×5, reckoned on the average width of the four.
+- **Hour IV, Change Ringing:** pick two or more rules and ring a Peal. The score is the number of changes times the zeros in your Ticks.
+  Each change keeps its own best score, and all nine bests raise the Chimes of later Strikes, so harsh changes are worth ringing too.
+- **Hour V, a second Complication slot:** two work at once. Each one you own has a button for each slot, and swapping is still free.
+- **Hour VI, the Procession:** your creatures cross the dial, one a swing, in an order you set and can change at any time. The Beetle makes the
+  wheels grow faster, the Fox pays more Sparks, the Hare widens the swing, the Whale adds Strokes, the Moth strengthens the next one, and
+  the Owl repeats the one before it. Each crosses once a round, and a crossing takes one full width of swing, so quick Awakens share
+  one. What the Beetle and the Whale add goes by how wide your swings usually are. Chimes train a creature, five levels each and for good. The next to cross waits at the rim of the dial.
+- **Hour VII, the Ninth Gear:** one more gear, too large for the Idol, hangs in the tower. Every turn it makes speeds up all eight gears, and nothing
+  takes its turns or its levels back: no Awaken, Strike, Dream or Peal. Levels cost Ticks, and it buys them by itself unless you switch that
+  off. It turns while the game is closed. Where a rule stops some of the eight gears, it stands still.
+  Its edge shows behind the dial.
+- **Hour VIII, deeper Dreams:** every Dream opens again with the same rule and a farther goal. Clearing one gives one more reward, for good:
+  wider swings, Quarter Bells at ×8, faster tower wheels, a faster Ninth Gear, stronger Complications, more Sparks, more
+  zeros on your Ticks, or twice the Chimes. The first rewards and Lucid stay. You cannot Awaken inside a Dream once Lucid, as that would wipe the climb.
+- **Strokes past the mark add to a Strike's Chimes up to ×4,** and no further. The tab says when an Hour pays its most.
+- **The tower swings while the game is closed,** as usual for the first five minutes and then a quarter as often, each swing like your last one
+  before you left. Until now it depended on how strong the climb was: a few swings a night, or nearly all of them. The card on
+  your return says how many there were and the Strokes they made. Wheels and Strikes wait for you.
+- **The Pendulum says what holds it up:** a missing Fox, an auto-buyer switched off, or a climb that is still under the limit long after its time.
+- **Guide:** "What are Strokes, and do they make anything faster?" opens from the ? on the Clocktower tab. Topics for each of the
+  above open as their Hours strike, and the topics that said nothing lies past Lucid are corrected.
+- **Skip build scenes.** Once the Clocktower is open, a switch under the figure on the Automaton tab, and in Settings, puts
+  body parts in at once, with no scene. It stays as you set it through every reset.
+
+### Changed
+
+- **Vertebrae light one at a time, at marks that never move.** Sixteen used to light with the Spine, and the last seven asked for 2.5 more
+  orders of magnitude for every Awaken made, which the Clocktower's Awaken a minute sent out of reach (1e322 after 125). Now one lights with
+  the Spine, the next about ten minutes later, and so on, with the last about an hour before the first Awaken. Their order has changed so
+  that each helps when it comes. By hand, the first Awaken comes about half an hour later than before, and Lucid about five hours sooner.
+  No save loses a Vertebra it has lit.
+- **The Hours ask for more Strokes** (4e5, 8e6, 8e8 and 7e11), because the new Vertebrae make each swing larger. They take as long as before.
+- **The Beetle also buys Heart Chambers,** always the cheapest next level, with Pulse. Its switch is in the Workshop, on to begin with.
+- **Once Lucid with every part built, auto-Overhaul measures against the whole climb,** not the Blueprints in hand. The Moth keeps
+  the purse empty, so it used to Overhaul about once a second and hold the climb back by some 40 zeros.
+- **The Moth stops feeding the Lungs once they sustain ×10 warp,** where more Steam buys almost nothing.
+- **Once Lucid, a climb that runs itself is quiet.** Overhauls, Tempers and rebuilt parts made by the automation no longer
+  play a scene or a sound, and new Lungs speeds no longer send a message. What you do by hand looks and sounds as before.
+
+### Not built yet
+
+- **Hours I to VIII are built.** Hours IX to XII are engraved on the dial and are still being built; after the eighth
+  Strike the dial says so.
+
 ## v0.4.10 — 2026-12-29
 
 ### Added

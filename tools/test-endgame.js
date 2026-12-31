@@ -251,6 +251,7 @@ section('dream gating, start, rules, completion');
   ok(I.act(s, { k: 'dream', id: 'd1' }), 'start d1');
   eq(s.dreams.active, 'd1', 'dream active');
   eq(I.challenge.active(s).kind, 'dream', 'active kind dream');
+  { const c = I.challenge.active(s); eq([c.deep, c.goalE, c.reward].join(), [false, dDef('d1').goalE, dDef('d1').reward].join(), 'the goal and reward of the first Dream'); }
   eq(resetCalls.length, 1, 'one reset');
   eq(resetCalls[0].tier, 'awaken', 'dream = awaken reset');
   ok(resetCalls[0].opts.noGain === true, 'awaken reset noGain');
@@ -276,6 +277,8 @@ section('dream gating, start, rules, completion');
   eq(s.dreams.aw, 1, 'a clear counts toward the chain since the last real Awaken');
   eq(evs('challenge', 'done').length, 1, 'done event');
   eq(evs('challenge', 'done')[0][1].kind, 'dream', 'done kind');
+  eq(JSON.stringify(evs('challenge', 'done')[0][1]), '{"type":"done","kind":"dream","id":"d1"}', 'and nothing about a deeper Dream');
+  ok(!s.dreams.deeper && Object.keys(s.dreams.deep).length === 0, 'nor in the state');
   eq(I.mods(s).tickPow, 1, 'dream rule lifted');
   ok(I.mods(s).tick.gte(1e10), 'reward Ticks x1e10 in mods');
   ok(I.mods(s).sparks.toNumber() >= B.DREAM_SPARK_MULT, 'Sparks multiplier per Dream');

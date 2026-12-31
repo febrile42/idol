@@ -38,6 +38,12 @@ const path = require('path'), fs = require('fs'), http = require('http');
   let r = await away(45, 'Away \\d');  ok(!r.card && r.line, '45 s away: a passing line, no card ' + JSON.stringify(r));
   r = await away(5);       ok(!r.card && !r.line, '5 s away: nothing ' + JSON.stringify(r));
   r = await away(900, 'While you were away');     ok(r.card, '15 min away: the card ' + JSON.stringify(r));
+  /* Lucid, the Pendulum on: a quarter of the swings, and the card says what they made */
+  await p.evaluate(() => { const I = IDOL, s = I.S, B = I.BAL; s.lucid = true; s.built = 7; s.counts.awakens = 9; s.counts.rewinds = 9; B.DREAMS.forEach(d => { s.dreams.done[d.id] = true; }); B.CREATURES.forEach(c => { s.creatures[c.id] = true; });
+    s.tower.hour = 3; s.tower.lastE = 400; s.tower.wheels.forEach(w => { w.lvl = 5; }); I.act(s, { k: 'pendSet', on: true }); s.tower.pend.run = 60; I.dirty(s); });
+  r = await away(8 * 3600, 'swings of the tower'); const txt = await p.evaluate(() => document.body.innerText);
+  ok(r.card && /12\d swings of the tower \(\+[^)]+ Strokes\)/.test(txt), '8 h away from the tower: ' + (/[^ ]+ swings of the tower[^.]*/.exec(txt) || ['no swings'])[0]);
+  if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
   ok(!errs.length, 'no page errors ' + JSON.stringify(errs));
   await b.close();
   console.log(fail ? 'away: FAILED' : 'away: all checks passed'); process.exit(fail ? 1 : 0);

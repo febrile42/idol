@@ -14,6 +14,19 @@
    (default: the menu order, B.DREAMS), WARP_MODE=fixed2|x10|atbuild (players who do not follow the notches), NO_HOLD=1 (never switch
    auto-Overhaul off near the cap), GR_RW / GR_OH / SL_AUTO_RW / SL_AUTO_OH ('' = the shipped default), GOALLOG=file (the goal strip
    every 30 s). --line adds AUTOOH (auto-Overhaul cadence after the Right Arm) and DREAMS (Dreams started per Awakening).
+   The Clocktower (v0.5): once Lucid every policy hands over to decideTower. --until hourN stops at the Nth Strike, peal after one Peal
+   rung past Hour IV; a run that --loads a Lucid checkpoint counts --max-hours from there. --len short|medium|long (the Pendulum; 'off':
+   by hand), --aw SECS (the least time between Awakens by hand, default 60), --comp a,b (bought and mounted in that order, the last one
+   stays; 'none'; 'swap': buys all, mounts another every 10 minutes), --no-mind (never holds an Awakening for the last node of the Mind, worth
+   50 orders a climb), --lazy SECS (looks at the game only this often). PEAL=a,b picks the changes of the Peal. --line adds TOWER, and
+   BALANCE: the milestones as JSON, in seconds, for tools/test-balance.js.
+   Past Hour IV (decideLate): rings five Peals, then plays both slots, upgrades, training, the Procession and the Workshop. --until deep stops when the
+   deeper Dreams are cleared, --deep a,b clears only those, in that order. With --comp a,b both are mounted, a in the first slot. Each habit can be
+   left out: --no-peal, --no-up, --no-train, --march default|early|late (one order throughout), --comp swap (another
+   pair every 10 minutes), --swing-swap (changes both slots just before each swing), --wide beetle,owl (the Pendulum on Long only
+   while one of these is next to cross), --no-workshop (buys no Workshop level by hand; up to Hour IV the bot never does). --park goes on growing the wheels at an Hour
+   that is not built, --past MIN is the time from Lucid that a loaded save already has behind it, --curve MIN prints the Strokes that often.
+   MARCH_LATE (0.56: how far the minute hand is when the order changes), HAND_SECS (1: how often the hand player acts in a Dream), GIVE_UP_MIN (30).
    Not shipped. DOM-free. */
 'use strict';
 const path = require('path');
@@ -22,7 +35,8 @@ const fs = require('fs');
 /* ---------------------------------------------------------------- args */
 function parseArgs(argv) {
   const o = { policy: 'greedy', until: 'lucid', maxHours: 6, step: 0.25, quiet: false, json: false, verbose: false, seed: 12345, help: false,
-             sets: [], saveAt: null, saveFile: null, load: null, trace: false, line: false };
+             sets: [], saveAt: null, saveFile: null, load: null, trace: false, line: false,
+             len: 'short', aw: 60, comp: '', wide: '', lazy: 0, march: '', deep: '', past: 0, curve: 0 };
   for (let k = 0; k < argv.length; k++) {
     const a = argv[k];
     const val = () => { if (k + 1 >= argv.length) { die('missing value for ' + a); } return argv[++k]; };
@@ -43,14 +57,30 @@ function parseArgs(argv) {
       case '--journey': o.journey = val(); break;               // with --load: start this Journey at once (probe)                  // with --load: replace the active Dream (probe one Dream from a post-Awaken checkpoint)
       case '--trace': o.trace = true; break;                   // print every purchase
       case '--line': o.line = true; break;
+      case '--len': o.len = val(); break;
+      case '--aw': o.aw = +val(); break;
+      case '--no-mind': o.noMind = true; break;
+      case '--comp': o.comp = val(); break;
+      case '--no-up': o.noUp = true; break;
+      case '--lazy': o.lazy = +val(); break;
+      case '--no-peal': o.noPeal = true; break;
+      case '--no-train': o.noTrain = true; break;
+      case '--march': o.march = val(); break;
+      case '--wide': o.wide = val(); break;
+      case '--swing-swap': o.swingSwap = true; break;
+      case '--no-workshop': o.noWorkshop = true; break;
+      case '--deep': o.deep = val(); break;
+      case '--park': o.park = true; break;
+      case '--past': o.past = +val(); break;
+      case '--curve': o.curve = +val(); break;
       case '--dump': o.dump = +val(); break;                   // print the main train every N simulated seconds                     // one-line milestone summary at the end
       case '-h': case '--help': o.help = true; break;
       default: die('unknown argument ' + a);
     }
   }
   if (['greedy', 'sloppy', 'auto', 'idle'].indexOf(o.policy) < 0) die('--policy must be greedy, sloppy or auto (idle exists only to self-test the stall detector)');
-  if (['rewind', 'overhaul', 'head', 'awaken', 'lucid'].indexOf(o.until) < 0 && !/^(rw|oh|aw|parts|t)\d+(\.\d+)?$/.test(o.until)) die('--until must be rewind|overhaul|head|awaken|lucid|rwN|ohN|awN|partsN|tSECS');
-  if (o.saveAt && ['rewind', 'overhaul', 'head', 'awaken', 'lucid'].indexOf(o.saveAt) < 0 && !/^(rw|oh|aw|parts|t)\d+(\.\d+)?$/.test(o.saveAt)) die('--save-at must be rewind|overhaul|head|awaken|lucid|rwN|ohN|awN|partsN|tSECS');
+  if (['rewind', 'overhaul', 'head', 'awaken', 'lucid'].indexOf(o.until) < 0 && !/^(rw|oh|aw|parts|t|hour)\d+(\.\d+)?$|^peal$|^deep$/.test(o.until)) die('--until must be rewind|overhaul|head|awaken|lucid|rwN|ohN|awN|partsN|tSECS|hourN|peal|deep');
+  if (o.saveAt && ['rewind', 'overhaul', 'head', 'awaken', 'lucid'].indexOf(o.saveAt) < 0 && !/^(rw|oh|aw|parts|t|hour)\d+(\.\d+)?$|^deep$/.test(o.saveAt)) die('--save-at must be rewind|overhaul|head|awaken|lucid|rwN|ohN|awN|partsN|tSECS|hourN|deep');
   if (!(o.maxHours > 0)) die('--max-hours must be > 0');
   if (!(o.step > 0)) die('--step must be > 0');
   return o;
@@ -76,7 +106,7 @@ for (const kv of OPT.sets) {
   if (!(keys[keys.length - 1] in o)) die('--set: no such key ' + kv.slice(0, eq));
   o[keys[keys.length - 1]] = v;
 }
-['03-state.js', '04-sim.js', '05-layers.js', '06-body.js', '07-endgame.js', '10-save.js'].forEach(f => {
+['03-state.js', '04-sim.js', '05-layers.js', '06-body.js', '07-endgame.js', '08-tower.js', '10-save.js'].forEach(f => {
   const p = path.join(SRC, f);
   if (fs.existsSync(p)) require(p);
 });
@@ -121,10 +151,10 @@ const GREEDY = policy === 'greedy';
 const AUTO = policy === 'auto';                       // the casual player with every automation on at its defaults (decideAuto)
 const TRAIN_IDS = Object.keys(B.TRAINS);
 const L = I.layers, BODY = I.body, CH = I.challenge;
-const MAX_T = OPT.maxHours * 3600;
+const MAX_T = OPT.maxHours * 3600 + (OPT.load && s.lucid ? s.time.played : 0);
 
 const bot = {
-  milestones: [], seen: {}, samples: [],
+  milestones: [], verts: [], seen: {}, samples: [],
   steps: 0, decisions: 0, acts: 0, denied: 0,
   lastResetT: 0, lastProgressT: 0, lastMilestoneT: 0, bestE: 0, bestET: 0, awkE: 0, awkET: 0,
   earned: BN.ZERO,                   // Cogs earned this Overhaul (summed from Rewind events: s.tot.cogs is all-time and swallows small additions)
@@ -314,6 +344,8 @@ const SNAP_AFTER = +(process.env.SNAP_AFTER || 600);
 bot.snapTags = {}; bot.snapAtT = [];
 I.on('build', d => { lullEv('part', true); if ((d.part === 'legs' || d.part === 'head') && s.counts.awakens === 0) bot.snapAtT.push([s.time.played + SNAP_AFTER, d.part + '+' + Math.round(SNAP_AFTER / 60) + 'm']); });
 I.on('lucid', () => { bot.snapDue = 'lucid'; });
+I.on('build', d => { if (d.part === 'spine' && s.counts.awakens === 0) { I.dirty(s); bot.verts.push([I.body.vertebrae(s), Math.round(s.time.played)]); } });   // lit with the Spine: no event for those
+I.on('vertebra', d => { if (s.counts.awakens === 0) bot.verts.push([d.n, Math.round(s.time.played)]); });
 I.on('challenge', d => { if (d.type === 'done') lullEv(d.kind, true); });
 I.on('buy', d => {
   if (d.k === 'gear' && d.t === 'main' && !bot.seen['Gear ' + d.i + ' first bought']) mark('Gear ' + d.i + ' first bought');
@@ -1190,6 +1222,197 @@ function decideAuto() {
   pollGears();
 }
 
+/* ---------------------------------------------------------------- the Clocktower (after Lucid) */
+/* The player at the tower: Whale and Mind first, then the cheapest open wheel for as long as Sparks last, Strike the moment the hand is
+   there. With the Pendulum on nothing is reset by hand, so the climb is the game's own automation. t0: the time Lucid was reached. */
+const TW = { t0: s.lucid ? s.time.played - OPT.past * 60 : null, strikes: [], buys: [], hand: null, peal: null, swings0: 0, pealT: null, swapT: 0, stuck: 0 };
+function towerOn() { return !!(I.tower && I.tower.open(s)); }
+function towerT() { return s.time.played - TW.t0; }
+if (I.BAL.TOWER) {
+  I.on('lucid', () => { if (TW.t0 === null) TW.t0 = s.time.played; });
+  I.on('buy', d => { if (towerOn() && bot.inAct) TW.buys.push([towerT(), d.k]); });
+  I.on('strike', d => { mark('Hour ' + d.hour + ' struck'); TW.buys.push([towerT(), 'strike']); });
+}
+function towerComps() {
+  if (!I.tower.slotsOpen(s) || OPT.comp === 'none') return;
+  const T = I.tower, all = B.TOWER.COMPS.map(c => c.id);
+  const want = !OPT.comp || OPT.comp === 'swap' ? all : OPT.comp.split(',');
+  for (const id of want) {
+    if (s.tower.comps[id].own) continue;
+    if (!can({ k: 'compBuy', id: id })) break;                          // in order: save up for the next one
+    if (act({ k: 'compBuy', id: id })) act({ k: 'compMount', id: id, slot: 0 });
+  }
+  /* then upgrades: the mounted one first, so a Complication still wanted always comes before them */
+  if (!OPT.noUp && want.every(id => s.tower.comps[id].own) && s.tower.slots[0]) while (act({ k: 'compUp', id: s.tower.slots[0] })) TW.ups = (TW.ups || 0) + 1;
+  if (OPT.comp === 'swap' && s.time.played - TW.swapT >= 600) {         // the player who tries everything
+    const own = all.filter(id => s.tower.comps[id].own), at = own.indexOf(s.tower.slots[0]);
+    TW.swapT = s.time.played;
+    if (own.length > 1) act({ k: 'compMount', id: own[(at + 1) % own.length], slot: 0 });
+  }
+  if (!s.tower.slots[0]) { const own = want.filter(id => s.tower.comps[id].own); if (own.length) act({ k: 'compMount', id: own[own.length - 1], slot: 0 }); }
+}
+/* ---- past Hour IV ---- */
+/* the Peals that hold the records of the changes a player can ring without giving up the automation (PACING.md, "Nine records"), best first */
+const TOUR = [['teeth', 'still', 'lead'], ['teeth', 'still', 'small', 'lead'], ['teeth', 'still', 'lead', 'rust'], ['silence', 'teeth', 'still', 'lead'], ['teeth', 'fog']];
+const TOUR_SECS = 120;                                // a score is nearly settled after a minute
+/* the Procession: growth while the Hour is young, Strokes for its last stretch */
+const MARCHES = {
+  default: B.TOWER.MARCH.map(d => d.id),
+  early: ['fox', 'moth', 'owl', 'beetle', 'hare', 'whale'],
+  late: ['hare', 'moth', 'owl', 'whale', 'beetle', 'fox']
+};
+const MARCH_LATE = +(process.env.MARCH_LATE || 0.56);   // the minute hand past this: the last stretch
+const TRAIN = ['moth', 'owl', 'beetle', 'whale', 'fox', 'hare'];     // of two at one price, the first
+const PAIR = ['fusee', 'tourbillon'];                  // the quickest of the six from Hour IV to VIII (PACING.md)
+const DREAM_PAIR = ['tourbillon', 'repeater'];         // a Dream asks for height, not Strokes
+const pairWanted = () => !OPT.comp || OPT.comp === 'swap' ? (OPT.until === 'deep' && I.tower.deepOpen(s) ? DREAM_PAIR : PAIR) : OPT.comp === 'none' ? [] : OPT.comp.split(',');
+function mountPair(pair) {
+  const n = Math.min(I.tower.slotsOpen(s), pair.length);
+  for (let k = 0; k < n; k++) if (s.tower.comps[pair[k]].own && s.tower.slots[k] !== pair[k]) act({ k: 'compMount', id: pair[k], slot: k });
+}
+function lateComps() {
+  const all = B.TOWER.COMPS.map(c => c.id);
+  let pair = pairWanted();
+  if (OPT.comp === 'none') return;
+  for (const id of OPT.comp && OPT.comp !== 'swap' ? pair : all) if (!s.tower.comps[id].own) act({ k: 'compBuy', id: id });
+  if (OPT.comp === 'swap') {                                            // the player who tries everything: each pair in turn
+    const pairs = [];
+    all.forEach((a, i) => all.slice(i + 1).forEach(b => pairs.push([a, b])));
+    pair = pairs[Math.floor(s.time.played / 600) % pairs.length];
+  }
+  if (OPT.swingSwap) {
+    /* wear them all in first, then: what helps the climb while it climbs, what counts at the swing for the last seconds */
+    const raw = all.filter(id => s.tower.comps[id].own && s.tower.comps[id].wear < 1);
+    pair = raw.length ? raw.concat(all.filter(id => raw.indexOf(id) < 0)).slice(0, 2)
+      : I.tower.pendulum(s).left <= 2 ? ['fusee', 'moonphase'] : DREAM_PAIR;
+  }
+  mountPair(pair);
+}
+/* Chimes go to whatever is cheapest among what works now: the Complications in use and, from Hour VI on, the creatures' training */
+function spendChimes() {
+  for (let g = 0; g < 60; g++) {
+    const c = [];
+    if (!OPT.noUp) (OPT.swingSwap || OPT.comp === 'swap' ? B.TOWER.COMPS.map(d => d.id) : s.tower.slots.filter(Boolean)).forEach(id => c.push({ k: 'compUp', id: id }));
+    if (!OPT.noTrain) TRAIN.forEach(id => c.push({ k: 'marchUp', id: id }));
+    let best = null, bc = null;
+    for (const a of c) { const i = I.info(s, a), p = i.locked || i.max ? null : I.costOf(s, a); if (p && (!bc || p.amt.lt(bc))) { bc = p.amt; best = a; } }
+    TW.nextChime = bc ? bc.toNumber() : null;
+    if (!best || !can(best) || !act(best)) return;
+  }
+}
+function setMarch() {
+  if (s.tower.hour < B.TOWER.MARCH_HOUR) return;
+  const phase = MARCHES[OPT.march] ? OPT.march : !I.tower.hourAt(s) || I.tower.progress(s) >= MARCH_LATE ? 'late' : 'early';
+  MARCHES[phase].forEach((id, k) => { if (s.tower.march.order[k] !== id) act({ k: 'marchMove', id: id, to: k }); });
+}
+const HAND_DREAMS = ['d3', 'd8'];                      // no automation, or none of the Menagerie's: played as before Lucid
+const HAND_SECS = +(process.env.HAND_SECS || 1);     // how often that player gets round everything
+const DEEP = OPT.deep ? OPT.deep.split(',') : B.DREAMS.map(d => d.id);
+const GIVE_UP = +(process.env.GIVE_UP_MIN || 30) * 60;  // of play in one Dream, then it tries another
+TW.deep = {}; TW.gave = {}; TW.spent = {};             // seconds each cleared one took, attempts that were left included; times it was left; seconds so far
+I.on('challenge', d => {
+  if (!d.deep || d.type === 'start') return;
+  TW.spent[d.id] = (TW.spent[d.id] || 0) + s.time.played - TW.deepT;
+  if (d.type === 'done') TW.deep[d.id] = TW.spent[d.id];
+});
+/* Returns true when there is nothing more to do this time (a Peal or a Dream is under way) */
+function decideLate() {
+  const T = I.tower, a = challengeActive();
+  if (s.tower.peal.active) {
+    if (s.time.played - TW.pealT >= TOUR_SECS) act({ k: 'pealEnd' });
+    return true;
+  }
+  if (a) {
+    TW.deepE = l10(s.tot.ticksAwaken);
+    if (HAND_DREAMS.indexOf(a.def.id) < 0) { if (!OPT.noWorkshop) buyWorkshop(); }           // the rest is automatic; Workshop levels are bought by hand, and the Fox keeps them
+    else if (s.time.played >= (TW.handT || 0)) { TW.handT = s.time.played + HAND_SECS; decideGreedy(); }
+    /* it will not come yet: leave it for another, and come back to it */
+    if (DEEP.filter(x => !s.dreams.deep[x]).length > 1 && s.time.awaken >= GIVE_UP) { TW.gave[a.def.id] = (TW.gave[a.def.id] || 0) + 1; act({ k: 'leave' }); }
+    return true;
+  }
+  if (!OPT.noPeal) {
+    const set = TOUR.find(p => p.some(id => !s.tower.peal.best[id]));
+    if (set && act({ k: 'pealStart', changes: set })) { TW.pealT = s.time.played; return true; }
+  }
+  lateComps();
+  if (!OPT.noWorkshop) buyWorkshop();
+  spendChimes();
+  setMarch();
+  const len = OPT.wide && OPT.wide.split(',').indexOf(T.march(s).next) >= 0 ? 'long' : OPT.len;
+  if (s.tower.pend.on && OPT.len !== 'off' && s.tower.pend.len !== len) act({ k: 'pendSet', len: len });
+  if (OPT.until === 'deep' && T.deepOpen(s)) {
+    const left = DEEP.filter(x => !s.dreams.deep[x]).sort((x, y) => (TW.gave[x] || 0) - (TW.gave[y] || 0)), id = left[0];     // in order, the ones left once after the rest
+    if (id && act({ k: 'dream', id: id })) { TW.deepT = s.time.played; return true; }
+  }
+  return false;
+}
+function decideTower() {
+  const T = I.tower, pend = s.tower.pend, late = s.tower.hour >= B.TOWER.PEAL_HOUR && OPT.until !== 'peal';     // read before a Strike here: play up to Hour IV is what it always was
+  tapGoldenTower();
+  if (OPT.curve && towerT() >= (TW.curveT || 0)) { TW.curveT = towerT() + OPT.curve * 60; put('CURVE ' + (towerT() / 60).toFixed(0) + ' min  hour ' + s.tower.hour + '  Strokes 1e' + r2(s.tower.strokes.l1p()) + '  swing 1e' + r2(T.swingPreview(s).l1p()) + '  wheels ' + s.tower.wheels.map(w => w.lvl).join('/') + '  E' + Math.round(s.tower.lastE) + (challengeActive() ? '  climb 1e' + r2(l10(s.tot.ticksAwaken)) : '') + (T.ninth(s).open ? '  ninth ' + T.ninth(s).lvl + ' x1e' + r2(T.ninth(s).x.l1p()) : '')); }
+  if (late && decideLate()) return;
+  /* a player who looks in now and then has had the resets on automatic since the Right Arm; the greedy checkpoints have them off */
+  if (OPT.lazy) for (const key of ['rewind', 'overhaul']) if (!s.auto[key].on) act({ k: 'setAuto', key: key, patch: { on: true } });
+  if (s.tower.peal.active) {
+    if (s.time.played - TW.pealT >= 600) { TW.peal = { score: T.pealScore(s), e: l10(s.tot.ticksAwaken) }; act({ k: 'pealEnd' }); TW.peal.bonus = T.pealBonus(s); }
+    return;
+  }
+  if (!pend.on) {
+    /* the last node of the Mind is out of reach of a one minute Awakening: hold one for it, once, unless --no-mind */
+    const hold = !OPT.noMind && s.creatures.whale && B.MIND.some(m => !s.mind[m.id]) && s.time.awaken < 600;
+    if (L.canAwaken(s) && s.time.awaken >= OPT.aw && !hold) act({ k: 'awaken' });
+    else if ((hold || !L.canAwaken(s)) && L.canOverhaul(s) && L.ohRule(s, { asIf: true }).conds.some(c => c.met)) act({ k: 'overhaul' });
+  }
+  /* Sparks go first to what multiplies them */
+  for (const c of B.CREATURES) if (!s.creatures[c.id] && can({ k: 'creature', id: c.id })) act({ k: 'creature', id: c.id });
+  for (const m of B.MIND) if (!s.mind[m.id] && can({ k: 'mind', id: m.id })) act({ k: 'mind', id: m.id });
+  /* Chambers, where the Beetle is told not to buy them: only while they are cheap */
+  if (!pend.on && !(I.mods(s).autoChambers && s.auto.chambers.on)) for (let i = 0; i < B.CHAMBERS.length; i++) { const c = I.costOf(s, { k: 'chamber', i: i }); if (c && c.amt.mul(100).lte(s.res[c.res]) && can({ k: 'chamber', i: i })) act({ k: 'chamber', i: i }); }
+  if ((T.hourAt(s) || OPT.park) && B.CREATURES.every(c => s.creatures[c.id])) {
+    for (let g = 0; g < 200; g++) {
+      let best = -1, bc = null;
+      for (let i = 0; i < B.TOWER.WHEELS.length; i++) {
+        if (T.wheelLocked(s, i)) break;
+        const c = T.wheelCost(s, i, 1);
+        if (!bc || c.lt(bc)) { bc = c; best = i; }
+      }
+      if (!can({ k: 'towerWheel', i: best, n: 1 })) break;
+      act({ k: 'towerWheel', i: best, n: 1 });
+    }
+  }
+  if (TW.hand === null && T.progress(s) >= 0.1) TW.hand = towerT();
+  if (T.canStrike(s)) {
+    TW.strikes.push({ h: s.tower.hour + 1, t: towerT(), sw: s.tower.swingsTotal - TW.swings0, wheels: s.tower.wheels.map(w => w.lvl).join('/'), e: s.tower.lastE, pay: T.chimeGain(s).toNumber() });
+    TW.swings0 = s.tower.swingsTotal;
+    act({ k: 'strike' });
+  }
+  if (s.tower.hour >= B.TOWER.PEND_HOUR && OPT.len !== 'off' && !s.tower.pend.on) act({ k: 'pendSet', on: true, len: OPT.len });
+  if (!late) towerComps();
+  if (OPT.until === 'peal' && !TW.peal && s.tower.hour >= B.TOWER.PEAL_HOUR) {
+    act({ k: 'pealStart', changes: (process.env.PEAL || 'hand,silence').split(',') });
+    TW.pealT = s.time.played;
+  }
+}
+function tapGoldenTower() { if (!OPT.lazy) tapGolden(); }
+/* the longest time without a purchase or a Strike, up to `lim`: [seconds, from when] */
+function towerGap(lim) {
+  let p = OPT.past * 60, g = 0, at = p;
+  for (const x of TW.buys.map(b => b[0]).concat([towerT()])) { const y = Math.min(x, lim); if (y - p > g) { g = y - p; at = p; } p = Math.max(p, y); }
+  return [g, at];
+}
+function towerReport() {
+  if (!I.tower || TW.t0 === null || !towerOn()) return;
+  const m = x => x === null || x === undefined ? '-' : (x / 60).toFixed(1) + 'm';
+  const first = TW.buys.find(x => x[1] === 'towerWheel'), end = towerT();
+  const from = OPT.past * 60, gap = lim => { const g = towerGap(lim); return m(g[0]) + '@' + m(g[1]); };
+  put('TOWER seed ' + OPT.seed + ' len ' + OPT.len + ' aw ' + OPT.aw + ' comp ' + (OPT.comp || 'all') + (OPT.lazy ? ' lazy ' + OPT.lazy : '') + ' | first wheel ' + m(first && first[0]) + ' hand>10% ' + m(TW.hand) + ' | ' +
+    TW.strikes.map(x => 'H' + x.h + ' ' + m(x.t) + ' (' + x.sw + ' sw, ' + x.wheels + ', E' + Math.round(x.e) + ', +' + x.pay + ')').join(' ') +
+    ' | longest wait first hour ' + gap(from + 3600) + ', all ' + gap(1e12) + ' | end ' + m(end) + ' hour ' + s.tower.hour + ' strokes ' + fmtN(s.tower.strokes) + ' swings ' + s.tower.swingsTotal +
+    ' mounted ' + (s.tower.slots.filter(Boolean).join('+') || '-') + ' up ' + B.TOWER.COMPS.map(c => s.tower.comps[c.id].lvl).join('/') + ' chimes ' + s.res.chimes.toNumber() +
+    (s.tower.hour > 4 ? ' (next costs ' + TW.nextChime + ') bonus x' + r2(I.tower.pealBonus(s)) + ' train ' + TRAIN.map(id => s.tower.march.lvl[id]).join('/') + ' ninth ' + s.tower.ninth.lvl + ' x' + fmtN(I.tower.ninth(s).x) : '') +
+    (OPT.until === 'deep' ? ' | deeper ' + DEEP.map(id => id + ' ' + (TW.gave[id] ? 'left x' + TW.gave[id] + ' in all ' : '') + (TW.deep[id] === undefined ? '- (1e' + Math.round(TW.deepE || 0) + ')' : m(TW.deep[id]))).join(' ') : '') + (TW.peal ? ' | Peal score ' + Math.round(TW.peal.score) + ' at 1e' + Math.round(TW.peal.e) + ', bonus x' + r2(TW.peal.bonus) : ''));
+}
+
 /* ---------------------------------------------------------------- run loop */
 const STEP_FIXED = +(process.env.STEP_FIXED || 0);   // force one step size everywhere (validates the coarse late steps)
 function stepSize(t) {
@@ -1199,6 +1422,7 @@ function stepSize(t) {
   return Math.max(OPT.step, 1);
 }
 function decideInterval() {
+  if (towerOn()) return OPT.lazy || 1;
   if (!GREEDY) return 5;
   for (let i = 0; i < B.GEARS.length; i++) if (!L.autoGearActive(s, i)) return 1;
   for (const id of B.GLOBAL_ORDER) if (!L.autoGlobalActive(s, id)) return 1;
@@ -1206,9 +1430,10 @@ function decideInterval() {
 }
 
 function reached(what) {
-  const mm = /^(rw|oh|aw|parts|t)(\d+(?:\.\d+)?)$/.exec(what);
+  const mm = /^(rw|oh|aw|parts|t|hour)(\d+(?:\.\d+)?)$/.exec(what);
   if (mm) {
     const n = +mm[2];
+    if (mm[1] === 'hour') return !!s.tower && s.tower.hour >= n;
     return mm[1] === 'rw' ? s.counts.rewinds >= n : mm[1] === 'oh' ? s.counts.overhauls >= n : mm[1] === 'aw' ? s.counts.awakens >= n : mm[1] === 'parts' ? s.built >= n : s.time.played >= n;
   }
   switch (what) {
@@ -1217,6 +1442,8 @@ function reached(what) {
     case 'head': return s.built >= B.PARTS.length;
     case 'awaken': return s.counts.awakens >= 1;
     case 'lucid': return !!s.lucid;
+    case 'peal': return !!TW.peal;
+    case 'deep': return DEEP.every(id => s.dreams.deep[id]);
   }
   return false;
 }
@@ -1273,17 +1500,18 @@ function run() {
   try {
     while (s.time.played < MAX_T) {
       const dt = stepSize(s.time.played);
-      I.sim.step(s, dt);
+      /* at the tower a whole climb passes in a second or two, which one long step cannot show: there the bot runs the game's own live steps */
+      if (towerOn()) I.sim.advance(s, dt); else I.sim.step(s, dt);
       bot.steps++;
       const t = s.time.played;
       if (t >= nextDecide) {
         bot.decisions++;
-        if (policy === 'idle') { /* does nothing: exercises the stall detector */ } else if (GREEDY) decideGreedy(); else if (AUTO) decideAuto(); else decideSloppy();
+        if (policy === 'idle') { /* does nothing: exercises the stall detector */ } else if (towerOn()) decideTower(); else if (GREEDY) decideGreedy(); else if (AUTO) decideAuto(); else decideSloppy();
         nextDecide = t + Math.max(decideInterval(), dt - 1e-9);
       } else {
         pollGears();
       }
-      if (GREEDY && s.golden.life > 0 && !(t >= nextDecide)) tapGolden();
+      if (GREEDY && !OPT.lazy && s.golden.life > 0 && !(t >= nextDecide)) tapGolden();
       if (OPT.dump && t >= (bot.nextDump || 0)) { bot.nextDump = t + OPT.dump; dumpTrain(t); }
       if (t >= nextSample) {
         sampleLine(t);
@@ -1334,6 +1562,23 @@ function msTime(re) {
   return m ? fmtT(m.t) : '-';
 }
 
+function balanceLine() {
+  const at = re => { const m = bot.milestones.find(x => re.test(x.name)); return m ? Math.round(m.t) : null; };
+  /* from the Spine to the first Awaken: the longest time with no part, Vertebra or node of the Mind */
+  const sp = at(/^Built: Spine$/), aw = at(/^First Awaken/), quiet = [0, 0];
+  if (sp !== null && aw !== null) {
+    const ev = bot.milestones.filter(m => /^(Built|Mind): /.test(m.name)).map(m => Math.round(m.t)).concat(bot.verts.map(v => v[1]), aw).filter(t => t >= sp && t <= aw).sort((a, b) => a - b);
+    for (let k = 1; k < ev.length; k++) if (ev[k] - ev[k - 1] > quiet[0]) { quiet[0] = ev[k] - ev[k - 1]; quiet[1] = ev[k - 1]; }
+  }
+  put('BALANCE ' + JSON.stringify({
+    marks: { overhaul: at(/^Overhaul #1 /), spine: at(/^Built: Spine$/), head: at(/^Head$/), awaken: at(/^First Awaken/), lucid: at(/^Lucid$/) },
+    verts: bot.verts, strikes: TW.strikes.map(x => Math.round(x.t)),
+    peal: TW.peal && { score: Math.round(TW.peal.score), e: Math.round(TW.peal.e) },
+    stalled: bot.stalled ? String(bot.reason) : null,
+    quiet: quiet, wait: TW.t0 !== null && TW.strikes.length ? Math.round(towerGap(TW.strikes[TW.strikes.length - 1].t)[0]) : undefined, deep: OPT.until === 'deep' ? Object.keys(TW.deep).reduce((o, id) => { o[id] = Math.round(TW.deep[id]); return o; }, {}) : undefined
+  }));
+}
+
 function report(wall, stopReason) {
   const t = s.time.played;
   const rate = I.sim.rate(s, 'main');
@@ -1364,6 +1609,7 @@ function report(wall, stopReason) {
   let ngap = 0, nAt = 0;
   for (let k = 1; k < bot.novel.length; k++) { const g = bot.novel[k][0] - bot.novel[k - 1][0]; if (g > ngap) { ngap = g; nAt = bot.novel[k - 1][0]; } }
   if (bot.novel.length) { const g = Math.min(300, t) - bot.novel[bot.novel.length - 1][0]; if (g > ngap) { ngap = g; nAt = bot.novel[bot.novel.length - 1][0]; } }
+  if (OPT.line) { towerReport(); balanceLine(); }
   if (OPT.line) {
     const ms = (re) => { const m = bot.milestones.find(x => re.test(x.name)); return m ? fmtT(m.t) : '-'; };
     const parts = B.PARTS.map(p => p.id + ' ' + ms(new RegExp('^Built: ' + p.name + '$'))).join('  ');

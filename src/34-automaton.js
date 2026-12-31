@@ -350,7 +350,19 @@
     var foot = el('div', 'am-fig-foot dim small', 'Built parts glow. Tap one to open its screen.');
     fig.appendChild(foot);
     H.foot = foot;
-    hub.appendChild(fig); hub.appendChild(oh);
+    /* the same setting as More > Settings; here once the Clocktower is open, when every Awaken builds the body again */
+    var skip = el('div', 'am-skip');
+    skip.appendChild(el('span', '', 'Skip build scenes'));
+    H.skip = skip; H.skipBtn = el('button', 'toggle'); H.skipBtn.type = 'button';
+    H.skipBtn.setAttribute('aria-label', 'Skip build scenes');
+    H.skipBtn.addEventListener('click', function () {
+      I.S.settings.skipBuilds = !I.S.settings.skipBuilds;
+      haptic('tap'); I.emit('ui', { type: 'tap' });
+      updateSkip(I.S);
+    });
+    skip.appendChild(H.skipBtn);
+    skip.hidden = true; skip._h = true;
+    hub.appendChild(fig); hub.appendChild(skip); hub.appendChild(oh);
 
     P.hub = H;
     if (typeof ResizeObserver !== 'undefined') {
@@ -414,7 +426,7 @@
       toast(p.name + ': ' + p.blurb + ' Needs ' + fmt(need) + ' more Blueprint' + (need.eq && need.eq(1) ? '' : 's') + '.', 'warn');
       return;
     }
-    var first = true;                                  // a manual build always gets its cinematic (Beetle auto-builds get a flash)
+    var first = !(I.tower && I.tower.skipBuilds(s));   // a manual build gets its cinematic (Beetle auto-builds get a flash), unless switched off
     P.busy = true;
     var ok = false;
     try { ok = !!I.act(s, { k: 'build' }); } catch (e) { errOnce('build', e); }
@@ -733,6 +745,10 @@
     });
   }
 
+  function updateSkip(s) {
+    setHidden(P.hub.skip, !(I.tower && I.tower.open(s)));
+    setAttr(P.hub.skipBtn, 'aria-pressed', s.settings.skipBuilds ? 'true' : 'false');
+  }
   function updateHub(s) {
     var H = P.hub;
     layoutHub(s, false);
@@ -979,7 +995,7 @@
       s = s || I.S;
       if (!s) return;
       try {
-        if (P.view === 'hub') updateHub(s); else updatePart(s);
+        if (P.view === 'hub') { updateSkip(s); updateHub(s); } else updatePart(s);
       } catch (e) { errOnce('update', e); }
     },
     onShow: function () {
@@ -1308,7 +1324,7 @@
       this.items = {};
       var self = this;
       /* gears and Movements are fitted one by one (counts); the rest are still plain on/off flags */
-      [['gears', 'Gears'], ['globals', 'Movements'], ['autoTrains', 'Body trains'], ['autoParts', 'Parts'], ['autoTemper', 'Temper']].forEach(function (a) {
+      [['gears', 'Gears'], ['globals', 'Movements'], ['autoTrains', 'Body trains'], ['autoParts', 'Parts'], ['autoChambers', 'Chambers'], ['autoTemper', 'Temper']].forEach(function (a) {
         var it = el('span', 'am-av-it');
         it.innerHTML = '<span class="am-av-dot"></span><b>' + a[1] + '</b><span class="am-av-n num" style="opacity:.75;font-size:11px"></span>';
         it._n = it.querySelector('.am-av-n'); it._label = a[1];
