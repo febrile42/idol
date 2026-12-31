@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.11 (unreleased)
+
+### Fixed
+
+- **A restored game picks up new releases.** When the phone or browser brought the game back instead of opening it fresh, it could
+  keep showing an old version for days. It now checks for a new one every time it loads.
+
 ## v0.4.10 — 2026-12-29
 
 ### Added
