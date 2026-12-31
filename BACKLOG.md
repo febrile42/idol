@@ -10,11 +10,6 @@ Known and not fixed. All from the review of the Clocktower (v0.5.0), measured on
   Measured before the Bells and the moon went by width.
   *Fix:* weigh the swing-time effects by the share of the Awakening the Complication was mounted, or accept it and note it in PACING.md. No cost and
   no cooldown: swaps stay free (owner decision 2).
-- **Offline swings stop scaling after a few minutes** (`src/10-save.js`: `api.offline`, `B.OFFLINE_STEPS`). Short, all creatures: 6 swings in 0.1 h, and
-  5 for anything from 0.25 h to 8 h, against about 60 an hour live. A tab hidden for 15 minutes already loses most of its swings.
-  *Owner decision.* If brought forward from the Night Watch: credit swings in closed form from the last automatic run (`pend.run`, `lastE`), at a
-  reduced rate if wanted, rather than adding steps.
-
 - **A wide swing timed for the growth creatures still gains a little** (`eased`, `src/08-tower.js`). From Hour VI to VIII, minutes: Short 338, Short with Long while
   the Beetle is next 308, for the Beetle and the Owl 299, Medium throughout 309. From Lucid the best of it is 2% ahead of Medium. *Fix:* none needed unless it grows.
 - **The Ninth Gear stands at level 1 all through Hour VII for a player who buys no Workshop level**: their climbs reach 1e833 to 1e850, level 2 costs

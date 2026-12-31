@@ -540,7 +540,7 @@ the template merge: arrays keep length 8, unknown ids are dropped, non-booleans 
 - `T.pendulum(s).hands`: what a hands-off climb still lacks, as text, or null. `T.pealSize(ids)`: 0 when the list is not a valid Peal.
   `T.pealRaises(s)`: ids whose record the live score beats. `T.pealBonus(s, live)`: `live` counts the Peal as if rung out now.
 - `nextGoal` once Lucid is `T.goal(s)`, `to: ['tower']`, or `['tower', 'wheel' | 'strike']` when there is something to act on (the panel's `go` scrolls to it), kind `'wheel'` | `'strike'` | `'peal'` | `'dream'` (inside one) | `'deeper'` (how many are cleared; to the Menagerie's Dreams) | `'built'` (the next Hour is not built: no number).
-- Offline swings run through the ordinary 1200 coarse steps and are far rarer than live ones; Hour IX (Release B) is meant to change that.
+- With the game closed the Pendulum swings at the live rate for `AWAY_FULL_SECS`, then at `AWAY_SWINGS` of it (`T.awaySwings`, called by `save.offline`; `pendTry` stands still while `s._away`). Hour IX is meant to make it the full rate.
 
 ## 7. Events (`I.emit`) — audio, fx and UI subscribe; logic never calls them directly
 

@@ -1612,7 +1612,7 @@ to beat). **Count a bonus of x2 to x3.5 when the marks and Chime prices of Hours
 - **Hour IV on Short is 3 minutes under 210**, and rapid tapping brings Hour I at 17 to 18 minutes.
 - **Looking in every 10 or 15 minutes makes Hour I slow** (hours, table above).
 - After the first hour the longest wait without a purchase is 10 to 12.5 minutes (Hour IV); swings still land every minute.
-- **Offline**: 3 swings in 1 h and 4 in 8 h (Medium, seed 1), against about 40 an hour live. The Night Watch (Hour IX) is meant to fix this.
+- **Offline**: 3 swings in 1 h and 4 in 8 h (Medium, seed 1), against about 40 an hour live. Settled since: see "A night away".
 - With auto-Overhaul on and no Pendulum, Awaken is ready only part of the time (9 to 57% in the first three minutes of an Awakening from the
   Lucid checkpoint, 84% and up after that), so its button flickers. That is not new; the Pendulum removes the problem.
 - Lucid came at 39 to 40 h when this section was first written; it is 26 to 30 h now (table above).
@@ -1753,6 +1753,21 @@ A player who buys no Workshop level climbs 70 to 100 zeros lower and is still at
 
 24 hours with the wheels still growing (`--set TOWER.HOURS_BUILT=4 --park`): 2.5e21 Strokes, 5e7 times the mark of Hour V. It strikes V at once for 4,825 Chimes (x4,
 where the overshoot uncapped would be x84), then needs 119 minutes for VI, against 124 for a player who came the usual way. Nothing is skipped.
+
+### A night away (`AWAY_FULL_SECS`, `AWAY_SWINGS`)
+
+The catch-up plays 8 hours in 1200 steps of 24 s, and the swings it made went by the step: 5 for the climbs of Hours I to IV, about 400 (live: 480) for a
+player with the Workshop bought, whose climb reaches the limit in one step. So a night was nothing for one and all but the full rate for the other. Now it is 123
+swings on Short for both: five minutes at the live rate, then a quarter. Seed 1, 8 h away, minutes left to the Strike after coming back and spending the Sparks:
+
+| climbing to | left 30 min after the last Strike | left later |
+|---|---|---|
+| Hour V | 0 | 0 (90 min) |
+| Hour VI | 0 | 0 (90 min) |
+| Hour VII | 7 | 0 (90 min) |
+| Hour VIII | 19 | 0 (120 min) |
+
+**So a night away is worth about one Hour, and never more than one**, because only the player strikes. Live, those four take 2 to 3 hours each. No other pacing number here counts time away.
 
 ### Deeper Dreams
 

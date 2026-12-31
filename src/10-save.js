@@ -500,11 +500,16 @@
     }
     var rw0 = s.counts.rewinds, oh0 = s.counts.overhauls, aw0 = s.counts.awakens;
 
+    var T = I.tower, note = T ? T.awayNote(s, secs) : null, st0 = s.tower.strokes;
+
     s._offline = true;
+    s._away = !!note;                                                     // the Pendulum rests: awaySwings makes its swings
     try {
       I.sim.advance(s, secs, B.OFFLINE_STEPS);
+      if (T) T.awaySwings(s, secs, note);
     } finally {
       delete s._offline;
+      delete s._away;
     }
     I.dirty(s);
 
@@ -525,7 +530,8 @@
       gained: gained,
       rewinds: Math.max(0, s.counts.rewinds - rw0),
       overhauls: Math.max(0, s.counts.overhauls - oh0),
-      awakens: Math.max(0, s.counts.awakens - aw0)                       // the Pendulum's swings
+      awakens: Math.max(0, s.counts.awakens - aw0),                      // the Pendulum's swings
+      strokes: s.tower.strokes.sub(st0)                                  // and what they added
     };
   };
 

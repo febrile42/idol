@@ -349,6 +349,8 @@
     ],
     STALL_SECS: 120,          // a climb that gains less than STALL_ORDERS in this long swings anyway
     STALL_ORDERS: 1,
+    AWAY_FULL_SECS: 300,      // the game closed: the Pendulum swings as if it were open for this long, then makes AWAY_SWINGS of those swings (T.awaySwings).
+    AWAY_SWINGS: 0.25,        // The Night Watch, Hour IX, is to make it 1
     PEND_LATE: 4,             // a climb this many times its length old and still under the limit: the tab says so and names the Workshop
     PEND_EFF: [['autoRewind', function () { return 1; }], ['autoOverhaul', function () { return 1; }]],   // from Hour I on: no waiting for Reach in a new Awakening, or the Pendulum would need hands
     /* Hours II, V, X: the Complication slots. eff = [modKey, fn(strength, s)]; strength runs from WEAR_MIN to 1 as `wear` goes 0 -> 1 */

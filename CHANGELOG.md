@@ -41,6 +41,9 @@
   wider swings, Quarter Bells at ×8, faster tower wheels, a faster Ninth Gear, stronger Complications, more Sparks, more
   zeros on your Ticks, or twice the Chimes. The first rewards and Lucid stay. You cannot Awaken inside a Dream once Lucid, as that would wipe the climb.
 - **Strokes past the mark add to a Strike's Chimes up to ×4,** and no further. The tab says when an Hour pays its most.
+- **The tower swings while the game is closed,** as usual for the first five minutes and then a quarter as often, each swing like your last one
+  before you left. Until now it depended on how strong the climb was: a few swings a night, or nearly all of them. The card on
+  your return says how many there were and the Strokes they made. Wheels and Strikes wait for you.
 - **The Pendulum says what holds it up:** a missing Fox, an auto-buyer switched off, or a climb that is still under the limit long after its time.
 - **Guide:** "What are Strokes, and do they make anything faster?" opens from the ? on the Clocktower tab. Topics for each of the
   above open as their Hours strike, and the topics that said nothing lies past Lucid are corrected.

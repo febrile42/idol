@@ -276,7 +276,7 @@
   /* Awaken if the Pendulum is due; true when it did. L's automation pass asks before it Rewinds or Overhauls: on a long offline step
      those would spend the Ticks before anything saw them at the limit. */
   T.pendTry = function (s) {
-    if (!hourIs(s, W.PEND_HOUR) || !s.tower.pend.on || inRun(s) || !I.layers.canAwaken(s)) return false;
+    if (s._away || !hourIs(s, W.PEND_HOUR) || !s.tower.pend.on || inRun(s) || !I.layers.canAwaken(s)) return false;
     var p = s.tower.pend, d = lenDef(s);
     if (s.time.awaken < d.secs || (d.past > 0 && log10of(s.tot.ticksAwaken) < targetE(s) && !stalled(s))) return false;
     var run = s.time.awaken;
@@ -284,6 +284,36 @@
     try { if (!I.act(s, { k: 'awaken' })) return false; } finally { delete s._autoReset; }
     p.run = run;
     return true;
+  };
+
+  /* Time away. The catch-up plays hours in at most OFFLINE_STEPS long steps, and what they made of the Pendulum went by the step, not by the rule: five
+     swings in a night for a weak climb, nearly the live number for a strong one. So for an absence over AWAY_FULL_SECS 10-save asks for a note before the
+     catch-up, the Pendulum rests through it, and the swings are made here after: the live number for the first AWAY_FULL_SECS, then
+     AWAY_SWINGS of it, each as high and as long as the last live one. A shorter absence is played as it always was. */
+  T.awayNote = function (s, away) {
+    var p = s.tower && s.tower.pend;
+    if (!(away > W.AWAY_FULL_SECS) || !hourIs(s, W.PEND_HOUR) || !p.on || inRun(s) || !(s.tower.lastE >= B.CAP_E) || (handsText(s) && !(p.run > 0))) return null;
+    var secs = lenDef(s).secs;
+    return { e: s.tower.lastE, secs: I.util.clamp(p.run, secs, W.PEND_LATE * secs) };
+  };
+  /* returns how many it made */
+  T.awaySwings = function (s, secs, note) {
+    if (!note || inRun(s)) return 0;
+    var full = Math.min(secs, W.AWAY_FULL_SECS), n = Math.floor((full + (secs - full) * W.AWAY_SWINGS) / note.secs), time = s.time.awaken, earned = s.tot.ticksAwaken;
+    s.time.awaken = note.secs;
+    s.tot.ticksAwaken = BN.pow10(note.e);
+    try {
+      for (var k = 0; k < n; k++) {
+        I.dirty(s);
+        I.sim.addRes(s, 'sparks', I.layers.sparksAt(s, note.e));       // before the swing, as in a real Awaken: a Fox on it counts
+        T.swing(s);
+        s.counts.awakens++;
+      }
+    } finally { s.time.awaken = time; s.tot.ticksAwaken = earned; }
+    s.res.sparks = snap(s.res.sparks);
+    s._beats = null;                                                    // all at one moment: no pace to read from them
+    I.dirty(s);
+    return n;
   };
 
   I.costs.pendSet = function () { return null; };

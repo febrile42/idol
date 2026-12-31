@@ -648,6 +648,28 @@ section('a Pendulum that cannot swing says why');
   s.dreams.active = 'd3'; eq(H(), null, 'not inside a Dream'); s.dreams.active = null; ready(s, 0, late + 60); eq(H(), null, 'nor once it is over the limit'); s.built = 0; s.tower.pend.on = false; eq(H(), null, 'nor while switched off');
 }
 
+section('time away: a quarter of the swings');
+{
+  /* a player who left `secs` ago with the Pendulum on; the last live swing: 60 s, 1e400 */
+  const left = (hour, f) => { const s = lucid(hour); I.act(s, { k: 'pendSet', on: true }); s.tower.wheels.forEach(w => { w.lvl = 5; }); s.tower.lastE = 400; s.tower.pend.run = 60; s.time.lastSeen = 1e12; if (f) f(s); I.dirty(s); return s; };
+  const back = (s, secs) => I.save.offline(s, 1e12 + secs * 1000), H = 3600, N = (secs, len) => Math.floor((W.AWAY_FULL_SECS + (secs - W.AWAY_FULL_SECS) * W.AWAY_SWINGS) / len);
+  let s = left(3), r = back(s, 8 * H); eq(r.awakens, N(8 * H, 60), '8 h on Short'); eq(s.tower.swings, r.awakens, 'each one counted'); ok(r.strokes.gt(0) && r.strokes.eq(s.tower.strokes) && r.gained.sparks.gt(0), 'Strokes and Sparks');
+  eq(JSON.stringify([s.tower.lastE, s.tower.pend.run]), '[400,60]', 'the last live swing is still the measure'); ok(s.time.awaken > 8 * H - 1 && s.tot.ticksAwaken.log10() !== 400, 'the climb under way goes on by itself'); near(back(s, 0) === null ? 1 : 0, 1, 'nothing twice');
+  s = left(3); r = back(s, 100 * H); eq(r.awakens, N(r.secs, 60), 'no more than the hours that count'); ok(r.capped, 'capped');
+  s = left(3, s => { I.act(s, { k: 'pendSet', len: 'long' }); }); eq(back(s, 8 * H).awakens, N(8 * H, 150), 'Long: fewer, by its length');
+  s = left(3, s => { s.tower.pend.run = 1e6; }); eq(back(s, 8 * H).awakens, N(8 * H, 60 * W.PEND_LATE), 'a wild length is held to PEND_LATE');
+s = left(3); ok(T.awayNote(s, W.AWAY_FULL_SECS) === null && T.awayNote(s, W.AWAY_FULL_SECS + 1), 'a short absence is played as it always was'); eq(back(s, W.AWAY_FULL_SECS + 1).awakens, 5, 'and one a second longer pays no less');
+  ok(!('_away' in s) && !('_offline' in s), 'no flag left behind');
+  /* a climb strong enough to Awaken in every long step is held to the rule as well */
+  { const can = L.canAwaken; L.canAwaken = x => !!x._offline || can(x); try { s = left(3, s => { s.tower.lastE = 400; }); eq(back(s, 8 * H).awakens, N(8 * H, 60), 'a strong climb gets no more'); } finally { L.canAwaken = can; } }
+  /* one swing is exactly a live one */
+  s = left(6); const one = left(6), note = T.awayNote(one, 1e4); one.tot.ticksAwaken = BN.pow10(400); one.time.awaken = 60; I.dirty(one); const sp = L.sparksAt(one, 400), st = T.swingPreview(one); T.awaySwings(s, 60, note); near(s.tower.strokes.div(st), 1, 'Strokes of one'); near(s.res.sparks.div(sp), 1, 'Sparks of one'); eq(s.tower.march.gone.join(), 'moth', 'and a creature crosses');
+  /* nobody else */
+  const none = (m, hour, f, want) => { const s = left(hour, f), a = back(s, 8 * H).awakens; ok(a < 20, m + ': ' + a); };
+  none('switched off', 3, s => { s.tower.pend.on = false; }); none('before Hour I', 0, s => { s.tower.pend.on = true; }); none('in a Dream', 8, s => { s.dreams.active = 'd3'; s.dreams.deeper = true; }); none('in a Peal', 4, s => { s.tower.peal.active = ['teeth', 'small']; });
+  none('never Awoken', 3, s => { s.tower.lastE = 0; }); none('no hands, and no swing ever made by itself', 3, s => { s.auto.overhaul.on = false; s.tower.pend.run = 0; });
+}
+
 section('skip build scenes: the switch outlives every reset');
 {
   const s = lucid(W.PEAL_HOUR - 1), on = m => ok(s.settings.skipBuilds === true && T.skipBuilds(s), 'still on after ' + m);

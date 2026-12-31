@@ -1458,6 +1458,7 @@
             (struck(s, TB.PEAL_HOUR) ? ', Journey or Peal' : ' or Journey') + '.';
         }),
         para(function () { return 'Turning it on also switches auto-Rewind and auto-Overhaul on. You can switch either off again.'; }),
+        para(function () { return 'With the game closed it swings as usual for ' + DUR(TB.AWAY_FULL_SECS) + ', then ' + PCT(TB.AWAY_SWINGS) + ' as often, each as high and as long as the last one before you left. Wheels and Strikes wait for you.'; }),
         head('The lengths'),
         list(function () {
           return TB.LENGTHS.map(function (l) {
@@ -1728,13 +1729,13 @@
             : 'Until the Ratchet Pawl is fitted, your hold on the mainspring is what turns the Heart Gear, so being away earns nothing.';
           if (anyAuto()) t += ' Automation keeps working, resets included, and the card counts the Rewinds' + (tabOpen(s, 'automaton') ? ' and Overhauls' : '') + ' it made.';
           if (knows(s, 'lungs')) t += ' ' + partOf('lungs').resName + ' keeps filling; a warp left on keeps burning it and, when the tank runs dry, switches off' + (knows(s, 'rarm') ? ' (or, with the Governor, drops to the sustained step)' : '') + '.';
-          if (struck(s, TB.PEND_HOUR) && s.tower.pend.on && !chal(s)) t += ' The Pendulum keeps swinging the tower.';
+          if (struck(s, TB.PEND_HOUR) && s.tower.pend.on && !chal(s)) t += ' The Pendulum keeps swinging the tower, ' + PCT(TB.AWAY_SWINGS) + ' as often.';
           if (struck(s, TB.NINTH_HOUR) && !TW().ninth(s).stopped) t += ' The ' + hourWord(TB.NINTH_HOUR) + ' keeps turning.';
           if (chalKind(s)) t += ' A ' + (chalKind(s) === 'dream' ? 'Dream' : 'Journey') + ' left running can be finished while you are away.';
           if (s.counts.golden >= 1) t += ' No Golden Cog appears and its wait does not run, but running gifts count down.';
           return t;
         }),
-        para(function () { return 'The replay is a close estimate: it covers the absence in a limited number of large steps. The time it counts is added to your clocks, so per-minute figures read lower after a long absence.'; }),
+        para(function () { return 'The replay is a close estimate, made in large steps. The time it counts is added to your clocks, so per-minute figures read lower after a long absence.'; }),
         para(function () { return 'The game saves itself in this browser, on this device, every few seconds and whenever you leave the page. Settings, in this More tab, has Save now, and Export and Import to back up your game or move it to another device.'; }),
         now([
           ['Absence that counts', function () { return F(B.OFFLINE_HOURS + M.offlineHrs) + ' hours'; }],

@@ -148,11 +148,12 @@ Measured: PACING.md "v0.5: the Clocktower".
 12. **Auto-Overhaul measures against the climb** (`L.ohBase`) once Lucid with every part built, and **the Moth leaves Lungs that sustain x10
    alone** (`L.mothFull`, before Lucid too). The Moth empties the purse, so "pays twice what you hold" was always met.
 
-Offline swings are rare (3 or 4 in 8 h) until the Night Watch, Hour IX. An owner decision: see `BACKLOG.md`.
+**Time away** (`T.awaySwings`; the owner's decision, 2026-12-31). With the game closed the Pendulum swings as usual for `AWAY_FULL_SECS` (5 min), then at `AWAY_SWINGS`
+(a quarter) of its live rate, each swing as high and as long as the last live one. Nothing is bought or struck. The Night Watch, Hour IX, is to make it the full rate.
 
 ## 9. Release C and the scales beyond (direction only)
 IX Night
-Watch (closed-form offline swings); X third slot; XI the roof opens; XII Midnight. At Midnight the camera pulls out and the tower
+Watch (swings at the full rate while the game is closed; a quarter until then); X third slot; XI the roof opens; XII Midnight. At Midnight the camera pulls out and the tower
 becomes one part again. Each scale must change what the player DOES, not only its name:
 - **City**: routing. The tower's strokes drive districts, and the player lays the shafts between them.
 - **Planet**: seasons and tides. Long cycles to plan around, still never punishing absence.

@@ -68,12 +68,12 @@
 
   /* Sparks = floor( M.sparks * (lucid ? 10^((log10(T) - 308) / SPARK_DIV) : 1) ), T earned this Awaken */
   L.sparkGain = function (s) {
-    if (!L.canAwaken(s)) return ZERO;
+    return L.canAwaken(s) ? L.sparksAt(s, s.tot.ticksAwaken.log10()) : ZERO;
+  };
+  /* the same for an Awakening that earned 10^e Ticks */
+  L.sparksAt = function (s, e) {
     var m = I.mods(s).sparks;
-    if (s.lucid) {
-      var x = (s.tot.ticksAwaken.log10() - Math.floor(B.CAP_E)) / B.SPARK_DIV;
-      m = m.mul(BN.pow10(x));
-    }
+    if (s.lucid) m = m.mul(BN.pow10((e - Math.floor(B.CAP_E)) / B.SPARK_DIV));
     return m.mul(1 + EPS).floor();
   };
 

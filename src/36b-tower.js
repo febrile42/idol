@@ -269,6 +269,7 @@
     return sec;
   }
 
+  function share(x) { return x === 0.25 ? 'a quarter' : Math.round(x * 100) + '%'; }          // 'a quarter as often'
   function buildPendulum() {
     var sec = section('tw-pend', 'The Pendulum'), c = sec.appendChild(el('div', 'card'));
     var row = c.appendChild(el('div', 'tw-row')), t = row.appendChild(el('div', 'grow'));
@@ -283,6 +284,7 @@
       return { b: b, def: def };
     });
     c.appendChild(P.lenDesc = el('p', 'tw-desc'));
+    c.appendChild(el('p', 'tw-desc', 'With the game closed for more than ' + Math.round(T.AWAY_FULL_SECS / 60) + ' minutes, it swings ' + share(T.AWAY_SWINGS) + ' as often.'));
     c.appendChild(P.hands = el('p', 'tw-desc tw-back'));   // what a hands-off climb still lacks
     c.appendChild(P.mind = el('p', 'tw-desc'));
     return sec;

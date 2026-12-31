@@ -122,7 +122,7 @@
     var events = [];
     if (sum.rewinds > 0) events.push('<b>' + plural(sum.rewinds, 'Rewind') + '</b>');
     if (sum.overhauls > 0) events.push('<b>' + plural(sum.overhauls, 'Overhaul') + '</b>');
-    if (sum.awakens > 0) events.push('<b>' + plural(sum.awakens, 'swing') + ' of the tower</b>');
+    if (sum.awakens > 0) events.push('<b>' + plural(sum.awakens, 'swing') + ' of the tower</b>' + (isZero(sum.strokes) ? '' : ' (+' + esc(f(sum.strokes)) + ' Strokes)'));
     var hours = (bal().OFFLINE_HOURS || 8) + ((s && s._m && s._m.offlineHrs) || 0);
     var html = '<div class="away">' +
       '<div class="away-hero"><span class="away-clock">' + ic('ticks') + '</span>' +
