@@ -20,7 +20,9 @@ self.addEventListener('fetch', function (e) {
   if (url.pathname.indexOf('/cdn-cgi/') === 0) return;           // Cloudflare's own endpoints
   var nav = req.mode === 'navigate';
   e.respondWith(
-    fetch(req).then(function (res) {
+    /* a restored tab or app asks for the page "from cache, however old", and fetch(req) would obey: it kept players on an old
+       release for days. no-cache always asks the server, which answers 304 when nothing changed. */
+    (nav ? fetch(req, { cache: 'no-cache' }) : fetch(req)).then(function (res) {
       if (res && res.ok && res.type === 'basic') {
         var copy = res.clone();
         caches.open(CACHE).then(function (c) { c.put(nav ? '/' : req, copy); });

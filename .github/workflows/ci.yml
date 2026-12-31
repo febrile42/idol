@@ -55,6 +55,9 @@ jobs:
           cp dist/idol.html deploy/public/index.html
           node tools/check-pwa.js
 
+      - name: A restored page picks up a new release
+        run: node tools/check-update.js
+
       - name: Back button goes up one layer
         run: node tools/check-back.js
 
